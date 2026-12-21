@@ -1,10 +1,22 @@
+import {
+  extractActiveShelfNames,
+  isDemoBookHash,
+  mergeBookRecords,
+  mergeEntityRecords,
+  normalizeShelfId,
+  normalizeShelfRecords,
+} from './sync/syncEngine';
 import type {
   AnnotationRecord,
   BookRecord,
   CustomTheme,
   ReaderTypography,
+  ShelfRecord,
+  SyncedThemePrefs,
   ThemeId,
 } from './types';
+
+export { isDemoBookHash, mergeEntityRecords };
 
 const KEYS = {
   books: 'crreader.aquila.books.v1',
@@ -14,6 +26,8 @@ const KEYS = {
   libraryTheme: 'crreader.aquila.libraryTheme.v1',
   readerTheme: 'crreader.aquila.readerTheme.v1',
   readerFollowLibrary: 'crreader.aquila.readerFollowLibrary.v1',
+  themePrefsUpdatedAt: 'crreader.aquila.themePrefsUpdatedAt.v1',
+  lastSyncAt: 'crreader.aquila.lastSyncAt.v1',
   typography: 'crreader.aquila.typography.v1',
   coverSize: 'crreader.aquila.coverSize.v1',
   sortBy: 'crreader.aquila.sortBy.v1',
@@ -35,14 +49,12 @@ export interface BackupPayload {
   libraryTheme?: string;
   readerTheme?: string;
   readerFollowLibrary?: boolean;
+  themePrefs?: SyncedThemePrefs;
   customThemes?: CustomTheme[];
   customShelves?: string[];
+  shelves?: ShelfRecord[];
   books?: BookRecord[];
   annotations?: AnnotationRecord[];
-}
-
-export function isDemoBookHash(bookHash: string): boolean {
-  return bookHash.startsWith('demo-');
 }
 
 export function getOrCreateDeviceId(): string {
@@ -85,13 +97,38 @@ export function saveBooksToStorage(books: BookRecord[]): void {
   writeJson(KEYS.books, books);
 }
 
+export function loadShelfRecordsFromStorage(): ShelfRecord[] {
+  const raw = readJson<Array<string | ShelfRecord>>(KEYS.shelves, []);
+  return normalizeShelfRecords(Array.isArray(raw) ? raw : []);
+}
+
+export function saveShelfRecordsToStorage(shelves: ShelfRecord[]): void {
+  writeJson(KEYS.shelves, shelves);
+}
+
 export function loadCustomShelvesFromStorage(): string[] {
-  const list = readJson<string[]>(KEYS.shelves, []);
-  return Array.isArray(list) ? list.filter((s) => typeof s === 'string') : [];
+  return extractActiveShelfNames(loadShelfRecordsFromStorage());
 }
 
 export function saveCustomShelvesToStorage(shelves: string[]): void {
-  writeJson(KEYS.shelves, shelves);
+  saveShelfRecordsToStorage(normalizeShelfRecords(shelves, new Date().toISOString()));
+}
+
+export function loadThemePrefsUpdatedAtFromStorage(): string {
+  return readJson<string>(KEYS.themePrefsUpdatedAt, '1970-01-01T00:00:00.000Z');
+}
+
+export function saveThemePrefsUpdatedAtToStorage(iso: string): void {
+  writeJson(KEYS.themePrefsUpdatedAt, iso);
+}
+
+export function loadLastSyncAtFromStorage(): string | null {
+  const value = readJson<string | null>(KEYS.lastSyncAt, null);
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+export function saveLastSyncAtToStorage(iso: string | null): void {
+  writeJson(KEYS.lastSyncAt, iso);
 }
 
 export function loadAnnotationsFromStorage(): AnnotationRecord[] {
@@ -198,11 +235,18 @@ export function parseBackupPayload(rawText: string): BackupPayload | null {
       readerTheme: typeof parsed.readerTheme === 'string' ? parsed.readerTheme : undefined,
       readerFollowLibrary:
         typeof parsed.readerFollowLibrary === 'boolean' ? parsed.readerFollowLibrary : undefined,
+      themePrefs:
+        parsed.themePrefs && typeof parsed.themePrefs === 'object'
+          ? (parsed.themePrefs as SyncedThemePrefs)
+          : undefined,
       customThemes: Array.isArray(parsed.customThemes)
         ? (parsed.customThemes as CustomTheme[])
         : undefined,
       customShelves: Array.isArray(parsed.customShelves)
         ? parsed.customShelves.filter((s): s is string => typeof s === 'string')
+        : undefined,
+      shelves: Array.isArray(parsed.shelves)
+        ? normalizeShelfRecords(parsed.shelves as Array<string | ShelfRecord>)
         : undefined,
       books: Array.isArray(parsed.books) ? (parsed.books as BookRecord[]) : undefined,
       annotations: Array.isArray(parsed.annotations)
@@ -214,78 +258,33 @@ export function parseBackupPayload(rawText: string): BackupPayload | null {
   }
 }
 
-function toTimestamp(iso?: string): number {
-  if (!iso) return 0;
-  const ts = Date.parse(iso);
-  return Number.isFinite(ts) ? ts : 0;
-}
-
-export function mergeEntityRecords<
-  T extends { id: string; updatedAt?: string; deletedAt?: string },
->(
-  localList: T[],
-  incomingList: T[],
-  getKey: (item: T) => string = (item) => item.id
-): T[] {
-  const map = new Map<string, T>();
-
-  const upsert = (candidate: T) => {
-    const key = getKey(candidate);
-    const current = map.get(key);
-    if (!current) {
-      map.set(key, { ...candidate });
-      return;
-    }
-
-    const currentMax = Math.max(toTimestamp(current.updatedAt), toTimestamp(current.deletedAt));
-    const candidateMax = Math.max(
-      toTimestamp(candidate.updatedAt),
-      toTimestamp(candidate.deletedAt)
-    );
-
-    const winner = candidateMax >= currentMax ? candidate : current;
-    const loser = candidateMax >= currentMax ? current : candidate;
-
-    const maxDeleted = Math.max(toTimestamp(current.deletedAt), toTimestamp(candidate.deletedAt));
-    const latestEdit = Math.max(toTimestamp(winner.updatedAt), toTimestamp(loser.updatedAt));
-
-    const merged: T = {
-      ...loser,
-      ...winner,
-      updatedAt: new Date(Math.max(latestEdit, maxDeleted)).toISOString(),
-    };
-
-    if (maxDeleted > 0 && maxDeleted >= latestEdit) {
-      merged.deletedAt = new Date(maxDeleted).toISOString();
-    } else {
-      delete merged.deletedAt;
-    }
-
-    map.set(key, merged);
-  };
-
-  for (const item of localList) upsert(item);
-  for (const item of incomingList) upsert(item);
-
-  return Array.from(map.values());
-}
-
 export function mergeBackupState(
   current: {
     books: BookRecord[];
     annotations: AnnotationRecord[];
     customThemes: CustomTheme[];
+    shelves?: ShelfRecord[];
   },
   backup: {
     books?: BookRecord[];
     annotations?: AnnotationRecord[];
     customThemes?: CustomTheme[];
+    shelves?: ShelfRecord[];
+    customShelves?: string[];
   }
 ) {
+  const incomingShelves = normalizeShelfRecords(
+    backup.shelves && backup.shelves.length > 0 ? backup.shelves : backup.customShelves
+  );
   return {
-    books: mergeEntityRecords(current.books, backup.books ?? [], (b) => b.bookHash || b.id),
+    books: mergeBookRecords(current.books, backup.books ?? []),
     annotations: mergeEntityRecords(current.annotations, backup.annotations ?? [], (a) => a.id),
     customThemes: mergeEntityRecords(current.customThemes, backup.customThemes ?? [], (t) => t.id),
+    shelves: mergeEntityRecords(
+      current.shelves ?? [],
+      incomingShelves,
+      (s) => normalizeShelfId(s.id || s.name)
+    ),
   };
 }
 
@@ -343,8 +342,22 @@ async function idbDelete(storeName: string, key: string): Promise<void> {
   });
 }
 
+async function idbGetAllKeys(storeName: string): Promise<string[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAllKeys();
+    req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
+    req.onerror = () => reject(req.error);
+  });
+}
+
 function reqError(err: DOMException | null): Error {
   return err ?? new Error('IndexedDB error');
+}
+
+export async function listLocalEpubHashes(): Promise<string[]> {
+  return idbGetAllKeys(STORE_EPUBS);
 }
 
 export async function getEpubBinary(bookHash: string): Promise<ArrayBuffer | null> {

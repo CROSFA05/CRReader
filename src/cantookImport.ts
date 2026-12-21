@@ -12,6 +12,15 @@ function normalizeKey(title: string, author: string): string {
   return `${title.trim().toLowerCase()}|${author.trim().toLowerCase()}`;
 }
 
+function stableHashHex(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 function encodeCantookHash(key: string): string {
   const bytes = new TextEncoder().encode(key);
   let binary = '';
@@ -36,7 +45,6 @@ export function mergeCantookPayload(
 
   let matchedCount = 0;
   let createdCount = 0;
-  let notesImported = 0;
 
   const incomingAnnotations: AnnotationRecord[] = [];
 
@@ -122,26 +130,36 @@ export function mergeCantookPayload(
       const color: HighlightColor =
         colorRaw === 'rose' || colorRaw === 'mint' || colorRaw === 'sky' ? colorRaw : 'amber';
 
+      const chapterIndex = Number(n.chapterIndex ?? 0) || 0;
+      const cfi = typeof n.cfi === 'string' ? n.cfi : '';
+      const stableId = `cantook-${stableHashHex(`${targetHash}|${chapterIndex}|${cfi}|${quote}|${note}`)}`;
+
       incomingAnnotations.push({
-        id: `cantook-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: stableId,
         bookHash: targetHash,
-        chapterIndex: Number(n.chapterIndex ?? 0) || 0,
-        cfi: typeof n.cfi === 'string' ? n.cfi : '',
+        chapterIndex,
+        cfi,
         quote,
         note,
         color,
         createdAt: now,
         updatedAt: now,
       });
-      notesImported++;
     }
   }
 
+  const existingIds = new Set(existingAnnotations.map((a) => a.id));
+  const uniqueIncoming = incomingAnnotations.filter((a) => {
+    if (existingIds.has(a.id)) return false;
+    existingIds.add(a.id);
+    return true;
+  });
+
   return {
     books: Array.from(booksMap.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    annotations: [...incomingAnnotations, ...existingAnnotations],
+    annotations: [...uniqueIncoming, ...existingAnnotations],
     matchedCount,
     createdCount,
-    notesImported,
+    notesImported: uniqueIncoming.length,
   };
 }

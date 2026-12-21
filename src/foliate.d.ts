@@ -1,10 +1,7 @@
-﻿declare module '*/foliate-js/view.js' {
-  const value: any;
-  export default value;
-}
 declare module '*/foliate-js/overlayer.js' {
   export const Overlayer: any;
 }
+
 declare module '*/foliate-js/epubcfi.js' {
   export const fake: {
     fromIndex: (index: number) => string;
@@ -27,11 +24,15 @@ declare module '*/foliate-js/view.js' {
     deleteAnnotation(annotation: { value: string }): Promise<void>;
     getCFI(index: number, range: Range): string;
     search(options: { query: string }): AsyncIterable<any>;
+    clearSearch(): void;
+    close(): void;
     renderer?: {
-      setStyles?: (styles: Record<string, unknown>) => void;
+      setStyles?: (styles: string | Record<string, unknown>) => void;
       getContents?: () => Array<{ doc?: Document; index?: number; overlayer?: unknown }>;
+      render?: () => void;
     };
   }
+  export default View;
 }
 
 declare namespace React {

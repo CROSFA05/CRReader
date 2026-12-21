@@ -1,0 +1,109 @@
+import type { MouseEvent } from 'react';
+import { BookCover } from '../BookCover';
+import { COVER_GRID_CLASS, type CoverSize } from '../constants/appConfig';
+import type { BookRecord } from '../types';
+
+interface BookGridProps {
+  books: BookRecord[];
+  covers: Record<string, string>;
+  coverSize: CoverSize;
+  selectionMode: boolean;
+  selectedBookIds: string[];
+  onToggleSelection: (bookId: string) => void;
+  onEnableSelectionMode: () => void;
+  onOpenBook: (book: BookRecord) => void;
+  onContextMenu: (e: MouseEvent, book: BookRecord) => void;
+}
+
+export function BookGrid({
+  books,
+  covers,
+  coverSize,
+  selectionMode,
+  selectedBookIds,
+  onToggleSelection,
+  onEnableSelectionMode,
+  onOpenBook,
+  onContextMenu,
+}: BookGridProps) {
+  return (
+    <div className={`grid ${COVER_GRID_CLASS[coverSize]}`}>
+      {books.map((book) => {
+        const isSelected = selectedBookIds.includes(book.id);
+        const pct = Math.max(0, Math.min(100, Math.round(book.progress ?? 0)));
+        return (
+          <div
+            key={book.id}
+            onContextMenu={(e) => {
+              if (selectionMode) {
+                e.preventDefault();
+                onToggleSelection(book.id);
+                return;
+              }
+              onContextMenu(e, book);
+            }}
+            className={`relative rounded-md transition ${
+              isSelected ? 'ring-2 ring-[var(--accent)]' : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                if (selectionMode || e.ctrlKey || e.metaKey) {
+                  e.preventDefault();
+                  onEnableSelectionMode();
+                  onToggleSelection(book.id);
+                  return;
+                }
+                onOpenBook(book);
+              }}
+              className="block w-full overflow-hidden border border-[var(--border)] transition hover:border-[var(--accent)]/70"
+            >
+              <BookCover
+                bookHash={book.bookHash}
+                title={book.title}
+                author={book.author}
+                coverUrl={covers[book.bookHash]}
+              />
+            </button>
+
+            {(selectionMode || isSelected) && (
+              <button
+                type="button"
+                onClick={() => onToggleSelection(book.id)}
+                aria-label={`Seleccionar ${book.title}`}
+                className={`absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold transition ${
+                  isSelected
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-black'
+                    : 'border-white/40 bg-black/65 text-white'
+                }`}
+              >
+                {isSelected ? '✓' : ''}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => (selectionMode ? onToggleSelection(book.id) : onOpenBook(book))}
+              className="mt-2 line-clamp-2 w-full text-left text-[13px] leading-snug hover:text-[var(--accent)]"
+            >
+              {book.title}
+            </button>
+
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                  style={{ width: `${book.completed ? 100 : pct}%` }}
+                />
+              </div>
+              <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
+                {book.completed ? '100%' : `${pct}%`}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

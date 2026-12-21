@@ -1,14 +1,14 @@
 export type ThemeId =
-  | 'aquila-turquoise'
-  | 'aquila-white'
-  | 'aquila-silver'
-  | 'aquila-sepia'
-  | 'aquila-amber'
-  | 'aquila-black'
-  | 'aquila-nord'
   | 'aquila-obsidian'
-  | 'aquila-matcha'
-  | 'aquila-parchment'
+  | 'aquila-slate'
+  | 'aquila-nord'
+  | 'aquila-forest'
+  | 'aquila-lavender'
+  | 'aquila-ember'
+  | 'aquila-night'
+  | 'aquila-paper'
+  | 'aquila-ivory'
+  | 'aquila-sepia'
   | (string & {});
 
 export type FooterStatusMode =
@@ -36,6 +36,23 @@ export interface CustomTheme {
   muted: string;
   accent: string;
   border: string;
+  updatedAt?: string;
+  deletedAt?: string;
+}
+
+export interface ShelfRecord {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+}
+
+export interface SyncedThemePrefs {
+  libraryTheme: ThemeId;
+  readerTheme: ThemeId;
+  readerFollowLibrary: boolean;
+  updatedAt: string;
 }
 
 export interface BookRecord {
@@ -55,7 +72,6 @@ export interface BookRecord {
   addedAt?: string;
   lastOpenedAt?: string;
 }
-
 
 export interface AnnotationRecord {
   id: string;
@@ -110,4 +126,31 @@ export interface AquilaSettings {
   footerShowChapter: boolean;
   footerShowChapterPercent: boolean;
   footerShowBookTitle: boolean;
+}
+
+export interface DriveSyncManifest {
+  version: 1 | 2;
+  deviceId: string;
+  updatedAt: string;
+  folderName: string;
+  books: BookRecord[];
+  annotations: AnnotationRecord[];
+  customShelves?: string[];
+  shelves?: ShelfRecord[];
+  customThemes: CustomTheme[];
+  themePrefs?: SyncedThemePrefs;
+}
+
+export interface DriveSyncAdapter {
+  isConnected(): boolean;
+  connect?(): Promise<void>;
+  disconnect?(): Promise<void>;
+  pullManifest(folderName: string): Promise<DriveSyncManifest | null>;
+  pushManifest(folderName: string, manifest: DriveSyncManifest): Promise<void>;
+  listEpubs?(folderName: string): Promise<string[]>;
+  uploadEpub?(folderName: string, bookHash: string, data: ArrayBuffer): Promise<void>;
+  downloadEpub?(folderName: string, bookHash: string): Promise<ArrayBuffer | null>;
+  deleteEpub?(folderName: string, bookHash: string): Promise<void>;
+  uploadCover?(folderName: string, bookHash: string, dataUrl: string): Promise<void>;
+  downloadCover?(folderName: string, bookHash: string): Promise<string | null>;
 }

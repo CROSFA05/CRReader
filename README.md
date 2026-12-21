@@ -1,32 +1,31 @@
-# React + TypeScript + Vite
+# CRReader - Foliate
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Lector web de EPUB construido con React, TypeScript, Tailwind CSS y [foliate-js](https://github.com/johnfactotum/foliate-js).
 
-Currently, two official plugins are available:
+## Características principales
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Biblioteca local con deduplicación por `SHA-256`, almacenamiento de archivos y portadas en IndexedDB y metadatos/preferencias en `localStorage`.
+- Inicio (recientes, favoritos y agregados recientemente), estanterías personalizadas, filtros, búsqueda, ordenamiento y selección múltiple en lote.
+- Lector EPUB paginado (1 o 2 columnas) con tipografía, márgenes, modo enfoque, índice filtrado, búsqueda en el libro con CFI exacto, subrayados en 4 colores y notas.
+- 10 temas integrados + editor de temas personalizados (independientes para biblioteca y lector).
+- Exportación/restauración de respaldos JSON con fusión incremental (`updatedAt` + `deletedAt`).
+- Base preparada para sincronización con Google Drive (`DriveSyncAdapter`) e importación de metadatos de Cantook (`src/cantookImport.ts`).
 
-## React Compiler
+## Comandos
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm run dev      # Servidor de desarrollo
+npm run lint     # Revisión con oxlint
+npm run build    # Verificación de tipos y build de producción
+npm run preview  # Vista previa del build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Estructura de `src/`
+
+- `components/`: Vistas y componentes de UI (`AppHeader`, `LibrarySidebar`, `BookGrid`, `HomeView`, `SettingsView`, `LibraryModals`, `BulkSelectionBar`, `LibraryContextMenu`, `ReaderOverlays`, `Icons`).
+- `constants/appConfig.ts`: Configuración por defecto, temas, fuentes y tipos compartidos.
+- `hooks/useDismissOutside.ts`: Hook para cerrar menús/paneles al hacer clic fuera o pulsar `Escape`.
+- `FoliateReaderStage.tsx`: Integración con `foliate-js` (renderizado, búsqueda, anotaciones, progreso unificado).
+- `storage.ts`: Persistencia en `localStorage` e `IndexedDB`, más utilidades de merge incremental.
+- `epubEngine.ts`: Extracción de metadatos, portada y texto para la importación de EPUBs.
+- `cantookImport.ts`: Fusión de metadatos y notas importadas desde JSON de Cantook.
