@@ -21,7 +21,7 @@ export type FooterStatusMode =
 
 export type LibraryTab = 'home' | 'all' | 'shelves' | 'completed' | 'settings';
 export type SortField = 'updatedAt' | 'title' | 'author' | 'progress';
-export type FlowMode = 'paginated' | 'scrolled';
+export type FlowMode = 'paginated';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';
 export type PageTransitionMode = 'none' | 'slide' | 'fade';
@@ -87,7 +87,6 @@ export interface ReaderTypography {
   lineHeight: number;
   marginPx: number;
   horizontalMarginPx: number;
-  verticalMarginPx: number;
   paragraphGapPx: number;
   maxWidthPx: number;
   textIndentPx: number;

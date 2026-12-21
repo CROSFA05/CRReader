@@ -5,7 +5,6 @@ import type {
   BookmarkRecord,
   BookRecord,
   CustomTheme,
-  FlowMode,
   FooterStatusMode,
   HighlightColor,
   LibraryTab,
@@ -597,7 +596,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     lineHeight: 1.8,
     marginPx: 44,
     horizontalMarginPx: 72,
-    verticalMarginPx: 28,
     paragraphGapPx: 18,
     maxWidthPx: 820,
     textIndentPx: 0,
@@ -2681,8 +2679,8 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                         </div>
                         <input
                           type="range"
-                          min={24}
-                          max={160}
+                          min={0}
+                          max={400}
                           step={4}
                           value={typography.horizontalMarginPx}
                           onChange={(e) =>
@@ -2695,28 +2693,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                         />
                       </div>
 
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <span className="text-[var(--text-muted)]">Margen vertical</span>
-                          <span className="font-mono font-semibold text-[var(--accent)]">
-                            {typography.verticalMarginPx}px
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={8}
-                          max={100}
-                          step={4}
-                          value={typography.verticalMarginPx}
-                          onChange={(e) =>
-                            setTypography((t) => ({
-                              ...t,
-                              verticalMarginPx: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-[var(--accent)]"
-                        />
-                      </div>
                     </div>
 
                     <div>
@@ -2770,55 +2746,36 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <div className="pt-0.5">
                       <div className="rounded-lg bg-white/5 p-1">
                         <div className="grid grid-cols-2 gap-1">
                           <button
                             type="button"
                             onClick={() => setTypography((t) => ({ ...t, columns: 1 }))}
-                            className={`rounded-md py-1.5 font-medium transition ${
+                            className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
                               typography.columns === 1
                                 ? 'bg-[var(--accent)] text-black'
                                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                             }`}
                           >
+                            <span aria-hidden="true" className="h-3 w-2 border border-current" />
                             1 col
                           </button>
                           <button
                             type="button"
                             onClick={() => setTypography((t) => ({ ...t, columns: 2 }))}
-                            className={`rounded-md py-1.5 font-medium transition ${
+                            className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
                               typography.columns === 2
                                 ? 'bg-[var(--accent)] text-black'
                                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                             }`}
                           >
+                            <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
+                              <span className="flex-1 border border-current" />
+                              <span className="flex-1 border border-current" />
+                            </span>
                             2 cols
                           </button>
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg bg-white/5 p-1">
-                        <div className="grid grid-cols-2 gap-1">
-                          {(
-                            [
-                              ['paginated', 'Páginas'],
-                              ['scrolled', 'Scroll'],
-                            ] as Array<[FlowMode, string]>
-                          ).map(([mode, lbl]) => (
-                            <button
-                              key={mode}
-                              type="button"
-                              onClick={() => setTypography((t) => ({ ...t, flowMode: mode }))}
-                              className={`rounded-md py-1.5 font-medium transition ${
-                                typography.flowMode === mode
-                                  ? 'bg-[var(--accent)] text-black'
-                                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                              }`}
-                            >
-                              {lbl}
-                            </button>
-                          ))}
                         </div>
                       </div>
                     </div>
@@ -3240,12 +3197,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                         <option value={1.5}>1.5x</option>
                       </select>
                     </div>
-                    <ToggleRow
-                      title="Mostrar botones de página anterior y siguiente"
-                      description="Muestra los botones laterales para cambiar de página o capítulo con clic."
-                      checked={settings.showPageNavButtons}
-                      onChange={(v) => setSettings((s) => ({ ...s, showPageNavButtons: v }))}
-                    />
                     <div className="flex items-center justify-between border-b border-[var(--border)]/70 py-4 text-[15px]">
                       <div>
                         <div className="font-medium">Dato principal en la barra inferior</div>
