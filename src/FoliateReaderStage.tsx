@@ -32,6 +32,7 @@ export interface TocEntry {
 
 export interface ReaderSearchHit {
   cfi: string;
+  sectionIndex?: number;
   excerpt: string;
   label?: string;
 }
@@ -347,18 +348,6 @@ function extractExactSelectionCfi(
   return isExactRangeCfi(cfi) ? cfi : '';
 }
 
-function flattenToc(entries: TocEntry[]): Array<{ label: string; href: string }> {
-  const out: Array<{ label: string; href: string }> = [];
-  const walk = (list: TocEntry[]) => {
-    for (const item of list) {
-      if (item?.label && item?.href) out.push({ label: item.label, href: item.href });
-      if (Array.isArray(item?.subitems)) walk(item.subitems);
-    }
-  };
-  walk(entries);
-  return out;
-}
-
 export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateReaderStageProps>(
   function FoliateReaderStage(
     {
@@ -393,6 +382,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       0
     );
     const [currentTocLabel, setCurrentTocLabel] = useState<string>('');
+    const [realTocEntries, setRealTocEntries] = useState<Array<{ label: string; href: string }>>([]);
     const [transitionClass, setTransitionClass] = useState<string>('');
     const [loadedDocsVersion, setLoadedDocsVersion] = useState<number>(0);
     const currentCfiRef = useRef<string>(initialLocation || '');
@@ -436,25 +426,18 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       | null;
     const effectiveColumns = typography.columns;
 
-    const flatToc = useMemo(
-      () => flattenToc((parsedBook?.toc ?? []) as TocEntry[]),
-      [parsedBook]
-    );
-
     const currentChapterLabel = useMemo(() => {
-      if (currentTocLabel) return currentTocLabel;
-      if (!activeSection) return '';
-      const href = activeSection.href ?? '';
-      const match = href
-        ? flatToc.find((t) => t.href.toLowerCase().includes(href.toLowerCase()))
-        : undefined;
-      return (
-        match?.label ||
-        activeSection.title ||
-        activeSection.label ||
-        `Capítulo ${chapterIndex + 1}`
-      );
-    }, [activeSection, flatToc, chapterIndex, currentTocLabel]);
+      const clean = currentTocLabel
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (
+        clean &&
+        clean.length >= 2 &&
+        !/^(xhtml|text|ops|oebps|chapter|section)?[-_ ]?\d{1,3}\.(x?html?|xml)$/i.test(clean) &&
+        !/^cap(?:ítulo)?\s+\d+/i.test(clean)
+      ) return clean;
+      return '';
+    }, [currentTocLabel]);
 
     const syncAllLoadedDocs = useCallback((fillOpacity = 0.9) => {
       const view = viewRef.current;
@@ -571,6 +554,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               window.requestAnimationFrame(() => syncAllLoadedDocs());
             } catch (error) {
               console.warn('No se pudo navegar al CFI de búsqueda', error);
+              const idx = chapterIndex;
+              await viewRef.current.goTo(idx);
             }
             return;
           }
@@ -585,12 +570,23 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             );
           });
           if (idx >= 0) {
-            await goToChapter(idx, clean);
+            if (viewRef.current?.goTo) {
+              await viewRef.current.goTo(idx);
+            } else {
+              await goToChapter(idx, clean);
+            }
             return;
           }
 
           if (viewRef.current?.goTo) {
-            await viewRef.current.goTo(clean);
+            try {
+              await viewRef.current.goTo(clean);
+            } catch (error) {
+              const idx = sections.findIndex((sec) =>
+                String((sec as { href?: string }).href ?? '').includes(clean)
+              );
+              if (idx >= 0) await viewRef.current.goTo(idx);
+            }
             window.requestAnimationFrame(() => syncAllLoadedDocs());
           }
         },
@@ -604,26 +600,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           if (!sections.length) return [];
           const q = query.trim().toLowerCase();
           if (q.length < 2) return [];
-          if (viewRef.current?.search) {
-            const hits: ReaderSearchHit[] = [];
-            try {
-              for await (const result of viewRef.current.search({ query: q })) {
-                if (result && typeof result === 'object' && Array.isArray(result.subitems)) {
-                  for (const item of result.subitems) {
-                    if (hits.length >= 40) break;
-                    hits.push({
-                      cfi: item.cfi ?? '',
-                      label: result.label ?? '',
-                      excerpt: item.excerpt ?? '',
-                    });
-                  }
-                }
-              }
-              if (hits.length > 0) return hits;
-            } catch {
-              // Usar búsqueda local de respaldo.
-            }
-          }
           const hits: ReaderSearchHit[] = [];
           for (let i = 0; i < sections.length; i++) {
             const sec = sections[i] as EpubSection & {
@@ -639,27 +615,38 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             let node = walker.nextNode() as Text | null;
             while (node && hits.length < 40) {
               const text = node.nodeValue ?? '';
+              const lowerText = text.toLocaleLowerCase();
               let from = 0;
-              let idx = text.toLowerCase().indexOf(q, from);
+              let idx = lowerText.indexOf(q, from);
               while (idx >= 0 && hits.length < 40) {
                 const range = doc.createRange();
                 range.setStart(node, idx);
                 range.setEnd(node, idx + q.length);
-                const exactCfi =
-                  viewRef.current?.getCFI?.(i, range)?.trim() ||
-                  CFI.joinIndir(
-                    CFI.fake.fromIndex(i),
-                    CFI.fromRange(range)
-                  ).trim();
                 const start = Math.max(0, idx - 45);
                 const end = Math.min(text.length, idx + q.length + 65);
+                const sectionHref = sec.href?.toLowerCase() ?? '';
+                const currentHref = sectionHref.split('#')[0].replace(/^\.\//, '');
+                const realTocEntry = realTocEntries.find((entry) => {
+                  const tocHref = entry.href.split('#')[0].replace(/^\.\//, '').toLowerCase();
+                  return (
+                    Boolean(currentHref) &&
+                    (
+                      tocHref === currentHref ||
+                      tocHref.endsWith(`/${currentHref}`) ||
+                      currentHref.endsWith(`/${tocHref}`)
+                    )
+                  );
+                });
                 hits.push({
-                  cfi: isExactRangeCfi(exactCfi) ? exactCfi : sec.href ?? '',
-                  label: sec.title || `Capítulo ${i + 1}`,
+                  cfi: '',
+                  sectionIndex: i,
+                  label:
+                    realTocEntry?.label ??
+                    (i < realTocEntries.length ? realTocEntries[i]?.label ?? '' : ''),
                   excerpt: text.slice(start, end).replace(/\s+/g, ' ').trim(),
                 });
                 from = idx + q.length;
-                idx = text.toLowerCase().indexOf(q, from);
+                idx = lowerText.indexOf(q, from);
               }
               node = walker.nextNode() as Text | null;
             }
@@ -768,16 +755,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               setOverallProgress(
                 Math.max(0, Math.min(100, globalProgress))
               );
-            } else if (
-              typeof detail.index === 'number' &&
-              typeof detail.fraction === 'number'
-            ) {
-              const fallbackProgress =
-                (detail.index + detail.fraction) /
-                Math.max(1, totalSectionsRef.current);
-              setOverallProgress(
-                Math.max(0, Math.min(100, Math.round(fallbackProgress * 100)))
-              );
             }
             if (typeof detail.cfi === 'string') {
               onLocationChangeRef.current(
@@ -790,20 +767,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                         Math.round(detail.globalFraction * 100)
                       )
                     )
-                  : typeof detail.index === 'number' &&
-                      typeof detail.fraction === 'number'
-                    ? Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          Math.round(
-                            ((detail.index + detail.fraction) /
-                              Math.max(1, totalSectionsRef.current)) *
-                              100
-                          )
-                        )
-                      )
-                    : 0,
+                  : overallProgress,
                 detail.cfi
               );
             }
@@ -821,6 +785,19 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             });
             const foliateToc = (foliateBook.toc ?? []) as TocEntry[];
             if (foliateToc.length > 0) {
+              const flatRealToc: Array<{ label: string; href: string }> = [];
+              const collectRealToc = (entries: TocEntry[]) => {
+                for (const entry of entries) {
+                  if (entry?.label && entry?.href) {
+                    flatRealToc.push({ label: entry.label, href: entry.href });
+                  }
+                  if (Array.isArray(entry?.subitems)) {
+                    collectRealToc(entry.subitems);
+                  }
+                }
+              };
+              collectRealToc(foliateToc);
+              setRealTocEntries(flatRealToc);
               foliateTocAppliedRef.current = true;
               onReadyRef.current?.({
                 toc: foliateToc,

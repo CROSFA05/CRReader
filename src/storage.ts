@@ -15,6 +15,10 @@ const KEYS = {
   readerTheme: 'crreader.aquila.readerTheme.v1',
   readerFollowLibrary: 'crreader.aquila.readerFollowLibrary.v1',
   typography: 'crreader.aquila.typography.v1',
+  coverSize: 'crreader.aquila.coverSize.v1',
+  sortBy: 'crreader.aquila.sortBy.v1',
+  selectedShelf: 'crreader.aquila.selectedShelf.v1',
+  railExpanded: 'crreader.aquila.railExpanded.v1',
   deviceId: 'crreader.aquila.deviceId.v1',
 } as const;
 
@@ -139,6 +143,41 @@ export function loadReaderTypographyFromStorage(): Partial<ReaderTypography> {
 
 export function saveReaderTypographyToStorage(typography: ReaderTypography): void {
   writeJson(KEYS.typography, typography);
+}
+
+export function loadCoverSizePreference<T extends string>(fallback: T): T {
+  const value = readJson<T>(KEYS.coverSize, fallback);
+  return value && typeof value === 'string' ? value : fallback;
+}
+
+export function saveCoverSizePreference<T extends string>(value: T): void {
+  writeJson(KEYS.coverSize, value);
+}
+
+export function loadSortPreference<T extends string>(fallback: T): T {
+  const value = readJson<T>(KEYS.sortBy, fallback);
+  return value && typeof value === 'string' ? value : fallback;
+}
+
+export function saveSortPreference<T extends string>(value: T): void {
+  writeJson(KEYS.sortBy, value);
+}
+
+export function loadSelectedShelfPreference(fallback = 'Todas'): string {
+  const value = readJson<string>(KEYS.selectedShelf, fallback);
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+export function saveSelectedShelfPreference(value: string): void {
+  writeJson(KEYS.selectedShelf, value);
+}
+
+export function loadRailExpandedPreference(fallback = true): boolean {
+  return readJson<boolean>(KEYS.railExpanded, fallback);
+}
+
+export function saveRailExpandedPreference(value: boolean): void {
+  writeJson(KEYS.railExpanded, value);
 }
 
 export function parseBackupPayload(rawText: string): BackupPayload | null {

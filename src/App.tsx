@@ -28,6 +28,10 @@ import {
   loadReaderFollowLibraryFromStorage,
   loadReaderTypographyFromStorage,
   loadReaderThemeFromStorage,
+  loadCoverSizePreference,
+  loadSortPreference,
+  loadSelectedShelfPreference,
+  loadRailExpandedPreference,
   mergeBackupState,
   parseBackupPayload,
   saveAnnotationsToStorage,
@@ -40,12 +44,17 @@ import {
   saveReaderFollowLibraryToStorage,
   saveReaderTypographyToStorage,
   saveReaderThemeToStorage,
+  saveCoverSizePreference,
+  saveSortPreference,
+  saveSelectedShelfPreference,
+  saveRailExpandedPreference,
 } from './storage';
 
 import { loadFullEpubBook } from './epubEngine';
 import {
   FoliateReaderStage,
   type FoliateReaderStageHandle,
+  type ReaderSearchHit,
   type TocEntry,
 } from './FoliateReaderStage';
 import { BookCover } from './BookCover';
@@ -94,7 +103,6 @@ export interface DriveSyncAdapter {
 
 const SETTINGS_STORAGE_KEY = 'crreader.aquila.settings.v1';
 const SETTINGS_VERSION = 2;
-const COVER_SIZE_STORAGE_KEY = 'crreader.aquila.coverSize.v1';
 const LAST_BOOK_KEY = 'crreader.aquila.lastBookId.v1';
 const COVER_GRID_CLASS: Record<CoverSize, string> = {
   compact: 'grid-cols-3 gap-x-4 gap-y-5 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9',
@@ -484,12 +492,8 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     }
   });
   const [coverSize, setCoverSize] = useState<CoverSize>(() => {
-    try {
-      const saved = localStorage.getItem(COVER_SIZE_STORAGE_KEY) as CoverSize | null;
-      return saved && saved in COVER_GRID_CLASS ? saved : 'large';
-    } catch {
-      return 'large';
-    }
+    const saved = loadCoverSizePreference<CoverSize>('large');
+    return saved in COVER_GRID_CLASS ? saved : 'large';
   });
 
   const [libraryTheme, setLibraryTheme] = useState<ThemeId>(() => loadLibraryThemeFromStorage());
@@ -511,7 +515,9 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     border: '#342f2a',
   });
 
-  const [railExpanded, setRailExpanded] = useState(true);
+  const [railExpanded, setRailExpanded] = useState(() =>
+    loadRailExpandedPreference(true)
+  );
   const [shelvesExpanded, setShelvesExpanded] = useState(true);
 
   const [selectionMode, setSelectionMode] = useState(false);
@@ -523,8 +529,12 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
 
   const [tab, setTab] = useState<LibraryTab>('home');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('reader');
-  const [selectedShelf, setSelectedShelf] = useState<string>('Todas');
-  const [sortBy, setSortBy] = useState<SortField>('updatedAt');
+  const [selectedShelf, setSelectedShelf] = useState<string>(() =>
+    loadSelectedShelfPreference('Todas')
+  );
+  const [sortBy, setSortBy] = useState<SortField>(() =>
+    loadSortPreference<SortField>('updatedAt')
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -676,7 +686,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
             ? {
                 ...b,
                 chapterIndex: ch,
-                progress: pct,
+                progress: Math.max(0, Math.min(100, Math.round(pct))),
                 locatorCfi: cfi || b.locatorCfi,
                 completed: pct >= 100 ? true : b.completed,
                 lastOpenedAt: new Date().toISOString(),
@@ -712,6 +722,10 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   useEffect(() => saveLibraryThemeToStorage(libraryTheme), [libraryTheme]);
   useEffect(() => saveReaderThemeToStorage(readerTheme), [readerTheme]);
   useEffect(() => saveReaderFollowLibraryToStorage(readerFollowLibrary), [readerFollowLibrary]);
+  useEffect(() => saveCoverSizePreference(coverSize), [coverSize]);
+  useEffect(() => saveSortPreference(sortBy), [sortBy]);
+  useEffect(() => saveSelectedShelfPreference(selectedShelf), [selectedShelf]);
+  useEffect(() => saveRailExpandedPreference(railExpanded), [railExpanded]);
   useEffect(() => saveReaderTypographyToStorage(typography), [typography]);
   useEffect(() => {
     try {
@@ -725,6 +739,20 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
 
   const closeReader = useCallback(() => {
+    const cfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+    if (activeBookId) {
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === activeBookId
+            ? {
+                ...b,
+                locatorCfi: cfi || b.locatorCfi,
+                lastOpenedAt: new Date().toISOString(),
+              }
+            : b
+        )
+      );
+    }
     try {
       readerStageRef.current?.clearSearch();
     } catch {}
@@ -735,7 +763,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     setReaderSearchResults([]);
     setFocusMode(false);
     closeReaderMenus();
-  }, [closeReaderMenus]);
+  }, [activeBookId, closeReaderMenus]);
 
   const openBook = useCallback(
     async (book: BookRecord) => {
@@ -806,12 +834,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
       }
     } catch {}
   }, [activeBooks, activeBookId, openBook, settings.rememberLastBook]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(COVER_SIZE_STORAGE_KEY, coverSize);
-    } catch {}
-  }, [coverSize]);
 
   const bookHashesKey = useMemo(
     () => activeBooks.map((b) => b.bookHash).join('|'),
@@ -2795,14 +2817,24 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                         key={`${h.cfi}-${i}`}
                         type="button"
                         onClick={async () => {
-                          await readerStageRef.current?.goTo(h.cfi);
+                          if (h.cfi) {
+                            await readerStageRef.current?.goTo(h.cfi);
+                          } else if (
+                            typeof (h as ReaderSearchHit & { sectionIndex?: number }).sectionIndex === 'number'
+                          ) {
+                            await readerStageRef.current?.goTo(
+                              (h as ReaderSearchHit & { sectionIndex: number }).sectionIndex
+                            );
+                          }
                           setShowSearchPopover(false);
                         }}
                         className="block w-full rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-2.5 text-left transition hover:border-[var(--accent)]/60 hover:bg-[var(--bg-card)]"
                       >
-                        <div className="font-semibold text-[var(--accent)]">
-                          {h.label || 'Resultado'}
-                        </div>
+                        {h.label && (
+                          <div className="font-semibold text-[var(--accent)]">
+                            {h.label}
+                          </div>
+                        )}
                         <div className="mt-0.5 line-clamp-2 text-[var(--text-muted)]">
                           "{h.excerpt}"
                         </div>
