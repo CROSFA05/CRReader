@@ -1,0 +1,43 @@
+﻿declare module '*/foliate-js/view.js' {
+  const value: any;
+  export default value;
+}
+declare module '*/foliate-js/overlayer.js' {
+  export const Overlayer: any;
+}
+declare module '*/foliate-js/epubcfi.js' {
+  export const fake: {
+    fromIndex: (index: number) => string;
+  };
+  export function joinIndir(from: string, to: string): string;
+  export function fromRange(range: Range): string;
+}
+
+declare module '*/foliate-js/view.js' {
+  export const makeBook: (file: File) => Promise<any>;
+  export class View extends HTMLElement {
+    open(book: any): Promise<void>;
+    init(options: { lastLocation?: string; showTextStart?: boolean }): Promise<void>;
+    goLeft(): Promise<void>;
+    goRight(): Promise<void>;
+    prev(distance?: number): Promise<void>;
+    next(distance?: number): Promise<void>;
+    goTo(target: string | number): Promise<void>;
+    addAnnotation(annotation: { value: string; color?: string; note?: string }): Promise<void>;
+    deleteAnnotation(annotation: { value: string }): Promise<void>;
+    getCFI(index: number, range: Range): string;
+    search(options: { query: string }): AsyncIterable<any>;
+    renderer?: {
+      setStyles?: (styles: Record<string, unknown>) => void;
+      getContents?: () => Array<{ doc?: Document; index?: number; overlayer?: unknown }>;
+    };
+  }
+}
+
+declare namespace React {
+  namespace JSX {
+    interface IntrinsicElements {
+      'foliate-view': any;
+    }
+  }
+}

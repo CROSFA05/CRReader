@@ -1,0 +1,357 @@
+import type {
+  AnnotationRecord,
+  BookmarkRecord,
+  BookRecord,
+  CustomTheme,
+  ReaderTypography,
+  ThemeId,
+} from './types';
+
+const KEYS = {
+  books: 'crreader.aquila.books.v1',
+  shelves: 'crreader.aquila.shelves.v1',
+  annotations: 'crreader.aquila.annotations.v1',
+  bookmarks: 'crreader.aquila.bookmarks.v1',
+  customThemes: 'crreader.aquila.customThemes.v1',
+  libraryTheme: 'crreader.aquila.libraryTheme.v1',
+  readerTheme: 'crreader.aquila.readerTheme.v1',
+  readerFollowLibrary: 'crreader.aquila.readerFollowLibrary.v1',
+  typography: 'crreader.aquila.typography.v1',
+  deviceId: 'crreader.aquila.deviceId.v1',
+} as const;
+
+const DB_NAME = 'crreader_aquila_db';
+const DB_VERSION = 1;
+const STORE_EPUBS = 'epubs';
+const STORE_COVERS = 'covers';
+
+export interface BackupPayload {
+  version: number;
+  exportedAt: string;
+  settings?: Record<string, unknown>;
+  coverSize?: string;
+  libraryTheme?: string;
+  readerTheme?: string;
+  readerFollowLibrary?: boolean;
+  customThemes?: CustomTheme[];
+  customShelves?: string[];
+  books?: BookRecord[];
+  annotations?: AnnotationRecord[];
+  bookmarks?: BookmarkRecord[];
+}
+
+export function isDemoBookHash(bookHash: string): boolean {
+  return bookHash.startsWith('demo-');
+}
+
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(KEYS.deviceId);
+    if (existing) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(KEYS.deviceId, generated);
+    return generated;
+  } catch {
+    return 'dev-local';
+  }
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+export function loadBooksFromStorage(): BookRecord[] {
+  const list = readJson<BookRecord[]>(KEYS.books, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveBooksToStorage(books: BookRecord[]): void {
+  writeJson(KEYS.books, books);
+}
+
+export function loadCustomShelvesFromStorage(): string[] {
+  const list = readJson<string[]>(KEYS.shelves, []);
+  return Array.isArray(list) ? list.filter((s) => typeof s === 'string') : [];
+}
+
+export function saveCustomShelvesToStorage(shelves: string[]): void {
+  writeJson(KEYS.shelves, shelves);
+}
+
+export function loadAnnotationsFromStorage(): AnnotationRecord[] {
+  const list = readJson<AnnotationRecord[]>(KEYS.annotations, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveAnnotationsToStorage(annotations: AnnotationRecord[]): void {
+  writeJson(KEYS.annotations, annotations);
+}
+
+export function loadBookmarksFromStorage(): BookmarkRecord[] {
+  const list = readJson<BookmarkRecord[]>(KEYS.bookmarks, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveBookmarksToStorage(bookmarks: BookmarkRecord[]): void {
+  writeJson(KEYS.bookmarks, bookmarks);
+}
+
+export function loadCustomThemesFromStorage(): CustomTheme[] {
+  const list = readJson<CustomTheme[]>(KEYS.customThemes, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveCustomThemesToStorage(themes: CustomTheme[]): void {
+  writeJson(KEYS.customThemes, themes);
+}
+
+export function loadLibraryThemeFromStorage(): ThemeId {
+  return readJson<ThemeId>(KEYS.libraryTheme, 'aquila-obsidian');
+}
+
+export function saveLibraryThemeToStorage(theme: ThemeId): void {
+  writeJson(KEYS.libraryTheme, theme);
+}
+
+export function loadReaderThemeFromStorage(): ThemeId {
+  return readJson<ThemeId>(KEYS.readerTheme, 'aquila-paper');
+}
+
+export function saveReaderThemeToStorage(theme: ThemeId): void {
+  writeJson(KEYS.readerTheme, theme);
+}
+
+export function loadReaderFollowLibraryFromStorage(): boolean {
+  return readJson<boolean>(KEYS.readerFollowLibrary, false);
+}
+
+export function saveReaderFollowLibraryToStorage(follow: boolean): void {
+  writeJson(KEYS.readerFollowLibrary, follow);
+}
+
+export function loadReaderTypographyFromStorage(): Partial<ReaderTypography> {
+  const value = readJson<Partial<ReaderTypography>>(KEYS.typography, {});
+  return value && typeof value === 'object' ? value : {};
+}
+
+export function saveReaderTypographyToStorage(typography: ReaderTypography): void {
+  writeJson(KEYS.typography, typography);
+}
+
+export function parseBackupPayload(rawText: string): BackupPayload | null {
+  try {
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    return {
+      version: typeof parsed.version === 'number' ? parsed.version : 1,
+      exportedAt:
+        typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
+      settings:
+        parsed.settings && typeof parsed.settings === 'object'
+          ? (parsed.settings as Record<string, unknown>)
+          : undefined,
+      coverSize: typeof parsed.coverSize === 'string' ? parsed.coverSize : undefined,
+      libraryTheme: typeof parsed.libraryTheme === 'string' ? parsed.libraryTheme : undefined,
+      readerTheme: typeof parsed.readerTheme === 'string' ? parsed.readerTheme : undefined,
+      readerFollowLibrary:
+        typeof parsed.readerFollowLibrary === 'boolean' ? parsed.readerFollowLibrary : undefined,
+      customThemes: Array.isArray(parsed.customThemes)
+        ? (parsed.customThemes as CustomTheme[])
+        : undefined,
+      customShelves: Array.isArray(parsed.customShelves)
+        ? parsed.customShelves.filter((s): s is string => typeof s === 'string')
+        : undefined,
+      books: Array.isArray(parsed.books) ? (parsed.books as BookRecord[]) : undefined,
+      annotations: Array.isArray(parsed.annotations)
+        ? (parsed.annotations as AnnotationRecord[])
+        : undefined,
+      bookmarks: Array.isArray(parsed.bookmarks)
+        ? (parsed.bookmarks as BookmarkRecord[])
+        : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function toTimestamp(iso?: string): number {
+  if (!iso) return 0;
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+export function mergeEntityRecords<
+  T extends { id: string; updatedAt?: string; deletedAt?: string },
+>(
+  localList: T[],
+  incomingList: T[],
+  getKey: (item: T) => string = (item) => item.id
+): T[] {
+  const map = new Map<string, T>();
+
+  const upsert = (candidate: T) => {
+    const key = getKey(candidate);
+    const current = map.get(key);
+    if (!current) {
+      map.set(key, { ...candidate });
+      return;
+    }
+
+    const currentMax = Math.max(toTimestamp(current.updatedAt), toTimestamp(current.deletedAt));
+    const candidateMax = Math.max(
+      toTimestamp(candidate.updatedAt),
+      toTimestamp(candidate.deletedAt)
+    );
+
+    const winner = candidateMax >= currentMax ? candidate : current;
+    const loser = candidateMax >= currentMax ? current : candidate;
+
+    const maxDeleted = Math.max(toTimestamp(current.deletedAt), toTimestamp(candidate.deletedAt));
+    const latestEdit = Math.max(toTimestamp(winner.updatedAt), toTimestamp(loser.updatedAt));
+
+    const merged: T = {
+      ...loser,
+      ...winner,
+      updatedAt: new Date(Math.max(latestEdit, maxDeleted)).toISOString(),
+    };
+
+    if (maxDeleted > 0 && maxDeleted >= latestEdit) {
+      merged.deletedAt = new Date(maxDeleted).toISOString();
+    } else {
+      delete merged.deletedAt;
+    }
+
+    map.set(key, merged);
+  };
+
+  for (const item of localList) upsert(item);
+  for (const item of incomingList) upsert(item);
+
+  return Array.from(map.values());
+}
+
+export function mergeBackupState(
+  current: {
+    books: BookRecord[];
+    annotations: AnnotationRecord[];
+    bookmarks: BookmarkRecord[];
+    customThemes: CustomTheme[];
+  },
+  backup: {
+    books?: BookRecord[];
+    annotations?: AnnotationRecord[];
+    bookmarks?: BookmarkRecord[];
+    customThemes?: CustomTheme[];
+  }
+) {
+  return {
+    books: mergeEntityRecords(current.books, backup.books ?? [], (b) => b.bookHash || b.id),
+    annotations: mergeEntityRecords(current.annotations, backup.annotations ?? [], (a) => a.id),
+    bookmarks: mergeEntityRecords(current.bookmarks, backup.bookmarks ?? [], (bm) => bm.id),
+    customThemes: mergeEntityRecords(current.customThemes, backup.customThemes ?? [], (t) => t.id),
+  };
+}
+
+export async function computeSha256Hex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_EPUBS)) {
+        db.createObjectStore(STORE_EPUBS);
+      }
+      if (!db.objectStoreNames.contains(STORE_COVERS)) {
+        db.createObjectStore(STORE_COVERS);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbGet<T>(storeName: string, key: string): Promise<T | null> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).get(key);
+    req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbSet(storeName: string, key: string, value: unknown): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function idbDelete(storeName: string, key: string): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(reqError(tx.error));
+  });
+}
+
+function reqError(err: DOMException | null): Error {
+  return err ?? new Error('IndexedDB error');
+}
+
+export async function getEpubBinary(bookHash: string): Promise<ArrayBuffer | null> {
+  if (!bookHash || isDemoBookHash(bookHash)) return null;
+  return idbGet<ArrayBuffer>(STORE_EPUBS, bookHash);
+}
+
+export async function saveEpubBinary(bookHash: string, buffer: ArrayBuffer): Promise<void> {
+  if (!bookHash || isDemoBookHash(bookHash)) return;
+  await idbSet(STORE_EPUBS, bookHash, buffer);
+}
+
+export async function deleteEpubBinary(bookHash: string): Promise<void> {
+  if (!bookHash || isDemoBookHash(bookHash)) return;
+  await idbDelete(STORE_EPUBS, bookHash);
+}
+
+export async function getCoverImage(bookHash: string): Promise<string | null> {
+  if (!bookHash || isDemoBookHash(bookHash)) return null;
+  return idbGet<string>(STORE_COVERS, bookHash);
+}
+
+export async function saveCoverImage(bookHash: string, dataUrl: string): Promise<void> {
+  if (!bookHash || isDemoBookHash(bookHash)) return;
+  await idbSet(STORE_COVERS, bookHash, dataUrl);
+}
+
+export async function deleteCoverImage(bookHash: string): Promise<void> {
+  if (!bookHash || isDemoBookHash(bookHash)) return;
+  await idbDelete(STORE_COVERS, bookHash);
+}
