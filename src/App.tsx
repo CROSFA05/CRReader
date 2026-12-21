@@ -2,7 +2,6 @@
 import type {
   AnnotationRecord,
   AquilaSettings,
-  BookmarkRecord,
   BookRecord,
   CustomTheme,
   FooterStatusMode,
@@ -22,7 +21,6 @@ import {
   getEpubBinary,
   getOrCreateDeviceId,
   loadAnnotationsFromStorage,
-  loadBookmarksFromStorage,
   loadBooksFromStorage,
   loadCustomShelvesFromStorage,
   loadCustomThemesFromStorage,
@@ -33,7 +31,6 @@ import {
   mergeBackupState,
   parseBackupPayload,
   saveAnnotationsToStorage,
-  saveBookmarksToStorage,
   saveBooksToStorage,
   saveCoverImage,
   saveCustomShelvesToStorage,
@@ -64,7 +61,7 @@ type SettingsSection =
   | 'cloud'
   | 'experimental';
 
-type ReaderDrawerTab = 'toc' | 'notes' | 'bookmarks';
+type ReaderDrawerTab = 'toc' | 'notes';
 type NavKey = LibraryTab | 'favorites';
 type CoverSize = 'compact' | 'normal' | 'large' | 'xl';
 
@@ -81,7 +78,6 @@ export interface DriveSyncManifest {
   folderName: string;
   books: BookRecord[];
   annotations: AnnotationRecord[];
-  bookmarks: BookmarkRecord[];
   customShelves: string[];
   customThemes: CustomTheme[];
 }
@@ -470,7 +466,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   const [annotations, setAnnotations] = useState<AnnotationRecord[]>(() =>
     loadAnnotationsFromStorage()
   );
-  const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>(() => loadBookmarksFromStorage());
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>(() =>
     loadCustomThemesFromStorage()
   );
@@ -590,21 +585,26 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     bookId: string | null;
   }>({ open: false, x: 0, y: 0, bookId: null });
 
-  const [typography, setTypography] = useState<ReaderTypography>(() => ({
-    fontFamily: FONT_OPTIONS[0].value,
-    fontSizePx: 20,
-    lineHeight: 1.8,
-    marginPx: 44,
-    horizontalMarginPx: 72,
-    paragraphGapPx: 18,
-    maxWidthPx: 820,
-    textIndentPx: 0,
-    textAlign: 'justify',
-    flowMode: 'paginated',
-    columns: 2,
-    allowCopy: true,
-    ...loadReaderTypographyFromStorage(),
-  }));
+  const [typography, setTypography] = useState<ReaderTypography>(() => {
+    const saved = loadReaderTypographyFromStorage();
+    const value = {
+      fontFamily: FONT_OPTIONS[0].value,
+      fontSizePx: 20,
+      lineHeight: 1.8,
+      marginPx: 44,
+      horizontalMarginPx: 20,
+      paragraphGapPx: 18,
+      maxWidthPx: 820,
+      textIndentPx: 0,
+      textAlign: 'justify',
+      flowMode: 'paginated',
+      columns: 2,
+      allowCopy: true,
+      ...saved,
+    } as ReaderTypography;
+    value.horizontalMarginPx = Math.max(-20, Math.min(80, value.horizontalMarginPx));
+    return value;
+  });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -708,7 +708,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   useEffect(() => saveBooksToStorage(books), [books]);
   useEffect(() => saveCustomShelvesToStorage(customShelves), [customShelves]);
   useEffect(() => saveAnnotationsToStorage(annotations), [annotations]);
-  useEffect(() => saveBookmarksToStorage(bookmarks), [bookmarks]);
   useEffect(() => saveCustomThemesToStorage(customThemes), [customThemes]);
   useEffect(() => saveLibraryThemeToStorage(libraryTheme), [libraryTheme]);
   useEffect(() => saveReaderThemeToStorage(readerTheme), [readerTheme]);
@@ -1020,14 +1019,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
         : [],
     [annotations, activeBook]
   );
-  const activeBookmarks = useMemo(
-    () =>
-      activeBook
-        ? bookmarks.filter((b) => b.bookHash === activeBook.bookHash && !b.deletedAt)
-        : [],
-    [bookmarks, activeBook]
-  );
-
   const namedChaptersToc = useMemo(() => {
     const flat: Array<{ label: string; href: string }> = [];
     const walk = (items: TocEntry[]) => {
@@ -1242,16 +1233,13 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
       const remote = await driveAdapter.pullManifest(folder);
 
       const mergedBooks = remote
-        ? mergeBackupState({ books, annotations, bookmarks, customThemes }, remote).books
+        ? mergeBackupState({ books, annotations, customThemes }, remote).books
         : books;
       const mergedAnnotations = remote
-        ? mergeBackupState({ books, annotations, bookmarks, customThemes }, remote).annotations
+        ? mergeBackupState({ books, annotations, customThemes }, remote).annotations
         : annotations;
-      const mergedBookmarks = remote
-        ? mergeBackupState({ books, annotations, bookmarks, customThemes }, remote).bookmarks
-        : bookmarks;
       const mergedThemes = remote
-        ? mergeBackupState({ books, annotations, bookmarks, customThemes }, remote).customThemes
+        ? mergeBackupState({ books, annotations, customThemes }, remote).customThemes
         : customThemes;
       const mergedShelves = Array.from(
         new Set([...customShelves, ...(remote?.customShelves ?? [])])
@@ -1259,7 +1247,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
 
       setBooks(mergedBooks);
       setAnnotations(mergedAnnotations);
-      setBookmarks(mergedBookmarks);
       setCustomThemes(mergedThemes);
       setCustomShelves(mergedShelves);
 
@@ -1275,7 +1262,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
         folderName: folder,
         books: mergedBooks,
         annotations: mergedAnnotations,
-        bookmarks: mergedBookmarks,
         customShelves: mergedShelves,
         customThemes: mergedThemes,
       };
@@ -1565,7 +1551,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
               customShelves,
               books,
               annotations,
-              bookmarks,
             },
             null,
             2
@@ -1741,12 +1726,11 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
               return;
             }
             const merged = mergeBackupState(
-              { books, annotations, bookmarks, customThemes },
+              { books, annotations, customThemes },
               d
             );
             setBooks(merged.books);
             setAnnotations(merged.annotations);
-            setBookmarks(merged.bookmarks);
             setCustomThemes(merged.customThemes);
             if (d.customShelves) {
               setCustomShelves((prev) => Array.from(new Set([...prev, ...d.customShelves!])));
@@ -2554,35 +2538,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                       <span className="text-[11px] text-[var(--text-muted)]">Ctrl+C</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const now = new Date().toISOString();
-                        const label = contextMenu.quote
-                          ? contextMenu.quote.slice(0, 60)
-                          : `Capítulo ${activeBook.chapterIndex + 1}`;
-                        setBookmarks((prev) => [
-                          {
-                            id: `bm-${Date.now()}`,
-                            bookHash: activeBook.bookHash,
-                            chapterIndex: activeBook.chapterIndex,
-                            cfi: contextMenu.cfi || activeBook.locatorCfi || '',
-                            label,
-                            createdAt: now,
-                            updatedAt: now,
-                          },
-                          ...prev,
-                        ]);
-                        setContextMenu((m) => ({ ...m, open: false }));
-                        notify('Marcador guardado.');
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
-                    >
-                      <span>Guardar marcador</span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        Cap. {activeBook.chapterIndex + 1}
-                      </span>
-                    </button>
                   </div>
                 </div>
               )}
@@ -2674,19 +2629,41 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                         <div className="mb-1.5 flex items-center justify-between">
                           <span className="text-[var(--text-muted)]">Margen horizontal</span>
                           <span className="font-mono font-semibold text-[var(--accent)]">
-                            {typography.horizontalMarginPx}px
+                            {Math.max(
+                              0,
+                              Math.min(
+                                99,
+                                Math.round(
+                                  ((typography.horizontalMarginPx + 20) / 100) * 99
+                                )
+                              )
+                            )}
                           </span>
                         </div>
                         <input
                           type="range"
                           min={0}
-                          max={400}
-                          step={4}
-                          value={typography.horizontalMarginPx}
+                          max={99}
+                          step={1}
+                          value={Math.max(
+                            0,
+                            Math.min(
+                              99,
+                              Math.round(
+                                ((typography.horizontalMarginPx + 20) / 100) * 99
+                              )
+                            )
+                          )}
                           onChange={(e) =>
                             setTypography((t) => ({
                               ...t,
-                              horizontalMarginPx: Number(e.target.value),
+                              horizontalMarginPx: Math.max(
+                                -20,
+                                Math.min(
+                                  80,
+                                  -20 + (Number(e.target.value) / 99) * 100
+                                )
+                              ),
                             }))
                           }
                           className="w-full accent-[var(--accent)]"
@@ -2839,15 +2816,14 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                 <aside
                   ref={drawerAsideRef}
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`${MENU_SURFACE_CLASS} absolute top-3 right-4 z-40 flex max-h-[calc(100vh-5.5rem)] w-[350px] flex-col overflow-hidden text-sm`}
+                  className={`${MENU_SURFACE_CLASS} absolute top-3 right-4 z-40 flex max-h-[calc(100vh-5.5rem)] w-[350px] flex-col overflow-hidden rounded-xl text-sm`}
                 >
                   <div className="flex items-center gap-2 border-b border-[var(--border)]/70 px-3 py-2.5">
-                    <div className="grid flex-1 grid-cols-3 gap-1 rounded-lg bg-white/5 p-1 text-xs">
+                    <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-white/5 p-1 text-xs">
                       {(
                         [
                           ['toc', 'Índice'],
                           ['notes', `Notas (${activeAnnotations.length})`],
-                          ['bookmarks', `Marc. (${activeBookmarks.length})`],
                         ] as Array<[ReaderDrawerTab, string]>
                       ).map(([k, lbl]) => (
                         <button
@@ -2874,7 +2850,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                     <MenuCloseButton onClick={() => setShowDrawer(false)} label="Cerrar índice" />
                   </div>
 
-                  <div className="no-scrollbar flex-1 overflow-y-auto p-3">
+                  <div className="no-scrollbar flex-1 overflow-y-auto p-3 [&>*]:min-h-full">
                     {drawerTab === 'toc' && (
                       <div className="space-y-1">
                         {namedChaptersToc.length === 0 ? (
@@ -3030,57 +3006,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                       </div>
                     )}
 
-                    {drawerTab === 'bookmarks' && (
-                      <div className="space-y-1.5">
-                        {activeBookmarks.length === 0 ? (
-                          <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                            Aún no hay marcadores guardados.
-                          </div>
-                        ) : (
-                          activeBookmarks.map((bm) => (
-                            <div
-                              key={bm.id}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-3 text-left text-xs transition hover:border-[var(--accent)]/60"
-                            >
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (bm.cfi) {
-                                    await readerStageRef.current?.goTo(bm.cfi);
-                                  } else {
-                                    setBooks((prev) =>
-                                      prev.map((b) =>
-                                        b.id === activeBook.id
-                                          ? { ...b, chapterIndex: bm.chapterIndex }
-                                          : b
-                                      )
-                                    );
-                                  }
-                                  setShowDrawer(false);
-                                }}
-                                className="flex-1 truncate text-left"
-                              >
-                                {bm.label}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const now = new Date().toISOString();
-                                  setBookmarks((prev) =>
-                                    prev.map((x) =>
-                                      x.id === bm.id ? { ...x, deletedAt: now, updatedAt: now } : x
-                                    )
-                                  );
-                                }}
-                                className="text-[11px] text-[var(--text-muted)] hover:text-red-400"
-                              >
-                                Borrar
-                              </button>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
                   </div>
                 </aside>
               )}

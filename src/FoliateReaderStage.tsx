@@ -89,6 +89,7 @@ type FoliateViewLike = HTMLElement & {
   goLeft?: () => Promise<void>;
   goRight?: () => Promise<void>;
   search?: (options: { query: string }) => AsyncIterable<any>;
+  clearSearch?: () => void;
   book?: {
     getCfiFromRange?: (range: Range, sectionIndex?: number) => string | undefined;
   };
@@ -235,7 +236,15 @@ function applyReaderThemeToDoc(
       text-indent: ${typography.textIndentPx}px !important;
     }
     body {
-      padding: ${settings?.overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;
+      ${
+        settings?.overrideMargins && typography.horizontalMarginPx < 0
+          ? `margin-left: ${typography.horizontalMarginPx}px !important;
+             margin-right: ${typography.horizontalMarginPx}px !important;
+             width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
+             padding: 0 !important;`
+          : `margin: 0 !important;
+             padding: ${settings?.overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;`
+      }
       box-sizing: border-box !important;
     }
     img, svg, video, canvas {
@@ -263,13 +272,26 @@ function applyReaderThemeToDoc(
     doc.body.style.setProperty('font-family', typography.fontFamily, 'important');
     doc.body.style.setProperty('font-size', `${typography.fontSizePx}px`, 'important');
     doc.body.style.setProperty('line-height', String(typography.lineHeight), 'important');
-    doc.body.style.setProperty(
-      'padding',
-      settings?.overrideMargins
-        ? `0 ${typography.horizontalMarginPx}px`
-        : '0',
-      'important'
-    );
+    if (settings?.overrideMargins && typography.horizontalMarginPx < 0) {
+      doc.body.style.setProperty('margin-left', `${typography.horizontalMarginPx}px`, 'important');
+      doc.body.style.setProperty('margin-right', `${typography.horizontalMarginPx}px`, 'important');
+      doc.body.style.setProperty(
+        'width',
+        `calc(100% - ${typography.horizontalMarginPx * 2}px)`,
+        'important'
+      );
+      doc.body.style.setProperty('padding', '0', 'important');
+    } else {
+      doc.body.style.setProperty('margin', '0', 'important');
+      doc.body.style.setProperty(
+        'padding',
+        settings?.overrideMargins
+          ? `0 ${typography.horizontalMarginPx}px`
+          : '0',
+        'important'
+      );
+      doc.body.style.removeProperty('width');
+    }
   }
   doc.querySelectorAll<HTMLElement>(
     '*'
@@ -370,6 +392,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const [overallProgress, setOverallProgress] = useState<number>(
       0
     );
+    const [currentTocLabel, setCurrentTocLabel] = useState<string>('');
     const [transitionClass, setTransitionClass] = useState<string>('');
     const [loadedDocsVersion, setLoadedDocsVersion] = useState<number>(0);
     const currentCfiRef = useRef<string>(initialLocation || '');
@@ -419,6 +442,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     );
 
     const currentChapterLabel = useMemo(() => {
+      if (currentTocLabel) return currentTocLabel;
       if (!activeSection) return '';
       const href = activeSection.href ?? '';
       const match = href
@@ -430,7 +454,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         activeSection.label ||
         `Capítulo ${chapterIndex + 1}`
       );
-    }, [activeSection, flatToc, chapterIndex]);
+    }, [activeSection, flatToc, chapterIndex, currentTocLabel]);
 
     const syncAllLoadedDocs = useCallback((fillOpacity = 0.9) => {
       const view = viewRef.current;
@@ -542,8 +566,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           if (!clean) return;
 
           if (clean.startsWith('epubcfi(') && viewRef.current?.goTo) {
-            await viewRef.current.goTo(clean);
-            window.requestAnimationFrame(() => syncAllLoadedDocs());
+            try {
+              await viewRef.current.goTo(clean);
+              window.requestAnimationFrame(() => syncAllLoadedDocs());
+            } catch (error) {
+              console.warn('No se pudo navegar al CFI de búsqueda', error);
+            }
             return;
           }
 
@@ -604,23 +632,41 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               plainText?: string;
               html?: string;
             };
-            const plain =
-              sec.plainText ?? (sec.html ? sec.html.replace(/<[^>]+>/g, ' ') : '');
-            const idx = plain.toLowerCase().indexOf(q);
-            if (idx >= 0) {
-              const start = Math.max(0, idx - 45);
-              const end = Math.min(plain.length, idx + q.length + 65);
-              hits.push({
-                cfi: sec.href ?? '',
-                label: sec.title || `Capítulo ${i + 1}`,
-                excerpt: plain.slice(start, end).replace(/\s+/g, ' ').trim(),
-              });
-              if (hits.length >= 40) break;
+            const html = sec.html ?? '';
+            if (!html) continue;
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode() as Text | null;
+            while (node && hits.length < 40) {
+              const text = node.nodeValue ?? '';
+              let from = 0;
+              let idx = text.toLowerCase().indexOf(q, from);
+              while (idx >= 0 && hits.length < 40) {
+                const range = doc.createRange();
+                range.setStart(node, idx);
+                range.setEnd(node, idx + q.length);
+                const exactCfi =
+                  viewRef.current?.getCFI?.(i, range)?.trim() ||
+                  CFI.joinIndir(
+                    CFI.fake.fromIndex(i),
+                    CFI.fromRange(range)
+                  ).trim();
+                const start = Math.max(0, idx - 45);
+                const end = Math.min(text.length, idx + q.length + 65);
+                hits.push({
+                  cfi: isExactRangeCfi(exactCfi) ? exactCfi : sec.href ?? '',
+                  label: sec.title || `Capítulo ${i + 1}`,
+                  excerpt: text.slice(start, end).replace(/\s+/g, ' ').trim(),
+                });
+                from = idx + q.length;
+                idx = text.toLowerCase().indexOf(q, from);
+              }
+              node = walker.nextNode() as Text | null;
             }
           }
           return hits;
         },
-        clearSearch: () => {},
+        clearSearch: () => viewRef.current?.clearSearch?.(),
         clearSelection: clearSelectionNow,
         addAnnotation: async ({ value, color, note }) => {
           const cfi = (value ?? '').trim();
@@ -702,6 +748,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               page?: number;
               pages?: number;
               globalFraction?: number;
+              tocItem?: { label?: string };
             };
             if (typeof detail.cfi === 'string' && detail.cfi) {
               currentCfiRef.current = detail.cfi;
@@ -712,6 +759,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             }
             if (typeof detail.pages === 'number') {
               setChapterTotalPages(detail.pages);
+            }
+            if (typeof detail.tocItem?.label === 'string') {
+              setCurrentTocLabel(detail.tocItem.label.trim());
             }
             if (typeof detail.globalFraction === 'number') {
               const globalProgress = Math.round(detail.globalFraction * 100);
@@ -833,7 +883,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         const readerWidth = scrollContainerRef.current?.clientWidth ?? 1000;
         const horizontalPercent =
           settings.overrideMargins
-            ? Math.min(40, Math.max(0, (typography.horizontalMarginPx / readerWidth) * 100))
+            ? Math.min(40, Math.max(-20, (typography.horizontalMarginPx / readerWidth) * 100))
             : 0;
         element.style.setProperty(
           '--_margin',
@@ -844,6 +894,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         element.setAttribute('max-inline-size', String(typography.maxWidthPx));
         element.setAttribute(
           'max-column-count',
+          String(effectiveColumns)
+        );
+        element.style.setProperty(
+          '--_max-column-count',
           String(effectiveColumns)
         );
         element.style.backgroundColor = resolvedThemeBg;
@@ -865,7 +919,15 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           overflow-wrap: break-word !important;
           word-break: normal !important;
           hyphens: ${settings.hyphenation ? 'auto' : 'none'} !important;
-          padding: ${settings.overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;
+          ${
+            settings.overrideMargins && typography.horizontalMarginPx < 0
+              ? `margin-left: ${typography.horizontalMarginPx}px !important;
+                 margin-right: ${typography.horizontalMarginPx}px !important;
+                 width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
+                 padding: 0 !important;`
+              : `margin: 0 !important;
+                 padding: ${settings.overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;`
+          }
           box-sizing: border-box !important;
         }
         body, body * {
@@ -903,6 +965,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       }
       window.requestAnimationFrame(() => {
         view?.renderer?.render?.();
+        element?.setAttribute(
+          'max-column-count',
+          String(effectiveColumns)
+        );
       });
     }, [
       typography,

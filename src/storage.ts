@@ -1,6 +1,5 @@
 import type {
   AnnotationRecord,
-  BookmarkRecord,
   BookRecord,
   CustomTheme,
   ReaderTypography,
@@ -11,7 +10,6 @@ const KEYS = {
   books: 'crreader.aquila.books.v1',
   shelves: 'crreader.aquila.shelves.v1',
   annotations: 'crreader.aquila.annotations.v1',
-  bookmarks: 'crreader.aquila.bookmarks.v1',
   customThemes: 'crreader.aquila.customThemes.v1',
   libraryTheme: 'crreader.aquila.libraryTheme.v1',
   readerTheme: 'crreader.aquila.readerTheme.v1',
@@ -37,7 +35,6 @@ export interface BackupPayload {
   customShelves?: string[];
   books?: BookRecord[];
   annotations?: AnnotationRecord[];
-  bookmarks?: BookmarkRecord[];
 }
 
 export function isDemoBookHash(bookHash: string): boolean {
@@ -100,15 +97,6 @@ export function loadAnnotationsFromStorage(): AnnotationRecord[] {
 
 export function saveAnnotationsToStorage(annotations: AnnotationRecord[]): void {
   writeJson(KEYS.annotations, annotations);
-}
-
-export function loadBookmarksFromStorage(): BookmarkRecord[] {
-  const list = readJson<BookmarkRecord[]>(KEYS.bookmarks, []);
-  return Array.isArray(list) ? list : [];
-}
-
-export function saveBookmarksToStorage(bookmarks: BookmarkRecord[]): void {
-  writeJson(KEYS.bookmarks, bookmarks);
 }
 
 export function loadCustomThemesFromStorage(): CustomTheme[] {
@@ -181,9 +169,6 @@ export function parseBackupPayload(rawText: string): BackupPayload | null {
       annotations: Array.isArray(parsed.annotations)
         ? (parsed.annotations as AnnotationRecord[])
         : undefined,
-      bookmarks: Array.isArray(parsed.bookmarks)
-        ? (parsed.bookmarks as BookmarkRecord[])
-        : undefined,
     };
   } catch {
     return null;
@@ -250,20 +235,17 @@ export function mergeBackupState(
   current: {
     books: BookRecord[];
     annotations: AnnotationRecord[];
-    bookmarks: BookmarkRecord[];
     customThemes: CustomTheme[];
   },
   backup: {
     books?: BookRecord[];
     annotations?: AnnotationRecord[];
-    bookmarks?: BookmarkRecord[];
     customThemes?: CustomTheme[];
   }
 ) {
   return {
     books: mergeEntityRecords(current.books, backup.books ?? [], (b) => b.bookHash || b.id),
     annotations: mergeEntityRecords(current.annotations, backup.annotations ?? [], (a) => a.id),
-    bookmarks: mergeEntityRecords(current.bookmarks, backup.bookmarks ?? [], (bm) => bm.id),
     customThemes: mergeEntityRecords(current.customThemes, backup.customThemes ?? [], (t) => t.id),
   };
 }

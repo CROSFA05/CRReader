@@ -56,16 +56,6 @@ export interface BookRecord {
   lastOpenedAt?: string;
 }
 
-export interface BookmarkRecord {
-  id: string;
-  bookHash: string;
-  chapterIndex: number;
-  cfi: string;
-  label: string;
-  createdAt: string;
-  updatedAt?: string;
-  deletedAt?: string;
-}
 
 export interface AnnotationRecord {
   id: string;
