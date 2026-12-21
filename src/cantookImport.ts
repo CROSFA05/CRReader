@@ -106,7 +106,6 @@ export function mergeCantookPayload(
         locatorCfi: '',
         completed,
         updatedAt: now,
-        sampleText: String(item.sampleText ?? ''),
       });
       keyToHash.set(normKey, hash);
       targetHash = hash;

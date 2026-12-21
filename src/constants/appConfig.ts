@@ -41,16 +41,11 @@ export const DEFAULT_SETTINGS: AquilaSettings = {
   overrideMargins: true,
   overrideAlignment: false,
   autoSingleColumnPortrait: false,
-  ttsAutoScroll: true,
-  ttsRate: 1,
   searchEngine: 'google',
-  dictionaryLang: 'default',
   pageTransition: 'none',
   rememberLastBook: false,
   confirmDeleteBook: true,
-  enhancedRendering: true,
   hyphenation: true,
-  showPageNavButtons: true,
   footerPrimaryMode: 'pagesLeft',
   footerShowPageOfTotal: true,
   footerShowPagesLeft: true,
@@ -74,7 +69,6 @@ export const DEFAULT_TYPOGRAPHY: ReaderTypography = {
   fontFamily: FONT_OPTIONS[0].value,
   fontSizePx: 20,
   lineHeight: 1.8,
-  marginPx: 44,
   horizontalMarginPx: 20,
   paragraphGapPx: 18,
   maxWidthPx: 820,
@@ -82,7 +76,6 @@ export const DEFAULT_TYPOGRAPHY: ReaderTypography = {
   textAlign: 'justify',
   flowMode: 'paginated',
   columns: 2,
-  allowCopy: true,
 };
 
 export const BUILT_IN_THEME_META = [
@@ -168,7 +161,6 @@ export const INITIAL_BOOKS: BookRecord[] = [
     addedAt: '2026-12-20T00:00:00.000Z',
     lastOpenedAt: '2026-12-20T01:00:00.000Z',
     updatedAt: '2026-12-20T01:00:00.000Z',
-    sampleText: 'Soy un hombre enfermo... Soy un hombre malo. No me atrae nada.',
   },
 ];
 

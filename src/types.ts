@@ -68,7 +68,6 @@ export interface BookRecord {
   completed: boolean;
   updatedAt: string;
   deletedAt?: string;
-  sampleText?: string;
   addedAt?: string;
   lastOpenedAt?: string;
 }
@@ -91,7 +90,6 @@ export interface ReaderTypography {
   fontFamily: string;
   fontSizePx: number;
   lineHeight: number;
-  marginPx: number;
   horizontalMarginPx: number;
   paragraphGapPx: number;
   maxWidthPx: number;
@@ -99,26 +97,20 @@ export interface ReaderTypography {
   textAlign: 'left' | 'justify';
   flowMode: FlowMode;
   columns: 1 | 2;
-  allowCopy: boolean;
 }
 
 export interface AquilaSettings {
   overrideMargins: boolean;
   overrideAlignment: boolean;
   autoSingleColumnPortrait: boolean;
-  ttsAutoScroll: boolean;
-  ttsRate: number;
   searchEngine: SearchEngineId;
-  dictionaryLang: string;
   pageTransition: PageTransitionMode;
   rememberLastBook: boolean;
   confirmDeleteBook: boolean;
-  enhancedRendering: boolean;
   hyphenation: boolean;
   syncFolderLabel: string;
   driveEnabled: boolean;
   driveFolderName: string;
-  showPageNavButtons: boolean;
   footerPrimaryMode: FooterStatusMode;
   footerShowPagesLeft: boolean;
   footerShowBookPercent: boolean;

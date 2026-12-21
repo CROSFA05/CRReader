@@ -38,7 +38,7 @@ import {
   type SettingsSection,
   type ThemeOption,
 } from './constants/appConfig';
-import { loadFullEpubBook } from './epubEngine';
+import { makeBook } from './foliate-js/view.js';
 import {
   FoliateReaderStage,
   type FoliateReaderStageHandle,
@@ -1009,16 +1009,49 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
             current: i + 1,
             total: files.length,
             pct: Math.round(basePct + stepSpan * 0.75),
-            label: `${file.name} · extrayendo portada y capítulos`,
+            label: `${file.name} · extrayendo metadatos y portada`,
           });
-          const parsed = await withTimeout(loadFullEpubBook(buffer, file.name), 45000, null);
-          if (!parsed) {
-            console.warn(`Tiempo agotado al procesar "${file.name}".`);
-            continue;
+          const foliateBook = await withTimeout(makeBook(file), 30000, null);
+          let title = file.name.replace(/\.epub$/i, '');
+          let author = 'Autor desconocido';
+          let coverDataUrl: string | undefined;
+
+          if (foliateBook) {
+            const meta = foliateBook.metadata as Record<string, unknown> | undefined;
+            if (typeof meta?.title === 'string' && meta.title.trim()) {
+              title = meta.title.trim();
+            } else if (Array.isArray(meta?.title) && typeof meta.title[0] === 'string') {
+              title = meta.title[0].trim();
+            }
+
+            if (typeof meta?.creator === 'string' && meta.creator.trim()) {
+              author = meta.creator.trim();
+            } else if (Array.isArray(meta?.creator) && typeof meta.creator[0] === 'string') {
+              author = meta.creator[0].trim();
+            } else if (typeof meta?.author === 'string' && meta.author.trim()) {
+              author = meta.author.trim();
+            }
+
+            try {
+              const coverBlob = await foliateBook.getCover?.();
+              if (coverBlob instanceof Blob && coverBlob.size > 0) {
+                coverDataUrl = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(reader.result as string);
+                  reader.onerror = reject;
+                  reader.readAsDataURL(coverBlob);
+                });
+              }
+            } catch {
+              // Si falla la extracción de portada se continúa con portada generativa
+            }
+
+            foliateBook.destroy?.();
           }
-          if (parsed.coverDataUrl) {
-            await saveCoverImage(bookHash, parsed.coverDataUrl).catch(() => undefined);
-            nextCovers[bookHash] = parsed.coverDataUrl;
+
+          if (coverDataUrl) {
+            await saveCoverImage(bookHash, coverDataUrl).catch(() => undefined);
+            nextCovers[bookHash] = coverDataUrl;
             loadedCoverHashesRef.current.add(bookHash);
           }
           const existsIdx = nextBooks.findIndex((b) => b.bookHash === bookHash);
@@ -1027,8 +1060,8 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
           const record: BookRecord = {
             id: existing ? existing.id : bookHash.slice(0, 16),
             bookHash,
-            title: parsed.title || file.name.replace(/\.epub$/i, ''),
-            author: parsed.author || 'Autor desconocido',
+            title,
+            author,
             shelves: existing ? existing.shelves : ['Importados'],
             favorite: existing ? existing.favorite : false,
             progress: existing ? existing.progress : 0,
@@ -1039,7 +1072,6 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
             lastOpenedAt: existing ? existing.lastOpenedAt : undefined,
             updatedAt: now,
             deletedAt: undefined,
-            sampleText: parsed.sections[0]?.plainText.slice(0, 240) ?? '',
           };
           if (existsIdx >= 0) nextBooks[existsIdx] = record;
           else nextBooks.unshift(record);
