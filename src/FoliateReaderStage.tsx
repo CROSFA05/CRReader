@@ -1101,8 +1101,14 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     ]);
 
     // Aplica únicamente subrayados SVG con CFI exacto
+    // FIX: filtrar por docs cargados (evita resolveCFI undefined al reabrir el libro)
+    //      y capturar el rechazo de addAnnotation para reintentar en loadedDocsVersion.
     useEffect(() => {
       if (!viewRef.current?.addAnnotation) return;
+      const contents = viewRef.current.renderer?.getContents?.() ?? [];
+      const loadedIndexes = new Set(
+        contents.map((c) => c.index).filter((i): i is number => typeof i === 'number')
+      );
       let addedAny = false;
       appliedHighlightsRef.current.clear();
       for (const ann of highlights) {
@@ -1112,15 +1118,22 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           !ann.kind &&
           (/^sección\s+\d+/i.test((ann.quote ?? '').trim()) || (!ann.quote && Boolean(ann.note)));
         if (isLegacyNote) continue;
+        // Solo intentar aplicar si el doc del capítulo está cargado
+        if (!loadedIndexes.has(ann.chapterIndex) && ann.chapterIndex !== chapterIndex) continue;
         const palette = getPaletteEntry(ann.color);
         const key = `${cfi}::${palette.safe}`;
         if (appliedHighlightsRef.current.has(key)) continue;
         appliedHighlightsRef.current.add(key);
         addedAny = true;
-        void viewRef.current.addAnnotation({
-          value: cfi,
-          color: palette.hex,
-          note: ann.note ?? '',
+        void Promise.resolve(
+          viewRef.current.addAnnotation({
+            value: cfi,
+            color: palette.hex,
+            note: ann.note ?? '',
+          })
+        ).catch((err) => {
+          console.warn('No se pudo aplicar la anotación', cfi, err);
+          appliedHighlightsRef.current.delete(key);
         });
       }
       if (addedAny) syncAllLoadedDocs();

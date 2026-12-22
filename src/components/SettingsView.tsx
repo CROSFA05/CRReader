@@ -39,6 +39,10 @@ interface SettingsViewProps {
   onExportBackup: () => void;
   onRestoreBackupClick: () => void;
   onSyncClick: () => void;
+  syncLinked: boolean;
+  onSyncLink: () => void;
+  onSyncUnlink: () => void;
+  onSyncNow: () => void;
 }
 
 const SECTIONS: Array<[SettingsSection, string]> = [
@@ -75,6 +79,10 @@ export function SettingsView({
   onExportBackup,
   onRestoreBackupClick,
   onSyncClick,
+  syncLinked,
+  onSyncLink,
+  onSyncUnlink,
+  onSyncNow,
 }: SettingsViewProps) {
   return (
     <div className="grid min-h-full grid-cols-1 md:grid-cols-[230px_1fr]">
@@ -458,39 +466,99 @@ export function SettingsView({
         )}
         {settingsSection === 'cloud' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">Sincronización en la nube</h1>
-            <ToggleRow
-              title="Google Drive (manifest.json + updatedAt)"
-              description="Sincronización incremental por bookHash."
-              checked={settings.driveEnabled}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, driveEnabled: v }))}
-            />
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
-              <div>
-                <div className="font-medium">Carpeta en Google Drive</div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  Dispositivo: {deviceId}
-                  {lastSyncAt ? ` · Última sync: ${lastSyncAt}` : ''}
-                </div>
+            <h1 className="mb-4 text-xl font-semibold">Sincronización</h1>
+
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
+              <div className="mb-2 font-semibold">Archivo de sincronización</div>
+              <p className="mb-3 text-xs text-[var(--text-muted)]">
+                La app guarda tu progreso, notas y estanterías en un archivo{' '}
+                <code className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">
+                  crreader-sync.json
+                </code>{' '}
+                que tú eliges. Puedes ponerlo en una carpeta de Google Drive, OneDrive, Syncthing
+                o una carpeta local. La sincronización es automática al abrir la app y al cerrar
+                un libro.
+              </p>
+              <div className="mb-3 flex items-center gap-2 text-xs">
+                <span
+                  className={`inline-block h-2 w-2 rounded-full ${
+                    syncLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
+                  }`}
+                />
+                <span className="text-[var(--text-muted)]">
+                  {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
+                </span>
               </div>
-              <input
-                type="text"
-                value={settings.driveFolderName}
-                onChange={(e) =>
-                  onUpdateSettings((s) => ({ ...s, driveFolderName: e.target.value }))
-                }
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
-              />
+              <div className="flex flex-wrap gap-2">
+                {!syncLinked ? (
+                  <button
+                    type="button"
+                    onClick={onSyncLink}
+                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                  >
+                    Vincular archivo
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={onSyncNow}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
+                    >
+                      {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSyncUnlink}
+                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                    >
+                      Desvincular
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="mt-4 flex gap-3">
-              <button
-                type="button"
-                disabled={syncing}
-                onClick={onSyncClick}
-                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
-              >
-                {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
-              </button>
+
+            <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
+              <div className="mb-2 font-semibold">Google Drive (legacy)</div>
+              <p className="mb-3 text-xs text-[var(--text-muted)]">
+                Sincronización directa con Google Drive. No recomendada: requiere OAuth y tiene
+                límites de API. Usa el archivo de sincronización de arriba en su lugar.
+              </p>
+              <ToggleRow
+                title="Google Drive (manifest.json + updatedAt)"
+                description="Sincronización incremental por bookHash."
+                checked={settings.driveEnabled}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, driveEnabled: v }))}
+              />
+              <div className="mt-4 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 text-xs">
+                <div>
+                  <div className="font-medium">Carpeta en Google Drive</div>
+                  <div className="text-[var(--text-muted)]">
+                    Dispositivo: {deviceId}
+                    {lastSyncAt ? ` · Última sync: ${lastSyncAt}` : ''}
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={settings.driveFolderName}
+                  onChange={(e) =>
+                    onUpdateSettings((s) => ({ ...s, driveFolderName: e.target.value }))
+                  }
+                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div className="mt-4">
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={onSyncClick}
+                  className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-50"
+                >
+                  {syncing ? 'Sincronizando...' : 'Sincronizar con Drive'}
+                </button>
+              </div>
             </div>
           </>
         )}

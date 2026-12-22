@@ -119,6 +119,10 @@ export interface AquilaSettings {
   footerShowChapter: boolean;
   footerShowChapterPercent: boolean;
   footerShowBookTitle: boolean;
+  // Campos nuevos (TTS y renderizado mejorado)
+  ttsAutoScroll: boolean;
+  ttsRate: number;
+  enhancedRendering: boolean;
 }
 
 export interface DriveSyncManifest {

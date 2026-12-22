@@ -108,8 +108,20 @@ import type {
   SortField,
   ThemeId,
 } from './types';
+import { BrowserFsAdapter } from './sync/BrowserFsAdapter';
+import type { SyncFileAdapter } from './sync/SyncFileAdapter';
+import {
+  applyMergedState,
+  syncFromFile,
+  writeSyncFile,
+  type SyncLocalState,
+} from './sync/syncOps';
 
 export type { DriveSyncAdapter, DriveSyncManifest };
+
+function createSyncAdapter(): SyncFileAdapter {
+  return new BrowserFsAdapter();
+}
 
 export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
@@ -336,6 +348,36 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     [activeBookId]
   );
 
+  const buildSyncLocalState = useCallback((): SyncLocalState => {
+  return {
+    deviceId,
+    books,
+    annotations,
+    shelves: shelfRecords,
+    themePrefs: {
+      libraryTheme,
+      readerTheme,
+      readerFollowLibrary,
+      updatedAt: themePrefsUpdatedAt,
+    },
+  };
+}, [
+  deviceId,
+  books,
+  annotations,
+  shelfRecords,
+  libraryTheme,
+  readerTheme,
+  readerFollowLibrary,
+  themePrefsUpdatedAt,
+]);
+
+  const syncAdapterRef = useRef<SyncFileAdapter | null>(null);
+if (!syncAdapterRef.current) {
+  syncAdapterRef.current = createSyncAdapter();
+}
+const [syncLinked, setSyncLinked] = useState(false);
+
   useDismissOutside(showDesignPopover, () => setShowDesignPopover(false), designPanelRef, designBtnRef);
   useDismissOutside(showSearchPopover, () => setShowSearchPopover(false), searchPanelRef, searchBtnRef);
   useDismissOutside(showDrawer, () => setShowDrawer(false), drawerAsideRef, drawerBtnRef);
@@ -385,31 +427,85 @@ useEffect(() => {
     } catch {}
   }, [settings]);
 
+  useEffect(() => {
+  let cancelled = false;
+  void (async () => {
+    const adapter = syncAdapterRef.current;
+    if (!adapter) return;
+    try {
+      const linked = await adapter.isLinked();
+      if (cancelled) return;
+      setSyncLinked(linked);
+      if (!linked) return;
+      const result = await syncFromFile(adapter, buildSyncLocalState());
+      if (cancelled) return;
+      if (result.changed) {
+        applyMergedState(result.mergedState, {
+          setBooks,
+          setAnnotations,
+          setShelfRecords,
+          setLibraryTheme,
+          setReaderTheme,
+          setReaderFollowLibrary,
+          setThemePrefsUpdatedAt,
+        });
+      }
+    } catch (err) {
+      console.warn('Error al sincronizar al montar', err);
+    }
+  })();
+  return () => {
+    cancelled = true;
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
+
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
 
   const closeReader = useCallback(() => {
-    const cfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
-    if (activeBookId) {
-      const now = new Date().toISOString();
-      setBooks((prev) =>
-        prev.map((b) =>
-          b.id === activeBookId
-            ? { ...b, locatorCfi: cfi || b.locatorCfi, lastOpenedAt: now, updatedAt: now }
-            : b
-        )
-      );
-    }
-    try {
-      readerStageRef.current?.clearSearch();
-    } catch {}
-    setActiveBookId(null);
-    setActiveEpubData(null);
-    setReaderToc([]);
-    setReaderSearch('');
-    setReaderSearchResults([]);
-    setFocusMode(false);
-    closeReaderMenus();
-  }, [activeBookId, closeReaderMenus]);
+  const cfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+  let updatedBooks = books;
+  if (activeBookId) {
+    const now = new Date().toISOString();
+    updatedBooks = books.map((b) =>
+      b.id === activeBookId
+        ? { ...b, locatorCfi: cfi || b.locatorCfi, lastOpenedAt: now, updatedAt: now }
+        : b
+    );
+    setBooks(updatedBooks);
+  }
+  try {
+    readerStageRef.current?.clearSearch();
+  } catch {}
+  setActiveBookId(null);
+  setActiveEpubData(null);
+  setReaderToc([]);
+  setReaderSearch('');
+  setReaderSearchResults([]);
+  setFocusMode(false);
+  closeReaderMenus();
+
+  // Sync: escribir el estado actualizado en el archivo (si hay archivo vinculado)
+  const adapter = syncAdapterRef.current;
+  if (adapter && syncLinked) {
+    void (async () => {
+      try {
+        await writeSyncFile(adapter, {
+          ...buildSyncLocalState(),
+          books: updatedBooks,
+        });
+      } catch (err) {
+        console.warn('Error al escribir el archivo de sync al cerrar el libro', err);
+      }
+    })();
+  }
+}, [
+  activeBookId,
+  books,
+  closeReaderMenus,
+  buildSyncLocalState,
+  syncLinked,
+]);
 
   const openBook = useCallback(
     async (book: BookRecord) => {
@@ -935,6 +1031,72 @@ useEffect(() => {
       setSyncing(false);
     }
   };
+
+  const handleSyncLink = useCallback(async () => {
+  const adapter = syncAdapterRef.current;
+  if (!adapter) return;
+  try {
+    await adapter.link();
+    const linked = await adapter.isLinked();
+    setSyncLinked(linked);
+    if (linked) {
+      const result = await syncFromFile(adapter, buildSyncLocalState());
+      if (result.changed) {
+        applyMergedState(result.mergedState, {
+          setBooks,
+          setAnnotations,
+          setShelfRecords,
+          setLibraryTheme,
+          setReaderTheme,
+          setReaderFollowLibrary,
+          setThemePrefsUpdatedAt,
+        });
+      }
+    }
+  } catch (err) {
+    if ((err as DOMException)?.name === 'AbortError') return;
+    console.warn('Error al vincular el archivo de sync', err);
+  }
+}, [buildSyncLocalState]);
+
+const handleSyncUnlink = useCallback(async () => {
+  const adapter = syncAdapterRef.current;
+  if (!adapter) return;
+  try {
+    await adapter.unlink();
+    setSyncLinked(false);
+  } catch (err) {
+    console.warn('Error al desvincular el archivo de sync', err);
+  }
+}, []);
+
+const handleSyncNow = useCallback(async () => {
+  const adapter = syncAdapterRef.current;
+  if (!adapter || !syncLinked) return;
+  setSyncing(true);
+  try {
+    const result = await syncFromFile(adapter, buildSyncLocalState());
+    if (result.changed) {
+      applyMergedState(result.mergedState, {
+        setBooks,
+        setAnnotations,
+        setShelfRecords,
+        setLibraryTheme,
+        setReaderTheme,
+        setReaderFollowLibrary,
+        setThemePrefsUpdatedAt,
+      });
+    }
+    await writeSyncFile(adapter, {
+      ...buildSyncLocalState(),
+      books: result.changed ? result.mergedState.books : books,
+    });
+  } catch (err) {
+    console.warn('Error al sincronizar ahora', err);
+  } finally {
+    setSyncing(false);
+  }
+}, [buildSyncLocalState, books, syncLinked]);
 
   const openLibraryContextMenu = (e: React.MouseEvent, book: BookRecord) => {
     e.preventDefault();
@@ -1761,6 +1923,10 @@ useEffect(() => {
               onExportBackup={exportBackup}
               onRestoreBackupClick={() => backupInputRef.current?.click()}
               onSyncClick={() => void syncWithDrive()}
+              syncLinked={syncLinked}
+              onSyncLink={() => void handleSyncLink()}
+              onSyncUnlink={() => void handleSyncUnlink()}
+              onSyncNow={() => void handleSyncNow()}
             />
           ) : tab === 'home' ? (
             <HomeView
