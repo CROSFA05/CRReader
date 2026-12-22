@@ -115,6 +115,7 @@ type FoliateViewLike = HTMLElement & {
 
 const VALID_HIGHLIGHT_COLORS: HighlightColor[] = ['amber', 'rose', 'mint', 'sky'];
 const MAX_SEARCH_HITS = 40;
+const processedOverlaySvgs = new WeakSet<SVGElement>();
 
 function resolveHighlightColor(color?: HighlightColor | string): HighlightColor {
   if (color && (VALID_HIGHLIGHT_COLORS as string[]).includes(color)) {
@@ -146,6 +147,24 @@ function resolveCssValue(value: string, fallback: string): string {
     .getPropertyValue(variableName)
     .trim();
   return resolved || fallback;
+}
+
+// Espera un frame (después de que App.tsx haya actualizado root.dataset.theme y las CSS vars)
+// y entonces resuelve los colores de tema. Evita el bug de orden de useEffect padre/hijo.
+function resolveThemeColorsAfterPaint(
+  themeBg: string,
+  themeFg: string,
+  themeAccent: string
+): Promise<{ bg: string; fg: string; accent: string }> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => {
+      resolve({
+        bg: resolveCssValue(themeBg, '#111215'),
+        fg: resolveCssValue(themeFg, '#f0ece4'),
+        accent: resolveCssValue(themeAccent, '#e3b362'),
+      });
+    });
+  });
 }
 
 function isDarkColor(color: string): boolean {
@@ -199,6 +218,8 @@ function applyOverlayOpacity(doc: Document | null | undefined, fillOpacity = 0.9
   );
   svgs.forEach((svgNode) => {
     const svg = svgNode as SVGSVGElement;
+    if (processedOverlaySvgs.has(svg)) return;
+    processedOverlaySvgs.add(svg);
     svg.style.mixBlendMode = 'normal';
     svg.style.opacity = '1';
     svg.querySelectorAll('g').forEach((gNode) => {
@@ -308,13 +329,17 @@ function applyReaderThemeToDoc(
       doc.body.style.removeProperty('width');
     }
   }
-  doc.querySelectorAll<HTMLElement>('*').forEach((element) => {
-    if (element.closest('a')) return;
-    if (element.closest('mark, [data-cr-highlight="true"]')) return;
+
+  // P0-5: recorrido acotado en lugar de '*'
+  const TEXT_SELECTOR =
+    'p, li, blockquote, h1, h2, h3, h4, h5, h6, dt, dd, figcaption, caption, td, th, em, strong, i, b, u, s, small, sub, sup, span, div';
+  const SKIP_SELECTOR =
+    'mark, [data-cr-highlight="true"], a, img, svg, video, canvas, table, pre, code, figure, math';
+
+  doc.querySelectorAll<HTMLElement>(TEXT_SELECTOR).forEach((element) => {
+    if (element.closest(SKIP_SELECTOR)) return;
     element.style.setProperty('color', fg, 'important');
     element.style.setProperty('-webkit-text-fill-color', fg, 'important');
-    element.style.removeProperty('background');
-    element.style.removeProperty('background-color');
   });
   doc.querySelectorAll<HTMLElement>('a').forEach((element) => {
     element.style.setProperty('color', accent, 'important');
@@ -535,8 +560,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       await goToChapter(chapterIndexRef.current + 1);
     }, [goToChapter, triggerPageTransition]);
 
+    // P0-3: listener de window (captura) para cuando el foco está en el host/body, no en el iframe.
+    // Los eventos de iframe no burbujean a window, así que no se duplica con el listener de doc.
+    // El componente solo está montado cuando hay libro abierto, así que no hay navegación fantasma.
     useEffect(() => {
-      const onKeyDown = (event: KeyboardEvent) => {
+      const onHostKeyDown = (event: KeyboardEvent) => {
         const target = event.target as HTMLElement | null;
         if (
           target?.closest('input, textarea, select, [contenteditable="true"]') ||
@@ -546,6 +574,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         ) {
           return;
         }
+        if (target?.closest('foliate-view')) return;
         if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
           event.preventDefault();
           void handlePrev();
@@ -554,8 +583,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           void handleNext();
         }
       };
-      window.addEventListener('keydown', onKeyDown, true);
-      return () => window.removeEventListener('keydown', onKeyDown, true);
+      window.addEventListener('keydown', onHostKeyDown, true);
+      return () => window.removeEventListener('keydown', onHostKeyDown, true);
     }, [handlePrev, handleNext]);
 
     useImperativeHandle(
@@ -765,7 +794,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           setCurrentTocLabel(detail.tocItem.label.trim());
         }
 
-        // Fuente única de progreso del libro: globalFraction de foliate-js
         const hasGlobalFraction =
           typeof detail.globalFraction === 'number' && Number.isFinite(detail.globalFraction);
         const computedPct = hasGlobalFraction
@@ -833,92 +861,121 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       };
     }, [epubData, fileName]);
 
+    // Tema: espera un frame (para que App.tsx actualice root.dataset.theme y las CSS vars)
+    // y entonces resuelve los colores, aplica setStyles + applyReaderThemeToDoc + render.
     useEffect(() => {
       const view = viewRef.current;
       const element = viewElementRef.current;
-      const resolvedThemeBg = resolveCssValue(themeBg, '#111215');
-      const resolvedThemeFg = resolveCssValue(themeFg, '#f0ece4');
-      const resolvedThemeAccent = resolveCssValue(themeAccent, '#e3b362');
-      if (element) {
-        element.setAttribute('flow', typography.flowMode);
-        element.setAttribute('margin', '0');
-        const readerWidth = scrollContainerRef.current?.clientWidth ?? 1000;
-        const horizontalPercent = overrideMargins
-          ? Math.min(40, Math.max(-20, (typography.horizontalMarginPx / readerWidth) * 100))
-          : 0;
-        element.style.setProperty('--_margin', '0px');
-        element.style.setProperty('--_gap', `${horizontalPercent}%`);
-        element.setAttribute('gap', `${horizontalPercent}%`);
-        element.setAttribute('max-inline-size', String(typography.maxWidthPx));
-        element.setAttribute('max-column-count', String(effectiveColumns));
-        element.style.setProperty('--_max-column-count', String(effectiveColumns));
-        element.style.backgroundColor = resolvedThemeBg;
-        element.style.color = resolvedThemeFg;
-        element.style.overflow = 'hidden';
-      }
-      view?.renderer?.setStyles?.(`
-        :root {
-          font-family: ${typography.fontFamily} !important;
-          font-size: ${typography.fontSizePx}px !important;
-          line-height: ${typography.lineHeight} !important;
-          color: ${resolvedThemeFg} !important;
-          background: ${resolvedThemeBg} !important;
-        }
-        body {
-          color: ${resolvedThemeFg} !important;
-          background: ${resolvedThemeBg} !important;
-          text-align: ${overrideAlignment ? typography.textAlign : 'start'} !important;
-          overflow-wrap: break-word !important;
-          word-break: normal !important;
-          hyphens: ${hyphenation ? 'auto' : 'none'} !important;
-          ${
-            overrideMargins && typography.horizontalMarginPx < 0
-              ? `margin-left: ${typography.horizontalMarginPx}px !important;
-                 margin-right: ${typography.horizontalMarginPx}px !important;
-                 width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
-                 padding: 0 !important;`
-              : `margin: 0 !important;
-                 padding: ${overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;`
+      if (!view || !element) return;
+
+      let cancelled = false;
+
+      void resolveThemeColorsAfterPaint(themeBg, themeFg, themeAccent).then(
+        ({ bg: resolvedThemeBg, fg: resolvedThemeFg, accent: resolvedThemeAccent }) => {
+          if (cancelled) return;
+
+          element.setAttribute('flow', typography.flowMode);
+          element.setAttribute('margin', '0');
+          const readerWidth = scrollContainerRef.current?.clientWidth ?? 1000;
+          const horizontalPercent = overrideMargins
+            ? Math.min(40, Math.max(-20, (typography.horizontalMarginPx / readerWidth) * 100))
+            : 0;
+          element.style.setProperty('--_margin', '0px');
+          element.style.setProperty('--_gap', `${horizontalPercent}%`);
+          element.setAttribute('gap', `${horizontalPercent}%`);
+          element.setAttribute('max-inline-size', String(typography.maxWidthPx));
+          element.setAttribute('max-column-count', String(effectiveColumns));
+          element.style.setProperty('--_max-column-count', String(effectiveColumns));
+          element.style.backgroundColor = resolvedThemeBg;
+          element.style.color = resolvedThemeFg;
+          element.style.overflow = 'hidden';
+
+          view.renderer?.setStyles?.(`
+            :root {
+              font-family: ${typography.fontFamily} !important;
+              font-size: ${typography.fontSizePx}px !important;
+              line-height: ${typography.lineHeight} !important;
+              color: ${resolvedThemeFg} !important;
+              background: ${resolvedThemeBg} !important;
+            }
+            body {
+              color: ${resolvedThemeFg} !important;
+              background: ${resolvedThemeBg} !important;
+              text-align: ${overrideAlignment ? typography.textAlign : 'start'} !important;
+              overflow-wrap: break-word !important;
+              word-break: normal !important;
+              hyphens: ${hyphenation ? 'auto' : 'none'} !important;
+              ${
+                overrideMargins && typography.horizontalMarginPx < 0
+                  ? `margin-left: ${typography.horizontalMarginPx}px !important;
+                     margin-right: ${typography.horizontalMarginPx}px !important;
+                     width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
+                     padding: 0 !important;`
+                  : `margin: 0 !important;
+                     padding: ${overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;`
+              }
+              box-sizing: border-box !important;
+            }
+            body, body * {
+              color: ${resolvedThemeFg} !important;
+              line-height: ${typography.lineHeight} !important;
+            }
+            body *:not(mark):not([data-cr-highlight="true"]) {
+              background-color: transparent !important;
+            }
+            a, a * {
+              color: ${resolvedThemeAccent} !important;
+            }
+            mark, mark *, [data-cr-highlight="true"], [data-cr-highlight="true"] * {
+              color: inherit !important;
+            }
+            p {
+              margin-bottom: ${typography.paragraphGapPx}px !important;
+              text-indent: ${typography.textIndentPx}px !important;
+            }
+            img, svg, video, canvas {
+              max-width: 100% !important;
+              max-height: 100% !important;
+              object-fit: contain;
+            }
+          `);
+
+          for (const item of view.renderer?.getContents?.() ?? []) {
+            applyReaderThemeToDoc(
+              item.doc,
+              resolvedThemeBg,
+              resolvedThemeFg,
+              resolvedThemeAccent,
+              typography,
+              overrideMargins
+            );
           }
-          box-sizing: border-box !important;
+
+          // Fallback: aplicar también a los iframes directamente (por si getContents no cubre el doc visible)
+          const iframes = element.querySelectorAll('iframe');
+          iframes.forEach((iframe) => {
+            const doc = iframe.contentDocument;
+            if (!doc) return;
+            applyReaderThemeToDoc(
+              doc,
+              resolvedThemeBg,
+              resolvedThemeFg,
+              resolvedThemeAccent,
+              typography,
+              overrideMargins
+            );
+          });
+
+          window.requestAnimationFrame(() => {
+            view.renderer?.render?.();
+            element.setAttribute('max-column-count', String(effectiveColumns));
+          });
         }
-        body, body * {
-          color: ${resolvedThemeFg} !important;
-          line-height: ${typography.lineHeight} !important;
-        }
-        body *:not(mark):not([data-cr-highlight="true"]) {
-          background-color: transparent !important;
-        }
-        a, a * {
-          color: ${resolvedThemeAccent} !important;
-        }
-        mark, mark *, [data-cr-highlight="true"], [data-cr-highlight="true"] * {
-          color: inherit !important;
-        }
-        p {
-          margin-bottom: ${typography.paragraphGapPx}px !important;
-          text-indent: ${typography.textIndentPx}px !important;
-        }
-        img, svg, video, canvas {
-          max-width: 100% !important;
-          max-height: 100% !important;
-          object-fit: contain;
-        }
-      `);
-      for (const item of view?.renderer?.getContents?.() ?? []) {
-        applyReaderThemeToDoc(
-          item.doc,
-          resolvedThemeBg,
-          resolvedThemeFg,
-          resolvedThemeAccent,
-          typography,
-          overrideMargins
-        );
-      }
-      window.requestAnimationFrame(() => {
-        view?.renderer?.render?.();
-        element?.setAttribute('max-column-count', String(effectiveColumns));
-      });
+      );
+
+      return () => {
+        cancelled = true;
+      };
     }, [
       typography,
       overrideMargins,
@@ -931,58 +988,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       themeAccent,
       loadedDocsVersion,
     ]);
-
-    // Se conserva la recarga del visor al cambiar tema para evitar que el texto quede con el tema anterior
-    const themeReloadSignatureRef = useRef<string>(
-      `${themeId}|${themeBg}|${themeFg}|${themeAccent}`
-    );
-    useEffect(() => {
-      const signature = `${themeId}|${themeBg}|${themeFg}|${themeAccent}`;
-      if (themeReloadSignatureRef.current === signature) return;
-      themeReloadSignatureRef.current = signature;
-      const view = viewRef.current;
-      const book = foliateBookRef.current;
-      if (!view || !book) return;
-      const targetCfi = currentCfiRef.current;
-      view.close?.();
-      void (async () => {
-        await view.open?.(book);
-        await view.init?.({
-          lastLocation: targetCfi || '',
-          showTextStart: !targetCfi,
-        });
-        window.requestAnimationFrame(() => setLoadedDocsVersion((v) => v + 1));
-      })();
-    }, [themeId, themeBg, themeFg, themeAccent]);
-
-    useEffect(() => {
-      const element = viewElementRef.current;
-      if (!element) return;
-      const onHostContextMenu = (ev: MouseEvent) => {
-        const contents = viewRef.current?.renderer?.getContents?.() ?? [];
-        for (const item of contents) {
-          const doc = item.doc;
-          if (!doc) continue;
-          const sel = doc.getSelection();
-          const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-          if (quote) {
-            const secIdx = item.index ?? chapterIndexRef.current;
-            const cfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
-            ev.preventDefault();
-            onContextMenuRequestRef.current({
-              clientX: ev.clientX,
-              clientY: ev.clientY,
-              quote,
-              cfi,
-              sectionIndex: secIdx,
-            });
-            return;
-          }
-        }
-      };
-      element.addEventListener('contextmenu', onHostContextMenu, true);
-      return () => element.removeEventListener('contextmenu', onHostContextMenu, true);
-    }, [chapterIndex, loadedDocsVersion]);
 
     useEffect(() => {
       const cleanups: Array<() => void> = [];
@@ -1018,58 +1023,82 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       };
     }, [chapterIndex, loadedDocsVersion, handlePrev, handleNext]);
 
+    // Docs cargados: aplicar highlights, overlay, tema y listeners de contextmenu/pointerdown.
+    // También espera un frame para resolver los colores del tema correctamente.
     useEffect(() => {
-      for (const cleanup of docCleanupsRef.current) cleanup();
-      docCleanupsRef.current = [];
+      const view = viewRef.current;
+      const element = viewElementRef.current;
+      if (!view || !element) return;
 
-      const contents = viewRef.current?.renderer?.getContents?.() ?? [];
-      for (const item of contents) {
-        const doc = item.doc;
-        if (!doc) continue;
-        injectHighlightStylesIntoDoc(doc);
-        applyOverlayOpacity(doc, 0.9);
-        applyReaderThemeToDoc(
-          doc,
-          resolveCssValue(themeBg, '#111215'),
-          resolveCssValue(themeFg, '#f0ece4'),
-          resolveCssValue(themeAccent, '#e3b362'),
-          typography,
-          overrideMargins
-        );
+      let cancelled = false;
 
-        const secIdx = item.index ?? chapterIndexRef.current;
-        const onContextMenu = (ev: MouseEvent) => {
-          const sel = doc.getSelection();
-          const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-          const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
-          const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
-          const rect = frameEl?.getBoundingClientRect();
-          const clientX = (rect?.left ?? 0) + ev.clientX;
-          const clientY = (rect?.top ?? 0) + ev.clientY;
-          ev.preventDefault();
-          onContextMenuRequestRef.current({
-            clientX,
-            clientY,
-            quote,
-            cfi: exactCfi,
-            sectionIndex: secIdx,
-          });
-        };
-        const onPointerDown = () => onReaderDocumentInteractRef.current?.();
+      void resolveThemeColorsAfterPaint(themeBg, themeFg, themeAccent).then(
+        ({ bg: resolvedThemeBg, fg: resolvedThemeFg, accent: resolvedThemeAccent }) => {
+          if (cancelled) return;
 
-        doc.addEventListener('contextmenu', onContextMenu, true);
-        doc.addEventListener('pointerdown', onPointerDown, true);
-        docCleanupsRef.current.push(() => {
-          doc.removeEventListener('contextmenu', onContextMenu, true);
-          doc.removeEventListener('pointerdown', onPointerDown, true);
-        });
-      }
+          for (const cleanup of docCleanupsRef.current) cleanup();
+          docCleanupsRef.current = [];
+
+          const contents = view.renderer?.getContents?.() ?? [];
+          for (const item of contents) {
+            const doc = item.doc;
+            if (!doc) continue;
+            injectHighlightStylesIntoDoc(doc);
+            applyOverlayOpacity(doc, 0.9);
+            applyReaderThemeToDoc(
+              doc,
+              resolvedThemeBg,
+              resolvedThemeFg,
+              resolvedThemeAccent,
+              typography,
+              overrideMargins
+            );
+
+            const secIdx = item.index ?? chapterIndexRef.current;
+            const onContextMenu = (ev: MouseEvent) => {
+              const sel = doc.getSelection();
+              const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+              const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
+              const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
+              const rect = frameEl?.getBoundingClientRect();
+              const clientX = (rect?.left ?? 0) + ev.clientX;
+              const clientY = (rect?.top ?? 0) + ev.clientY;
+              ev.preventDefault();
+              onContextMenuRequestRef.current({
+                clientX,
+                clientY,
+                quote,
+                cfi: exactCfi,
+                sectionIndex: secIdx,
+              });
+            };
+            const onPointerDown = () => onReaderDocumentInteractRef.current?.();
+
+            doc.addEventListener('contextmenu', onContextMenu, true);
+            doc.addEventListener('pointerdown', onPointerDown, true);
+            docCleanupsRef.current.push(() => {
+              doc.removeEventListener('contextmenu', onContextMenu, true);
+              doc.removeEventListener('pointerdown', onPointerDown, true);
+            });
+          }
+        }
+      );
 
       return () => {
+        cancelled = true;
         for (const cleanup of docCleanupsRef.current) cleanup();
         docCleanupsRef.current = [];
       };
-    }, [chapterIndex, themeId, themeBg, themeFg, themeAccent, typography, overrideMargins, loadedDocsVersion]);
+    }, [
+      chapterIndex,
+      themeId,
+      themeBg,
+      themeFg,
+      themeAccent,
+      typography,
+      overrideMargins,
+      loadedDocsVersion,
+    ]);
 
     // Aplica únicamente subrayados SVG con CFI exacto
     useEffect(() => {
@@ -1149,27 +1178,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       fileName,
     ]);
 
-    const handleContainerContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-      const sel = window.getSelection();
-      const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-      const range =
-        sel && !sel.isCollapsed && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
-      const rawCfi = range
-        ? (viewRef.current?.getCFI?.(chapterIndexRef.current, range)?.trim() ??
-          viewRef.current?.book?.getCfiFromRange?.(range, chapterIndexRef.current)?.trim() ??
-          CFI.joinIndir(CFI.fake.fromIndex(chapterIndexRef.current), CFI.fromRange(range)).trim())
-        : '';
-      const cfi = isExactRangeCfi(rawCfi) ? rawCfi.trim() : '';
-      e.preventDefault();
-      onContextMenuRequestRef.current({
-        clientX: e.clientX,
-        clientY: e.clientY,
-        quote,
-        cfi,
-        sectionIndex: chapterIndexRef.current,
-      });
-    };
-
     return (
       <div
         onPointerDown={() => onStagePointerDown?.()}
@@ -1185,7 +1193,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
         <div
           ref={scrollContainerRef}
-          onContextMenu={handleContainerContextMenu}
           className={`no-scrollbar min-h-0 flex-1 overflow-hidden ${transitionClass}`}
         >
           <foliate-view

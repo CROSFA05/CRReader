@@ -97,6 +97,7 @@ export interface ReaderTypography {
   textAlign: 'left' | 'justify';
   flowMode: FlowMode;
   columns: 1 | 2;
+  allowCopy: boolean;
 }
 
 export interface AquilaSettings {

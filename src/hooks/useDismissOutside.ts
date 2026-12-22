@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 export function useDismissOutside(
   open: boolean,
@@ -6,6 +6,11 @@ export function useDismissOutside(
   panelRef: RefObject<HTMLElement | null>,
   triggerRef?: RefObject<HTMLElement | null>
 ) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
 
@@ -24,11 +29,11 @@ export function useDismissOutside(
       ) {
         return;
       }
-      onClose();
+      onCloseRef.current();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
 
     window.addEventListener('pointerdown', handlePointerDown, true);
@@ -37,5 +42,5 @@ export function useDismissOutside(
       window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, onClose, panelRef, triggerRef]);
+  }, [open, panelRef, triggerRef]);
 }

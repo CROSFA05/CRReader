@@ -222,8 +222,13 @@ export function parseBackupPayload(rawText: string): BackupPayload | null {
     const parsed = JSON.parse(rawText) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object') return null;
 
+    const version = typeof parsed.version === 'number' ? parsed.version : 1;
+if (version > 3) {
+  console.warn(`Backup version ${version} no soportada; se intentará leer igualmente`);
+}
+
     return {
-      version: typeof parsed.version === 'number' ? parsed.version : 1,
+      version,
       exportedAt:
         typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
       settings:
@@ -295,21 +300,25 @@ export async function computeSha256Hex(buffer: ArrayBuffer): Promise<string> {
     .join('');
 }
 
+function reqError(err: DOMException | null): Error {
+  return err ?? new Error('IndexedDB error');
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_EPUBS)) {
-        db.createObjectStore(STORE_EPUBS);
-      }
-      if (!db.objectStoreNames.contains(STORE_COVERS)) {
-        db.createObjectStore(STORE_COVERS);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_EPUBS)) db.createObjectStore(STORE_EPUBS);
+        if (!db.objectStoreNames.contains(STORE_COVERS)) db.createObjectStore(STORE_COVERS);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { dbPromise = null; reject(req.error); };
+    });
+  }
+  return dbPromise;
 }
 
 async function idbGet<T>(storeName: string, key: string): Promise<T | null> {
@@ -318,7 +327,7 @@ async function idbGet<T>(storeName: string, key: string): Promise<T | null> {
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).get(key);
     req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(reqError(req.error));
   });
 }
 
@@ -328,7 +337,7 @@ async function idbSet(storeName: string, key: string, value: unknown): Promise<v
     const tx = db.transaction(storeName, 'readwrite');
     tx.objectStore(storeName).put(value, key);
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => reject(reqError(tx.error));
   });
 }
 
@@ -348,12 +357,8 @@ async function idbGetAllKeys(storeName: string): Promise<string[]> {
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).getAllKeys();
     req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(reqError(req.error));
   });
-}
-
-function reqError(err: DOMException | null): Error {
-  return err ?? new Error('IndexedDB error');
 }
 
 export async function listLocalEpubHashes(): Promise<string[]> {

@@ -346,7 +346,23 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     libraryContextMenuRef
   );
 
-  useEffect(() => saveBooksToStorage(books), [books]);
+  const saveBooksTimerRef = useRef<number | null>(null);
+useEffect(() => {
+  if (saveBooksTimerRef.current !== null) {
+    window.clearTimeout(saveBooksTimerRef.current);
+  }
+  saveBooksTimerRef.current = window.setTimeout(() => {
+    saveBooksToStorage(books);
+    saveBooksTimerRef.current = null;
+  }, 500);
+  return () => {
+    if (saveBooksTimerRef.current !== null) {
+      window.clearTimeout(saveBooksTimerRef.current);
+      saveBooksTimerRef.current = null;
+    }
+  };
+}, [books]);
+
   useEffect(() => saveShelfRecordsToStorage(shelfRecords), [shelfRecords]);
   useEffect(() => saveAnnotationsToStorage(annotations), [annotations]);
   useEffect(() => saveCustomThemesToStorage(customThemes), [customThemes]);
@@ -465,32 +481,32 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
 
   const bookHashesKey = useMemo(() => activeBooks.map((b) => b.bookHash).join('|'), [activeBooks]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const missingHashes = Array.from(
-      new Set(
-        activeBooks
-          .map((b) => b.bookHash)
-          .filter((h) => h && !loadedCoverHashesRef.current.has(h))
-      )
-    );
-    if (!missingHashes.length) return;
+useEffect(() => {
+  let cancelled = false;
+  const activeHashes = new Set(activeBooks.map((b) => b.bookHash).filter(Boolean));
+  const missingHashes = Array.from(activeHashes).filter(
+    (h) => !loadedCoverHashesRef.current.has(h)
+  );
+  if (!missingHashes.length) return;
 
-    void (async () => {
-      const next: Record<string, string> = {};
-      for (const h of missingHashes) {
-        loadedCoverHashesRef.current.add(h);
-        const saved = await getCoverImage(h).catch(() => null);
-        if (saved) next[h] = saved;
-      }
-      if (!cancelled && Object.keys(next).length > 0) {
-        setCovers((prev) => ({ ...prev, ...next }));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bookHashesKey, activeBooks]);
+  void (async () => {
+    const next: Record<string, string> = {};
+    for (const h of missingHashes) {
+      const saved = await getCoverImage(h).catch(() => null);
+      if (cancelled) return;
+      if (!saved) continue;
+      if (!activeHashes.has(h)) continue;
+      next[h] = saved;
+      loadedCoverHashesRef.current.add(h);
+    }
+    if (!cancelled && Object.keys(next).length > 0) {
+      setCovers((prev) => ({ ...prev, ...next }));
+    }
+  })();
+  return () => {
+    cancelled = true;
+  };
+}, [bookHashesKey, activeBooks]);
 
   const themeOptions = useMemo<ThemeOption[]>(
     () => [

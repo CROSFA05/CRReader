@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { MENU_SURFACE_CLASS } from '../constants/appConfig';
 import type { BookRecord } from '../types';
 import { SimpleIcon } from './Icons';
@@ -38,11 +38,28 @@ export function LibraryContextMenu({
   onSyncBook,
   onDownloadBook,
 }: LibraryContextMenuProps) {
+  const localRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!book || !localRef.current) return;
+    const el = localRef.current;
+    const rect = el.getBoundingClientRect();
+    const maxTop = window.innerHeight - rect.height - 12;
+    const maxLeft = window.innerWidth - rect.width - 12;
+    if (y > maxTop) el.style.top = `${Math.max(12, maxTop)}px`;
+    if (x > maxLeft) el.style.left = `${Math.max(12, maxLeft)}px`;
+  }, [book, x, y]);
+
   if (!book) return null;
 
   return (
     <div
-      ref={menuRef}
+      ref={(node) => {
+        localRef.current = node;
+        if (menuRef && typeof menuRef === 'object') {
+          (menuRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+        }
+      }}
       onPointerDown={(e) => e.stopPropagation()}
       style={{ left: x, top: y }}
       className={`${MENU_SURFACE_CLASS} fixed z-50 w-64 p-1.5 text-xs shadow-2xl`}
