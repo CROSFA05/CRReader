@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "deviceId": "dev-test",
+  "exportedAt": "2026-12-22T13:18:21.761Z",
+  "books": [
+    {
+      "id": "test-1",
+      "bookHash": "hash-test-1",
+      "title": "Libro de prueba",
+      "author": "Autor de prueba",
+      "shelves": [
+        "Test"
+      ],
+      "favorite": false,
+      "progress": 42,
+      "chapterIndex": 0,
+      "locatorCfi": "",
+      "completed": false,
+      "updatedAt": "2026-12-22T13:18:21.761Z"
+    }
+  ],
+  "annotations": [],
+  "shelves": [],
+  "themePrefs": {
+    "libraryTheme": "aquila-obsidian",
+    "readerTheme": "aquila-paper",
+    "readerFollowLibrary": false,
+    "updatedAt": "2026-12-22T13:18:21.761Z"
+  }
+}
