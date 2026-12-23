@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 import { MENU_SURFACE_CLASS } from '../constants/appConfig';
 import type { BookRecord } from '../types';
 import { SimpleIcon } from './Icons';
@@ -12,14 +12,21 @@ interface LibraryContextMenuProps {
   onClose: () => void;
   onOpenBook: (book: BookRecord) => void;
   onToggleFavorite: (book: BookRecord) => void;
+  onTogglePinned: (book: BookRecord) => void;
   onToggleCompleted: (book: BookRecord) => void;
   onToggleBookShelf: (book: BookRecord, shelf: string) => void;
   onOpenInfo: (book: BookRecord) => void;
   onOpenEdit: (book: BookRecord) => void;
   onRemoveBook: (book: BookRecord) => void;
-  onSyncBook: (book: BookRecord) => void;
+  onToggleCloudSync: (book: BookRecord) => void;
+  onSyncBookNow: (book: BookRecord) => void;
+  onUploadBookFile: (book: BookRecord) => void;
   onDownloadBook: (book: BookRecord) => void;
 }
+
+const ITEM_CLASS =
+  'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-white/10';
+const ICON_CLASS = 'h-4 w-4 shrink-0 text-[var(--text-muted)]';
 
 export function LibraryContextMenu({
   book,
@@ -30,78 +37,192 @@ export function LibraryContextMenu({
   onClose,
   onOpenBook,
   onToggleFavorite,
+  onTogglePinned,
   onToggleCompleted,
   onToggleBookShelf,
   onOpenInfo,
   onOpenEdit,
   onRemoveBook,
-  onSyncBook,
+  onToggleCloudSync,
+  onSyncBookNow,
+  onUploadBookFile,
   onDownloadBook,
 }: LibraryContextMenuProps) {
-  const localRef = useRef<HTMLDivElement | null>(null);
-
   useLayoutEffect(() => {
-    if (!book || !localRef.current) return;
-    const el = localRef.current;
+    if (!book || !menuRef.current) return;
+    const el = menuRef.current;
+    el.style.top = `${y}px`;
+    el.style.left = `${x}px`;
     const rect = el.getBoundingClientRect();
     const maxTop = window.innerHeight - rect.height - 12;
     const maxLeft = window.innerWidth - rect.width - 12;
     if (y > maxTop) el.style.top = `${Math.max(12, maxTop)}px`;
     if (x > maxLeft) el.style.left = `${Math.max(12, maxLeft)}px`;
-  }, [book, x, y]);
+  }, [book, menuRef, x, y]);
 
   if (!book) return null;
 
   return (
     <div
-      ref={(node) => {
-        localRef.current = node;
-        if (menuRef && typeof menuRef === 'object') {
-          (menuRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
-        }
-      }}
+      ref={menuRef}
+      role="menu"
       onPointerDown={(e) => e.stopPropagation()}
       style={{ left: x, top: y }}
       className={`${MENU_SURFACE_CLASS} fixed z-50 w-64 p-1.5 text-xs shadow-2xl`}
     >
       <button
         type="button"
+        role="menuitem"
         onClick={() => {
           onClose();
           onOpenBook(book);
         }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+        className={ITEM_CLASS}
       >
-        <SimpleIcon name="books" className="h-4 w-4 text-[var(--text-muted)]" />
+        <SimpleIcon name="books" className={ICON_CLASS} />
         <span className="font-medium">Abrir libro</span>
       </button>
 
       <button
         type="button"
+        role="menuitem"
         onClick={() => {
           onClose();
           onToggleFavorite(book);
         }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+        className={ITEM_CLASS}
       >
-        <SimpleIcon name="heart" className="h-4 w-4 text-[var(--text-muted)]" />
+        <SimpleIcon name="heart" className={ICON_CLASS} />
         <span>{book.favorite ? 'Quitar de favoritos' : 'Agregar a favoritos'}</span>
       </button>
 
       <button
         type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onTogglePinned(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="pin" className={ICON_CLASS} />
+        <span>{book.pinned ? 'Desanclar de Inicio' : 'Anclar en Inicio'}</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onOpenInfo(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="info" className={ICON_CLASS} />
+        <span>Información del libro</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onOpenEdit(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="edit" className={ICON_CLASS} />
+        <span>Editar información del libro</span>
+      </button>
+
+      <div className="my-1 border-t border-[var(--border)]/70" />
+
+      <button
+        type="button"
+        role="menuitem"
         onClick={() => {
           onClose();
           onToggleCompleted(book);
         }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+        className={ITEM_CLASS}
       >
-        <SimpleIcon name="check" className="h-4 w-4 text-[var(--text-muted)]" />
+        <SimpleIcon name="check" className={ICON_CLASS} />
         <span>{book.completed ? 'Marcar como no completado' : 'Marcar como completado'}</span>
       </button>
 
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onRemoveBook(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="trash" className={ICON_CLASS} />
+        <span>Remover</span>
+      </button>
+
+      <div className="my-1 border-t border-[var(--border)]/70" />
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onToggleCloudSync(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name={book.cloudSyncDisabled ? 'cloud' : 'cloudOff'} className={ICON_CLASS} />
+        <span>
+          {book.cloudSyncDisabled
+            ? 'Habilitar sincronización en la nube'
+            : 'Deshabilitar sincronización en la nube'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onSyncBookNow(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="sync" className={ICON_CLASS} />
+        <span>Sincronizar libro ahora</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onUploadBookFile(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="upload" className={ICON_CLASS} />
+        <span>Subir archivo de libro</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onDownloadBook(book);
+        }}
+        className={ITEM_CLASS}
+      >
+        <SimpleIcon name="download" className={ICON_CLASS} />
+        <span>Descargar archivo EPUB</span>
+      </button>
+
       {allShelves.length > 0 && (
-        <div className="my-1 rounded-lg border border-[var(--border)]/60 bg-[var(--bg-card)]/60 px-2.5 py-2">
+        <div className="mt-1 rounded-lg border border-[var(--border)]/60 bg-[var(--bg-card)]/60 px-2.5 py-2">
           <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
             Estanterías
           </div>
@@ -126,70 +247,6 @@ export function LibraryContextMenu({
           </div>
         </div>
       )}
-
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onOpenInfo(book);
-        }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-      >
-        <SimpleIcon name="settings" className="h-4 w-4 text-[var(--text-muted)]" />
-        <span>Información del libro</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onOpenEdit(book);
-        }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-      >
-        <SimpleIcon name="edit" className="h-4 w-4 text-[var(--text-muted)]" />
-        <span>Editar información del libro</span>
-      </button>
-
-      <div className="my-1 border-t border-[var(--border)]/70" />
-
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onRemoveBook(book);
-        }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-      >
-        <SimpleIcon name="trash" className="h-4 w-4 text-[var(--text-muted)]" />
-        <span>Remover</span>
-      </button>
-
-      <div className="my-1 border-t border-[var(--border)]/70" />
-
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onSyncBook(book);
-        }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-      >
-        <SimpleIcon name="cloud" className="h-4 w-4 text-[var(--text-muted)]" />
-        <span>Sincronizar libro ahora</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onDownloadBook(book);
-        }}
-        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-      >
-        <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
-        <span>Descargar archivo EPUB</span>
-      </button>
     </div>
   );
 }

@@ -148,19 +148,15 @@ export function ReaderDesignPopover({
   onSelectReaderTheme,
 }: ReaderDesignPopoverProps) {
   if (!open) return null;
-  const normalizedMargin = Math.max(
-    0,
-    Math.min(99, Math.round(((typography.horizontalMarginPx + 20) / 100) * 99))
-  );
 
   return (
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} no-scrollbar fixed inset-x-0 bottom-0 z-40 max-h-[80vh] w-full overflow-y-auto rounded-t-2xl rounded-b-none p-4 text-xs md:absolute md:top-3 md:right-4 md:inset-x-auto md:bottom-auto md:max-h-[calc(100vh-5.5rem)] md:w-[340px] md:rounded-xl`}
+      className={`${MENU_SURFACE_CLASS} no-scrollbar fixed top-2 right-2 bottom-2 left-2 z-40 max-h-[72vh] overflow-y-auto rounded-2xl px-3 py-4 text-xs md:absolute md:top-3 md:right-4 md:bottom-auto md:left-auto md:max-h-[calc(100vh-6rem)] md:w-[300px] md:rounded-xl md:px-4 md:py-5`}
     >
       <SheetHandle />
-      <div className="mb-3.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2.5">
+      <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
         <div>
           <div className="text-sm font-semibold">Diseño del lector</div>
           <div className="text-[11px] text-[var(--text-muted)]">Tipografía, columnas y tema</div>
@@ -168,10 +164,10 @@ export function ReaderDesignPopover({
         <MenuCloseButton onClick={onClose} label="Cerrar diseño" />
       </div>
 
-      <div className="space-y-3.5">
-        <div className="space-y-3 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-3">
+      <div className="space-y-2.5">
+        <div className="space-y-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-2.5">
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between">
               <span className="text-[var(--text-muted)]">Tamaño de texto</span>
               <span className="font-mono font-semibold text-[var(--accent)]">
                 {typography.fontSizePx}px
@@ -190,7 +186,7 @@ export function ReaderDesignPopover({
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between">
               <span className="text-[var(--text-muted)]">Espaciado de línea</span>
               <span className="font-mono font-semibold text-[var(--accent)]">
                 {typography.lineHeight.toFixed(1)}
@@ -210,7 +206,7 @@ export function ReaderDesignPopover({
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between">
               <span className="text-[var(--text-muted)]">Espaciado de párrafo</span>
               <span className="font-mono font-semibold text-[var(--accent)]">
                 {typography.paragraphGapPx}px
@@ -230,25 +226,22 @@ export function ReaderDesignPopover({
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between">
               <span className="text-[var(--text-muted)]">Margen horizontal</span>
               <span className="font-mono font-semibold text-[var(--accent)]">
-                {normalizedMargin}
+                {typography.horizontalMarginPx}
               </span>
             </div>
             <input
               type="range"
               min={0}
-              max={99}
+              max={60}
               step={1}
-              value={normalizedMargin}
+              value={Math.max(0, Math.min(60, typography.horizontalMarginPx))}
               onChange={(e) =>
                 onTypographyChange((t) => ({
                   ...t,
-                  horizontalMarginPx: Math.max(
-                    -20,
-                    Math.min(80, -20 + (Number(e.target.value) / 99) * 100)
-                  ),
+                  horizontalMarginPx: Number(e.target.value),
                 }))
               }
               className="w-full accent-[var(--accent)]"
@@ -257,7 +250,7 @@ export function ReaderDesignPopover({
         </div>
 
         <div>
-          <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">Fuente</div>
+          <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">Fuente</div>
           <div className="grid grid-cols-2 gap-1.5">
             {FONT_OPTIONS.map((o) => {
               const active = typography.fontFamily === o.value;
@@ -266,7 +259,7 @@ export function ReaderDesignPopover({
                   key={o.label}
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, fontFamily: o.value }))}
-                  className={`rounded-lg border px-2.5 py-1.5 text-left transition ${
+                  className={`rounded-lg border px-2 py-1 text-left transition ${
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent)]/15 font-semibold text-[var(--accent)]'
                       : 'border-[var(--border)] bg-[var(--bg-card)]/70 hover:bg-white/5'
@@ -280,7 +273,7 @@ export function ReaderDesignPopover({
         </div>
 
         <div>
-          <div className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+          <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">
             Temas de página
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -290,7 +283,7 @@ export function ReaderDesignPopover({
                 type="button"
                 data-theme-swatch={t.id}
                 onClick={() => onSelectReaderTheme(t.id)}
-                className={`theme-swatch-card rounded-lg border px-2.5 py-1.5 text-left font-medium transition ${
+                className={`theme-swatch-card rounded-lg border px-2 py-1 text-left font-medium transition ${
                   readerThemeId === t.id
                     ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
                     : 'border-[var(--border)] opacity-85 hover:opacity-100'
@@ -302,15 +295,14 @@ export function ReaderDesignPopover({
           </div>
         </div>
 
-        <div className="pt-0.5">
-          {/* Escritorio: 1 col / 2 cols */}
+        <div>
           <div className="hidden md:block">
             <div className="rounded-lg bg-white/5 p-1">
               <div className="grid grid-cols-2 gap-1">
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
                     typography.columns === 1
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -321,7 +313,7 @@ export function ReaderDesignPopover({
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
                     typography.columns === 2
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -337,14 +329,13 @@ export function ReaderDesignPopover({
             </div>
           </div>
 
-          {/* Móvil: Paginado / Desplazamiento */}
           <div className="md:hidden">
             <div className="rounded-lg bg-white/5 p-1">
               <div className="grid grid-cols-2 gap-1">
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
                     typography.flowMode === 'paginated'
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -355,7 +346,7 @@ export function ReaderDesignPopover({
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
                     typography.flowMode === 'scroll'
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -398,7 +389,7 @@ export function ReaderSearchPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} fixed inset-x-0 bottom-0 z-40 max-h-[80vh] w-full overflow-y-auto rounded-t-2xl rounded-b-none p-3.5 text-xs md:absolute md:top-3 md:right-14 md:inset-x-auto md:bottom-auto md:max-h-none md:w-80 md:overflow-visible md:rounded-xl`}
+      className={`${MENU_SURFACE_CLASS} fixed right-2 bottom-2 left-2 z-40 max-h-[72vh] overflow-y-auto rounded-2xl p-3 text-xs md:absolute md:top-3 md:right-14 md:bottom-auto md:left-auto md:max-h-none md:w-80 md:overflow-visible md:rounded-xl md:p-3.5`}
     >
       <SheetHandle />
       <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
@@ -483,7 +474,7 @@ export function ReaderDrawer({
     <aside
       ref={drawerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} fixed inset-x-0 bottom-0 z-40 flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl rounded-b-none text-sm md:absolute md:top-3 md:right-4 md:inset-x-auto md:bottom-auto md:max-h-[calc(100vh-5.5rem)] md:w-[350px] md:rounded-xl`}
+      className={`${MENU_SURFACE_CLASS} fixed right-2 bottom-2 left-2 z-40 flex max-h-[78vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:right-4 md:bottom-auto md:left-auto md:max-h-[calc(100vh-6rem)] md:w-[350px] md:rounded-xl`}
     >
       <div className="px-3 pt-2 md:hidden">
         <SheetHandle />

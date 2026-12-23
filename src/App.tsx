@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { mergeCantookPayload } from './cantookImport';
 import { AppHeader } from './components/AppHeader';
 import { BookGrid } from './components/BookGrid';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
@@ -7,7 +6,6 @@ import { HomeView } from './components/HomeView';
 import { LibraryContextMenu } from './components/LibraryContextMenu';
 import {
   BookInfoModal,
-  CantookModal,
   CustomThemeModal,
   EditBookModal,
 } from './components/LibraryModals';
@@ -53,12 +51,10 @@ import {
   getCoverImage,
   getEpubBinary,
   getOrCreateDeviceId,
-  listLocalEpubHashes,
   loadAnnotationsFromStorage,
   loadBooksFromStorage,
   loadCoverSizePreference,
   loadCustomThemesFromStorage,
-  loadLastSyncAtFromStorage,
   loadLibraryThemeFromStorage,
   loadRailExpandedPreference,
   loadReaderFollowLibraryFromStorage,
@@ -76,7 +72,6 @@ import {
   saveCoverSizePreference,
   saveCustomThemesToStorage,
   saveEpubBinary,
-  saveLastSyncAtToStorage,
   saveLibraryThemeToStorage,
   saveRailExpandedPreference,
   saveReaderFollowLibraryToStorage,
@@ -92,7 +87,6 @@ import {
   extractActiveShelfNames,
   mergeThemePrefs,
   normalizeShelfId,
-  reconcileAndSync,
 } from './sync/syncEngine';
 import { BrowserFsAdapter } from './sync/BrowserFsAdapter';
 import type { SyncFileAdapter } from './sync/SyncFileAdapter';
@@ -107,8 +101,6 @@ import type {
   AquilaSettings,
   BookRecord,
   CustomTheme,
-  DriveSyncAdapter,
-  DriveSyncManifest,
   HighlightColor,
   LibraryTab,
   ReaderTypography,
@@ -117,13 +109,11 @@ import type {
   ThemeId,
 } from './types';
 
-export type { DriveSyncAdapter, DriveSyncManifest };
-
 function createSyncAdapter(): SyncFileAdapter {
   return new BrowserFsAdapter();
 }
 
-export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
+export function App() {
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
   const [books, setBooks] = useState<BookRecord[]>(() => {
     const saved = loadBooksFromStorage();
@@ -163,9 +153,9 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     return saved in COVER_GRID_CLASS ? saved : 'large';
   });
   const [isMobile, setIsMobile] = useState<boolean>(() =>
-  typeof window !== 'undefined' ? window.innerWidth < 768 : false
-);
-const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
 
   const [libraryTheme, setLibraryTheme] = useState<ThemeId>(() => loadLibraryThemeFromStorage());
   const [readerTheme, setReaderTheme] = useState<ThemeId>(() => loadReaderThemeFromStorage());
@@ -202,19 +192,38 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const [bulkShelfName, setBulkShelfName] = useState('');
 
   const [syncing, setSyncing] = useState(false);
-  const [lastSyncAt, setLastSyncAt] = useState<string | null>(() => loadLastSyncAtFromStorage());
 
   const syncAdapterRef = useRef<SyncFileAdapter | null>(null);
   if (!syncAdapterRef.current) {
     syncAdapterRef.current = createSyncAdapter();
   }
   const [syncLinked, setSyncLinked] = useState(false);
+  const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const bgSyncTimerRef = useRef<number | null>(null);
   const [showSyncMenu, setShowSyncMenu] = useState(false);
   const syncBtnRef = useRef<HTMLButtonElement | null>(null);
   const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const syncStateRef = useRef({
+    deviceId,
+    books,
+    annotations,
+    shelves: shelfRecords,
+  });
+
+  const queueSyncTask = useCallback((task: () => Promise<void>) => {
+    syncQueueRef.current = syncQueueRef.current.then(task, task).catch((err) => {
+      console.warn('Error al sincronizar en segundo plano', err);
+    });
+    return syncQueueRef.current;
+  }, []);
+
+  useEffect(() => {
+    syncStateRef.current = { deviceId, books, annotations, shelves: shelfRecords };
+  }, [deviceId, books, annotations, shelfRecords]);
 
   const [tab, setTab] = useState<LibraryTab>('home');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('reader');
@@ -228,6 +237,12 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const [completedOnly, setCompletedOnly] = useState(false);
 
   const [activeBookId, setActiveBookId] = useState<string | null>(null);
+  const activeLocationRef = useRef<{
+    bookId: string;
+    chapterIndex: number;
+    progress: number;
+    cfi: string;
+  } | null>(null);
   const [activeEpubData, setActiveEpubData] = useState<ArrayBuffer | null>(null);
   const [loadingEpub, setLoadingEpub] = useState(false);
   const [readerToc, setReaderToc] = useState<TocEntry[]>([]);
@@ -242,8 +257,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     label: '',
   });
 
-  const [showCantookModal, setShowCantookModal] = useState(false);
-  const [cantookRawText, setCantookRawText] = useState('');
   const [editingBook, setEditingBook] = useState<BookRecord | null>(null);
   const [infoBook, setInfoBook] = useState<BookRecord | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -261,6 +274,8 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const [noteDraft, setNoteDraft] = useState('');
   const [quoteDraft, setQuoteDraft] = useState('');
   const [noteTargetCfi, setNoteTargetCfi] = useState('');
+  const [noteTargetOffsetStart, setNoteTargetOffsetStart] = useState<number | undefined>(undefined);
+  const [noteTargetOffsetEnd, setNoteTargetOffsetEnd] = useState<number | undefined>(undefined);
   const [noteColor, setNoteColor] = useState<HighlightColor>('amber');
 
   const [contextMenu, setContextMenu] = useState({
@@ -269,6 +284,9 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     y: 0,
     quote: '',
     cfi: '',
+    offsetStart: undefined as number | undefined,
+    offsetEnd: undefined as number | undefined,
+    sectionIndex: 0,
   });
   const [libraryContextMenu, setLibraryContextMenu] = useState<{
     open: boolean;
@@ -289,7 +307,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const loadedCoverHashesRef = useRef<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const cantookFileRef = useRef<HTMLInputElement | null>(null);
   const designBtnRef = useRef<HTMLButtonElement | null>(null);
   const designPanelRef = useRef<HTMLDivElement | null>(null);
   const searchBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -321,46 +338,44 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
       quote,
       cfi,
       sectionIndex,
+      offsetStart,
+      offsetEnd,
     }: {
       clientX: number;
       clientY: number;
       quote: string;
       cfi: string;
       sectionIndex: number;
+      offsetStart?: number;
+      offsetEnd?: number;
     }) => {
       const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - 300));
       const clampedY = Math.max(56, Math.min(clientY, window.innerHeight - 320));
       closeReaderMenus();
-      setContextMenu({ open: true, x: clampedX, y: clampedY, quote, cfi: cfi || '' });
-      if (Number.isFinite(sectionIndex) && activeBookId) {
-        setBooks((prev) =>
-          prev.map((b) => (b.id === activeBookId ? { ...b, chapterIndex: sectionIndex } : b))
-        );
-      }
+      setContextMenu({
+        open: true,
+        x: clampedX,
+        y: clampedY,
+        quote,
+        cfi: cfi || '',
+        offsetStart,
+        offsetEnd,
+        sectionIndex,
+      });
     },
-    [activeBookId, closeReaderMenus]
+    [closeReaderMenus]
   );
 
   const handleReaderLocationChange = useCallback(
     (ch: number, pct: number, cfi: string) => {
       if (!activeBookId) return;
       const safePct = Math.max(0, Math.min(100, Math.round(pct)));
-      const now = new Date().toISOString();
-      setBooks((prev) =>
-        prev.map((b) =>
-          b.id === activeBookId
-            ? {
-                ...b,
-                chapterIndex: ch,
-                progress: safePct,
-                locatorCfi: cfi || b.locatorCfi,
-                completed: safePct >= 100 ? true : b.completed,
-                lastOpenedAt: now,
-                updatedAt: now,
-              }
-            : b
-        )
-      );
+      activeLocationRef.current = {
+        bookId: activeBookId,
+        chapterIndex: ch,
+        progress: safePct,
+        cfi: cfi || activeLocationRef.current?.cfi || '',
+      };
     },
     [activeBookId]
   );
@@ -386,6 +401,15 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   useDismissOutside(showSyncMenu, () => setShowSyncMenu(false), syncMenuRef, syncBtnRef);
   useDismissOutside(showMoreMenu, () => setShowMoreMenu(false), moreMenuRef, moreBtnRef);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsMobile(mql.matches);
+    onChange();
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
   const saveBooksTimerRef = useRef<number | null>(null);
   useEffect(() => {
     if (saveBooksTimerRef.current !== null) {
@@ -410,7 +434,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   useEffect(() => saveReaderThemeToStorage(readerTheme), [readerTheme]);
   useEffect(() => saveReaderFollowLibraryToStorage(readerFollowLibrary), [readerFollowLibrary]);
   useEffect(() => saveThemePrefsUpdatedAtToStorage(themePrefsUpdatedAt), [themePrefsUpdatedAt]);
-  useEffect(() => saveLastSyncAtToStorage(lastSyncAt), [lastSyncAt]);
   useEffect(() => saveCoverSizePreference(coverSize), [coverSize]);
   useEffect(() => saveSortPreference(sortBy), [sortBy]);
   useEffect(() => saveSelectedShelfPreference(selectedShelf), [selectedShelf]);
@@ -424,15 +447,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
       );
     } catch {}
   }, [settings]);
-
-  useEffect(() => {
-  if (typeof window === 'undefined' || !window.matchMedia) return;
-  const mql = window.matchMedia('(max-width: 767px)');
-  const onChange = () => setIsMobile(mql.matches);
-  onChange();
-  mql.addEventListener('change', onChange);
-  return () => mql.removeEventListener('change', onChange);
-}, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -466,17 +480,35 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
 
   const closeReader = useCallback(() => {
-    const cfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+    const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+    const loc =
+      activeLocationRef.current && activeLocationRef.current.bookId === activeBookId
+        ? activeLocationRef.current
+        : null;
     let updatedBooks = books;
     if (activeBookId) {
       const now = new Date().toISOString();
+      const cfi = liveCfi || loc?.cfi || '';
       updatedBooks = books.map((b) =>
         b.id === activeBookId
-          ? { ...b, locatorCfi: cfi || b.locatorCfi, lastOpenedAt: now }
+          ? {
+              ...b,
+              locatorCfi: cfi || b.locatorCfi,
+              lastOpenedAt: now,
+              ...(loc
+                ? {
+                    chapterIndex: loc.chapterIndex,
+                    progress: loc.progress,
+                    completed: loc.progress >= 100 ? true : b.completed,
+                    updatedAt: now,
+                  }
+                : {}),
+            }
           : b
       );
       setBooks(updatedBooks);
     }
+    activeLocationRef.current = null;
     try {
       readerStageRef.current?.clearSearch();
     } catch {}
@@ -490,24 +522,21 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
 
     const adapter = syncAdapterRef.current;
     if (adapter && syncLinked) {
-      void (async () => {
-        try {
-          await writeSyncFile(adapter, {
-            ...buildSyncLocalState(),
-            books: updatedBooks,
-          });
-        } catch (err) {
-          console.warn('Error al escribir el archivo de sync al cerrar el libro', err);
-        }
-      })();
+      void queueSyncTask(async () => {
+        await writeSyncFile(adapter, {
+          ...buildSyncLocalState(),
+          books: updatedBooks,
+        });
+      });
     }
-  }, [activeBookId, books, closeReaderMenus, buildSyncLocalState, syncLinked]);
+  }, [activeBookId, books, closeReaderMenus, buildSyncLocalState, queueSyncTask, syncLinked]);
 
   const openBook = useCallback(
     async (book: BookRecord) => {
       try {
         localStorage.setItem(LAST_BOOK_KEY, book.id);
       } catch {}
+      activeLocationRef.current = null;
       const openedAt = new Date().toISOString();
       setBooks((prev) =>
         prev.map((b) => (b.id === book.id ? { ...b, lastOpenedAt: openedAt } : b))
@@ -520,20 +549,7 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
       setReaderSearchResults([]);
       setLoadingEpub(true);
       try {
-        let bin = await withTimeout(getEpubBinary(book.bookHash).catch(() => null), 8000, null);
-        if (
-          (!bin || bin.byteLength === 0) &&
-          driveAdapter?.downloadEpub &&
-          !book.bookHash.startsWith('demo-')
-        ) {
-          bin = await driveAdapter.downloadEpub(
-            settings.driveFolderName || 'CRReaderSync',
-            book.bookHash
-          );
-          if (bin && bin.byteLength > 0) {
-            await saveEpubBinary(book.bookHash, bin).catch(() => undefined);
-          }
-        }
+        const bin = await withTimeout(getEpubBinary(book.bookHash).catch(() => null), 8000, null);
         if (!bin || bin.byteLength === 0) {
           console.warn(
             `No se encontró el archivo EPUB de "${book.title}" en este dispositivo.`
@@ -549,7 +565,7 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
         setLoadingEpub(false);
       }
     },
-    [closeReaderMenus, driveAdapter, settings.driveFolderName]
+    [closeReaderMenus]
   );
 
   useEffect(() => {
@@ -654,9 +670,11 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const recentBooks = useMemo(
     () =>
       activeBooks
-        .filter((b) => Boolean(b.lastOpenedAt) || b.progress > 0 || Boolean(b.locatorCfi))
+        .filter((b) => Boolean(b.lastOpenedAt) || b.progress > 0 || Boolean(b.locatorCfi) || Boolean(b.pinned))
         .filter((b) => !settings.hideCompletedBooks || !b.completed)
         .sort((a, b) => {
+          const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+          if (pinDiff !== 0) return pinDiff;
           const aTime = Date.parse(a.lastOpenedAt ?? '') || Date.parse(a.updatedAt) || 0;
           const bTime = Date.parse(b.lastOpenedAt ?? '') || Date.parse(b.updatedAt) || 0;
           return bTime - aTime;
@@ -974,71 +992,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     clearSelection();
   };
 
-  const syncWithDrive = async (targetBook?: BookRecord) => {
-    if (!settings.driveEnabled || !driveAdapter) return;
-    setSyncing(true);
-    try {
-      const result = await reconcileAndSync({
-        adapter: driveAdapter,
-        folderName: settings.driveFolderName || 'CRReaderSync',
-        deviceId,
-        targetBook,
-        local: {
-          books,
-          annotations,
-          shelves: shelfRecords,
-          customThemes,
-          themePrefs: {
-            libraryTheme,
-            readerTheme,
-            readerFollowLibrary,
-            updatedAt: themePrefsUpdatedAt,
-          },
-        },
-        listLocalEpubHashes,
-        getLocalEpub: getEpubBinary,
-        deleteLocalEpub: deleteEpubBinary,
-        getLocalCover: getCoverImage,
-        saveLocalCover: saveCoverImage,
-        deleteLocalCover: deleteCoverImage,
-      });
-
-      setBooks(result.state.books);
-      setAnnotations(result.state.annotations);
-      setShelfRecords(result.state.shelves);
-      setCustomThemes(result.state.customThemes);
-      setLibraryTheme(result.state.themePrefs.libraryTheme);
-      setReaderTheme(result.state.themePrefs.readerTheme);
-      setReaderFollowLibrary(result.state.themePrefs.readerFollowLibrary);
-      setThemePrefsUpdatedAt(result.state.themePrefs.updatedAt);
-
-      if (result.deletedBookHashes.length > 0 || Object.keys(result.downloadedCovers).length > 0) {
-        setCovers((prev) => {
-          const next = { ...prev, ...result.downloadedCovers };
-          for (const hash of result.deletedBookHashes) {
-            delete next[hash];
-            loadedCoverHashesRef.current.delete(hash);
-          }
-          for (const hash of Object.keys(result.downloadedCovers)) {
-            loadedCoverHashesRef.current.add(hash);
-          }
-          return next;
-        });
-      }
-
-      if (activeBookId) {
-        const syncedActive = result.state.books.find((b) => b.id === activeBookId);
-        if (syncedActive?.deletedAt) closeReader();
-      }
-
-      setLastSyncAt(result.manifestUpdatedAt);
-    } catch (err) {
-      console.warn('Error al sincronizar con Google Drive', err);
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   const handleSyncLink = useCallback(async () => {
     const adapter = syncAdapterRef.current;
     if (!adapter) return;
@@ -1078,7 +1031,53 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     if (!adapter || !syncLinked) return;
     setSyncing(true);
     try {
-      const result = await syncFromFile(adapter, buildSyncLocalState());
+      await queueSyncTask(async () => {
+        const local = buildSyncLocalState();
+        const result = await syncFromFile(adapter, local);
+        if (result.changed) {
+          applyMergedState(result.mergedState, {
+            setBooks,
+            setAnnotations,
+            setShelfRecords,
+          });
+        }
+        await writeSyncFile(adapter, {
+          ...local,
+          books: result.changed ? result.mergedState.books : local.books,
+          annotations: result.changed ? result.mergedState.annotations : local.annotations,
+          shelves: result.changed ? result.mergedState.shelves : local.shelves,
+        });
+      });
+    } finally {
+      setSyncing(false);
+    }
+  }, [buildSyncLocalState, queueSyncTask, syncLinked]);
+
+  const flushSyncToFile = useCallback(() => {
+    const adapter = syncAdapterRef.current;
+    if (!adapter || !syncLinked) return Promise.resolve();
+    return queueSyncTask(async () => {
+      const latest = syncStateRef.current;
+      await writeSyncFile(adapter, {
+        deviceId: latest.deviceId,
+        books: latest.books,
+        annotations: latest.annotations,
+        shelves: latest.shelves,
+      });
+    });
+  }, [queueSyncTask, syncLinked]);
+
+  const pullSyncFromFile = useCallback(() => {
+    const adapter = syncAdapterRef.current;
+    if (!adapter || !syncLinked) return Promise.resolve();
+    return queueSyncTask(async () => {
+      const latest = syncStateRef.current;
+      const result = await syncFromFile(adapter, {
+        deviceId: latest.deviceId,
+        books: latest.books,
+        annotations: latest.annotations,
+        shelves: latest.shelves,
+      });
       if (result.changed) {
         applyMergedState(result.mergedState, {
           setBooks,
@@ -1086,16 +1085,57 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
           setShelfRecords,
         });
       }
-      await writeSyncFile(adapter, {
-        ...buildSyncLocalState(),
-        books: result.changed ? result.mergedState.books : books,
-      });
-    } catch (err) {
-      console.warn('Error al sincronizar ahora', err);
-    } finally {
-      setSyncing(false);
+    });
+  }, [queueSyncTask, syncLinked]);
+
+  // Sincronización en segundo plano: al ocultar/cerrar la app (escritorio y móvil).
+  // Al volver a mostrar la app se leen cambios hechos externamente en el archivo.
+  useEffect(() => {
+    if (!syncLinked) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushSyncToFile();
+      } else {
+        void pullSyncFromFile();
+      }
+    };
+    const handleAppHidden = () => {
+      void flushSyncToFile();
+    };
+    const handleOnline = () => {
+      void pullSyncFromFile();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handleAppHidden);
+    window.addEventListener('beforeunload', handleAppHidden);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handleAppHidden);
+      window.removeEventListener('beforeunload', handleAppHidden);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [flushSyncToFile, pullSyncFromFile, syncLinked]);
+
+  // Guardado automático en segundo plano con un pequeño debounce tras cada cambio.
+  useEffect(() => {
+    if (!syncLinked) return;
+    if (bgSyncTimerRef.current !== null) {
+      window.clearTimeout(bgSyncTimerRef.current);
     }
-  }, [buildSyncLocalState, books, syncLinked]);
+    bgSyncTimerRef.current = window.setTimeout(() => {
+      bgSyncTimerRef.current = null;
+      void flushSyncToFile();
+    }, 1500);
+    return () => {
+      if (bgSyncTimerRef.current !== null) {
+        window.clearTimeout(bgSyncTimerRef.current);
+        bgSyncTimerRef.current = null;
+      }
+    };
+  }, [annotations, books, flushSyncToFile, shelfRecords, syncLinked]);
 
   const handleGoToSyncSettings = useCallback(() => {
     setTab('settings');
@@ -1125,13 +1165,13 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
   const openLibraryContextMenu = (e: React.MouseEvent, book: BookRecord) => {
     e.preventDefault();
     const x = Math.max(12, Math.min(e.clientX, window.innerWidth - 276));
-    const y = Math.max(12, Math.min(e.clientY, window.innerHeight - 412));
+    const y = Math.max(12, Math.min(e.clientY, window.innerHeight - 520));
     setLibraryContextMenu({ open: true, x, y, bookId: book.id });
   };
 
   const handleOpenBookMenu = useCallback((book: BookRecord, rect: DOMRect) => {
     const x = Math.max(12, Math.min(rect.left, window.innerWidth - 276));
-    const y = Math.max(12, Math.min(rect.bottom + 4, window.innerHeight - 412));
+    const y = Math.max(12, Math.min(rect.bottom + 4, window.innerHeight - 520));
     setLibraryContextMenu({ open: true, x, y, bookId: book.id });
   }, []);
 
@@ -1154,7 +1194,10 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     const now = new Date().toISOString();
     const quote = contextMenu.quote.trim();
     const cfi = contextMenu.cfi.trim();
-    if (!cfi.startsWith('epubcfi(') || !cfi.includes(',')) {
+    const hasCfi = cfi.startsWith('epubcfi(') && cfi.includes(',');
+    const hasOffset =
+      typeof contextMenu.offsetStart === 'number' && typeof contextMenu.offsetEnd === 'number';
+    if (!hasCfi && !hasOffset) {
       readerStageRef.current?.clearSelection();
       setContextMenu((m) => ({ ...m, open: false }));
       return;
@@ -1162,7 +1205,7 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     const ann: AnnotationRecord = {
       id: `ann-${Date.now()}`,
       bookHash: activeBook.bookHash,
-      chapterIndex: activeBook.chapterIndex,
+      chapterIndex: contextMenu.sectionIndex ?? activeBook.chapterIndex,
       cfi,
       quote: quote || `Selección (Cap. ${activeBook.chapterIndex + 1})`,
       note: '',
@@ -1170,9 +1213,18 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
       kind: 'highlight',
       createdAt: now,
       updatedAt: now,
+      offsetStart: contextMenu.offsetStart,
+      offsetEnd: contextMenu.offsetEnd,
     };
     setAnnotations((prev) => [ann, ...prev]);
-    void readerStageRef.current?.addAnnotation({ value: cfi, color, note: '' });
+    void readerStageRef.current?.addAnnotation({
+      value: cfi,
+      color,
+      note: '',
+      offsetStart: contextMenu.offsetStart,
+      offsetEnd: contextMenu.offsetEnd,
+      chapterIndex: ann.chapterIndex,
+    });
     readerStageRef.current?.clearSelection();
     setContextMenu((m) => ({ ...m, open: false }));
   };
@@ -1353,6 +1405,54 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     );
   };
 
+  const togglePinned = (book: BookRecord) => {
+    const now = new Date().toISOString();
+    setBooks((prev) =>
+      prev.map((b) => (b.id === book.id ? { ...b, pinned: !b.pinned, updatedAt: now } : b))
+    );
+  };
+
+  const toggleCloudSync = (book: BookRecord) => {
+    const now = new Date().toISOString();
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === book.id ? { ...b, cloudSyncDisabled: !b.cloudSyncDisabled, updatedAt: now } : b
+      )
+    );
+  };
+
+  const uploadBookFile = (book: BookRecord) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.epub,application/epub+zip';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const buffer = await file.arrayBuffer();
+        if (buffer.byteLength === 0) return;
+        await saveEpubBinary(book.bookHash, buffer);
+        const now = new Date().toISOString();
+        setBooks((prev) =>
+          prev.map((b) => (b.id === book.id ? { ...b, updatedAt: now } : b))
+        );
+      } catch (err) {
+        console.warn(`No se pudo actualizar el archivo de "${book.title}"`, err);
+      }
+    };
+    input.click();
+  };
+
+  const syncBookNow = async (book: BookRecord) => {
+    if (!syncLinked) {
+      window.alert(
+        `Vincula un archivo de sincronización en Configuración › Sincronización para sincronizar "${book.title}".`
+      );
+      return;
+    }
+    await handleSyncNow();
+  };
+
   const openEditModal = (book: BookRecord) => {
     setEditingBook(book);
     setEditTitle(book.title);
@@ -1389,12 +1489,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
       upsertShelves(extraShelves, now);
     }
     setEditingBook(null);
-  };
-
-  const cycleTheme = () => {
-    const idx = BUILT_IN_THEME_META.findIndex((t) => t.id === libraryTheme);
-    const next = BUILT_IN_THEME_META[(idx + 1) % BUILT_IN_THEME_META.length]!;
-    updateLibraryTheme(next.id);
   };
 
   const saveCustomTheme = () => {
@@ -1501,6 +1595,8 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
       kind: 'note',
       createdAt: now,
       updatedAt: now,
+      offsetStart: noteTargetOffsetStart,
+      offsetEnd: noteTargetOffsetEnd,
     };
     setAnnotations((prev) => [ann, ...prev]);
     if (cfi.startsWith('epubcfi(') && cfi.includes(',')) {
@@ -1508,11 +1604,25 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
         value: cfi,
         color: noteColor,
         note: ann.note,
+        offsetStart: noteTargetOffsetStart,
+        offsetEnd: noteTargetOffsetEnd,
+        chapterIndex: activeBook.chapterIndex,
+      });
+    } else if (typeof noteTargetOffsetStart === 'number') {
+      void readerStageRef.current?.addAnnotation({
+        value: cfi,
+        color: noteColor,
+        note: ann.note,
+        offsetStart: noteTargetOffsetStart,
+        offsetEnd: noteTargetOffsetEnd,
+        chapterIndex: activeBook.chapterIndex,
       });
     }
     setQuoteDraft('');
     setNoteDraft('');
     setNoteTargetCfi('');
+    setNoteTargetOffsetStart(undefined);
+    setNoteTargetOffsetEnd(undefined);
   };
 
   const selectNav = (key: NavKey) => {
@@ -1558,7 +1668,7 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
     <BookGrid
       books={list}
       covers={covers}
-      coverSize={coverSize}
+      coverSize={effectiveCoverSize}
       selectionMode={selectionMode}
       selectedBookIds={selectedBookIds}
       onToggleSelection={toggleBookSelection}
@@ -1627,17 +1737,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
           e.target.value = '';
         }}
       />
-      <input
-        ref={cantookFileRef}
-        type="file"
-        accept=".json,text/plain"
-        className="hidden"
-        onChange={async (e) => {
-          const f = e.target.files?.[0];
-          if (f) setCantookRawText(await f.text());
-          e.target.value = '';
-        }}
-      />
 
       {!focusMode && (
         <AppHeader
@@ -1700,7 +1799,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
           onCoverSizeChange={setCoverSize}
           onSortByChange={setSortBy}
           onImportClick={() => fileInputRef.current?.click()}
-          onOpenCantookModal={() => setShowCantookModal(true)}
           onToggleSyncMenu={() => setShowSyncMenu((v) => !v)}
           onSyncLink={() => void handleSyncLink()}
           onSyncUnlink={() => void handleSyncUnlink()}
@@ -1733,22 +1831,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
         onChangeDraft={setCustomThemeDraft}
         onClose={() => setShowCustomThemeModal(false)}
         onSave={saveCustomTheme}
-      />
-
-      <CantookModal
-        open={showCantookModal}
-        rawText={cantookRawText}
-        onChangeText={setCantookRawText}
-        onPickFile={() => cantookFileRef.current?.click()}
-        onClose={() => setShowCantookModal(false)}
-        onMerge={() => {
-          if (!cantookRawText.trim()) return;
-          const res = mergeCantookPayload(cantookRawText, books, annotations);
-          setBooks(res.books);
-          setAnnotations(res.annotations);
-          setShowCantookModal(false);
-          setCantookRawText('');
-        }}
       />
 
       <EditBookModal
@@ -1823,6 +1905,8 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
                 onAddNote={() => {
                   setQuoteDraft(contextMenu.quote);
                   setNoteTargetCfi(contextMenu.cfi);
+                  setNoteTargetOffsetStart(contextMenu.offsetStart);
+                  setNoteTargetOffsetEnd(contextMenu.offsetEnd);
                   setDrawerTab('notes');
                   setShowDrawer(true);
                   setContextMenu((m) => ({ ...m, open: false }));
@@ -1885,6 +1969,8 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
                   setDrawerTab(k);
                   if (k === 'notes') {
                     setNoteTargetCfi('');
+                    setNoteTargetOffsetStart(undefined);
+                    setNoteTargetOffsetEnd(undefined);
                     setQuoteDraft('');
                     setNoteDraft('');
                   }
@@ -1919,16 +2005,16 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
                     : 'No se encontró el archivo del libro en este dispositivo.'}
                 </div>
               ) : (
-                  <FoliateReaderStage
-  key={activeBook.id}
-  ref={readerStageRef}
-  epubData={activeEpubData}
-  fileName={`${activeBook.title}.epub`}
-  initialLocation={activeBook.locatorCfi ?? ''}
-  initialChapterIndex={activeBook.chapterIndex ?? 0}
-  initialProgress={activeBook.progress ?? 0}
-  isMobile={isMobile}
-  typography={typography}
+                <FoliateReaderStage
+                  key={activeBook.id}
+                  ref={readerStageRef}
+                  epubData={activeEpubData}
+                  fileName={`${activeBook.title}.epub`}
+                  initialLocation={activeBook.locatorCfi ?? ''}
+                  initialChapterIndex={activeBook.chapterIndex ?? 0}
+                  initialProgress={activeBook.progress ?? 0}
+                  isMobile={isMobile}
+                  typography={typography}
                   settings={settings}
                   themeId={readerThemeOption.id}
                   themeBg={readerCustom?.bg ?? 'var(--bg-app)'}
@@ -1957,8 +2043,6 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
               libraryThemeOption={libraryThemeOption}
               readerThemeOption={readerThemeOption}
               readerFollowLibrary={readerFollowLibrary}
-              deviceId={deviceId}
-              lastSyncAt={lastSyncAt}
               syncing={syncing}
               onSelectSection={setSettingsSection}
               onUpdateSettings={setSettings}
@@ -2131,12 +2215,15 @@ const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
         onClose={() => setLibraryContextMenu((m) => ({ ...m, open: false }))}
         onOpenBook={(book) => void openBook(book)}
         onToggleFavorite={toggleFavorite}
+        onTogglePinned={togglePinned}
         onToggleCompleted={toggleCompleted}
         onToggleBookShelf={toggleBookShelf}
         onOpenInfo={setInfoBook}
         onOpenEdit={openEditModal}
         onRemoveBook={(book) => void removeBook(book)}
-        onSyncBook={(book) => void syncWithDrive(book)}
+        onToggleCloudSync={toggleCloudSync}
+        onSyncBookNow={(book) => void syncBookNow(book)}
+        onUploadBookFile={uploadBookFile}
         onDownloadBook={(book) => void downloadBookEpub(book)}
       />
     </div>

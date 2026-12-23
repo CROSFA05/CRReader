@@ -38,7 +38,6 @@ interface AppHeaderProps {
   onCoverSizeChange: (size: CoverSize) => void;
   onSortByChange: (sort: SortField) => void;
   onImportClick: () => void;
-  onOpenCantookModal: () => void;
   onToggleSyncMenu: () => void;
   onSyncLink: () => void;
   onSyncUnlink: () => void;
@@ -82,7 +81,6 @@ export function AppHeader({
   onCoverSizeChange,
   onSortByChange,
   onImportClick,
-  onOpenCantookModal,
   onToggleSyncMenu,
   onSyncLink,
   onSyncUnlink,
@@ -243,13 +241,6 @@ export function AppHeader({
                 title="Importar EPUB"
               >
                 <SimpleIcon name="plus" />
-              </button>
-              <button
-                type="button"
-                onClick={onOpenCantookModal}
-                className="rounded-md px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/10"
-              >
-                Cantook
               </button>
             </div>
 
@@ -420,17 +411,6 @@ export function AppHeader({
                     >
                       <SimpleIcon name="plus" className="h-4 w-4 text-[var(--text-muted)]" />
                       <span className="font-medium">Importar EPUB</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onToggleMoreMenu();
-                        onOpenCantookModal();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-                    >
-                      <SimpleIcon name="books" className="h-4 w-4 text-[var(--text-muted)]" />
-                      <span className="font-medium">Cantook</span>
                     </button>
                   </div>
                 )}

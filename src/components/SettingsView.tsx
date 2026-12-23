@@ -24,8 +24,6 @@ interface SettingsViewProps {
   libraryThemeOption: ThemeOption;
   readerThemeOption: ThemeOption;
   readerFollowLibrary: boolean;
-  deviceId: string;
-  lastSyncAt: string | null;
   syncing: boolean;
   onSelectSection: (section: SettingsSection) => void;
   onUpdateSettings: Dispatch<SetStateAction<AquilaSettings>>;
@@ -63,8 +61,6 @@ export function SettingsView({
   libraryThemeOption,
   readerThemeOption,
   readerFollowLibrary,
-  deviceId,
-  lastSyncAt,
   syncing,
   onSelectSection,
   onUpdateSettings,
@@ -84,8 +80,6 @@ export function SettingsView({
   onResetApp,
 }: SettingsViewProps) {
   const [mobileShowContent, setMobileShowContent] = useState(false);
-
-  const activeLabel = SECTIONS.find(([key]) => key === settingsSection)?.[1] ?? 'Configuración';
 
   return (
     <div className="flex min-h-full flex-col md:grid md:grid-cols-[230px_1fr]">
@@ -313,9 +307,11 @@ export function SettingsView({
                   <code className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">
                     crreader-sync.json
                   </code>{' '}
-                  que tú eliges. Puedes ponerlo en una carpeta de Google Drive, OneDrive, Syncthing
-                  o una carpeta local. La sincronización es automática al abrir la app y al cerrar
-                  un libro.
+                  que tú eliges. Puedes guardarlo en una carpeta de Google Drive, OneDrive,
+                  Dropbox o una carpeta local sincronizada por tu app de escritorio; la app lee y
+                  escribe directamente ese archivo, sin API de Drive ni OAuth. La sincronización es
+                  automática al abrir la app, al cerrar un libro y en segundo plano al cerrar la
+                  app.
                 </p>
               </div>
 
@@ -364,8 +360,9 @@ export function SettingsView({
             <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2 text-base font-semibold">Carpeta de origen de EPUBs</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
-                Etiqueta visual para recordar de dónde vienen tus libros (por ejemplo, tu carpeta de
-                Drive, OneDrive, o una carpeta local). No afecta a la sincronización.
+                Etiqueta visual para recordar de dónde vienen tus libros (por ejemplo, tu carpeta
+                sincronizada de Google Drive, OneDrive, Dropbox o una carpeta local). No afecta a la
+                sincronización.
               </p>
               <input
                 type="text"

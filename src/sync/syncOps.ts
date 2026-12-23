@@ -111,9 +111,9 @@ export async function syncFromFile(
   }
   const merged = mergeSyncPayload(local, incoming);
   const changed =
-    merged.books !== local.books ||
-    merged.annotations !== local.annotations ||
-    merged.shelves !== local.shelves;
+    JSON.stringify(merged.books) !== JSON.stringify(local.books) ||
+    JSON.stringify(merged.annotations) !== JSON.stringify(local.annotations) ||
+    JSON.stringify(merged.shelves) !== JSON.stringify(local.shelves);
   return { mergedState: merged, changed };
 }
 
@@ -136,9 +136,9 @@ export async function writeSyncFile(
   const payload = buildLocalSyncPayload(merged);
   await adapter.write(JSON.stringify(payload, null, 2));
   const changed =
-    merged.books !== local.books ||
-    merged.annotations !== local.annotations ||
-    merged.shelves !== local.shelves;
+    JSON.stringify(merged.books) !== JSON.stringify(local.books) ||
+    JSON.stringify(merged.annotations) !== JSON.stringify(local.annotations) ||
+    JSON.stringify(merged.shelves) !== JSON.stringify(local.shelves);
   return { mergedState: merged, changed };
 }
 

@@ -1,6 +1,6 @@
 # CRReader - Foliate
 
-Lector de EPUB local-first construido con React, TypeScript, Tailwind CSS y [foliate-js](https://github.com/johnfactotum/foliate-js). Funciona sin conexión, sin cuentas y sin backend. La sincronización entre dispositivos es opcional y se hace mediante un archivo JSON en una carpeta que el usuario elige (Google Drive, OneDrive, Syncthing, carpeta local, etc.).
+Lector de EPUB local-first construido con React, TypeScript, Tailwind CSS y [foliate-js](https://github.com/johnfactotum/foliate-js). Funciona sin conexión, sin cuentas y sin backend. La sincronización entre dispositivos es opcional y se hace mediante un archivo JSON guardado en una carpeta que el usuario elige (Google Drive, OneDrive, Dropbox, Syncthing, carpeta local, etc.) sincronizada por el explorador de archivos o la app de escritorio del servicio de nube.
 
 ## Características principales
 
@@ -9,8 +9,7 @@ Lector de EPUB local-first construido con React, TypeScript, Tailwind CSS y [fol
 - Lector EPUB paginado (1 o 2 columnas) con tipografía, márgenes, modo enfoque, índice filtrado, búsqueda en el libro con CFI exacto, subrayados en 4 colores y notas.
 - 10 temas integrados + editor de temas personalizados (independientes para biblioteca y lector).
 - Exportación/restauración de respaldos JSON con fusión incremental (`updatedAt` + `deletedAt`).
-- Sincronización opcional entre dispositivos mediante un archivo `crreader-sync.json` (Nivel 1: al abrir la app y al cerrar un libro). Sin OAuth, sin backend, sin cuotas de API.
-- Base preparada para importación de metadatos de Cantook (`src/cantookImport.ts`).
+- Sincronización opcional entre dispositivos mediante un archivo `crreader-sync.json` elegido por el usuario: al abrir la app, al cerrar un libro, con guardado automático en segundo plano y al cerrar/ocultar la app. Sin OAuth, sin backend, sin cuotas de API y sin integración directa con Google Drive.
 
 ## Comandos
 

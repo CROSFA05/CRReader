@@ -17,7 +17,12 @@ export type IconName =
   | 'expand'
   | 'edit'
   | 'trash'
-  | 'download';
+  | 'download'
+  | 'upload'
+  | 'pin'
+  | 'info'
+  | 'cloudOff'
+  | 'sync';
 
 export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {
   switch (name) {
@@ -144,6 +149,37 @@ export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; cl
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
           <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'upload':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <path d="M12 16V5m0 0-4 4m4-4 4 4M5 19h14" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'pin':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <path d="M9 4h6l-1 6 4 3v2H6v-2l4-3-1-6ZM12 15v5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'info':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+        </svg>
+      );
+    case 'cloudOff':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <path d="M6.5 19h11a4.5 4.5 0 0 0 2.8-8M6.7 8.5A4 4 0 0 0 6.5 19M4 4l16 16" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'sync':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6M18 3v4h-4M6 21v-4h4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
   }

@@ -8,6 +8,8 @@ declare module '*/foliate-js/epubcfi.js' {
   };
   export function joinIndir(from: string, to: string): string;
   export function fromRange(range: Range): string;
+  export function parse(cfi: string): unknown;
+  export function toRange(doc: Document, parts: unknown): Range | number | null;
 }
 
 declare module '*/foliate-js/view.js' {

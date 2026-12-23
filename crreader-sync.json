@@ -1,7 +1,7 @@
 {
   "version": 3,
   "deviceId": "ca95fc5f-fe99-444b-880f-72d00469b526",
-  "exportedAt": "2026-12-23T13:16:33.782Z",
+  "exportedAt": "2026-12-23T22:21:07.851Z",
   "shelves": [
     {
       "id": "asdad",
@@ -289,13 +289,13 @@
         "asdad"
       ],
       "favorite": false,
-      "progress": 48,
-      "chapterIndex": 14,
-      "locatorCfi": "epubcfi(/6/30!/4,/2/2,/6/1:286)",
-      "completed": false,
-      "updatedAt": "2026-12-23T13:13:00.486Z",
+      "progress": 14,
+      "chapterIndex": 8,
+      "locatorCfi": "epubcfi(/6/18!/4,/82/1:103,/90/1:101)",
+      "completed": true,
+      "updatedAt": "2026-12-23T21:55:10.901Z",
       "sampleText": "",
-      "lastOpenedAt": "2026-12-23T13:16:33.751Z",
+      "lastOpenedAt": "2026-12-23T21:55:10.901Z",
       "addedAt": "2026-12-23T00:33:43.104Z"
     },
     {
@@ -2365,13 +2365,14 @@
       "author": "Autor desconocido",
       "shelves": [],
       "favorite": false,
-      "progress": 0,
-      "chapterIndex": 0,
-      "locatorCfi": "",
+      "progress": 5,
+      "chapterIndex": 4,
+      "locatorCfi": "epubcfi(/6/10!/4,/134,/150/1:113)",
       "completed": false,
       "addedAt": "2026-12-22T23:41:14.840Z",
-      "updatedAt": "2026-12-23T12:18:26.647Z",
-      "sampleText": ""
+      "updatedAt": "2026-12-23T22:21:06.408Z",
+      "sampleText": "",
+      "lastOpenedAt": "2026-12-23T22:21:07.809Z"
     },
     {
       "id": "9060452ff7935a36",

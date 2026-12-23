@@ -66,6 +66,8 @@ export interface BookRecord {
   chapterIndex: number;
   locatorCfi: string;
   completed: boolean;
+  pinned?: boolean;
+  cloudSyncDisabled?: boolean;
   updatedAt: string;
   deletedAt?: string;
   addedAt?: string;
@@ -84,6 +86,8 @@ export interface AnnotationRecord {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
+  offsetStart?: number;
+  offsetEnd?: number;
 }
 
 export interface ReaderTypography {
