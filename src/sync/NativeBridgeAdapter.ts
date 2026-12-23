@@ -1,0 +1,106 @@
+import type { SyncFileAdapter } from './SyncFileAdapter';
+
+export interface NativeSyncBridge {
+  pickSyncFile?: (options?: { create?: boolean }) => Promise<{ name?: string } | null>;
+  readSyncFile?: () => Promise<string | null>;
+  writeSyncFile?: (content: string) => Promise<void>;
+  unlinkSyncFile?: () => Promise<void>;
+  describeSyncFile?: () => Promise<{ name: string; lastModified?: number } | null>;
+  backupSyncFile?: (content: string) => Promise<void>;
+}
+
+declare global {
+  interface Window {
+    CRReaderNative?: NativeSyncBridge;
+  }
+}
+
+export function hasNativeSyncBridge(): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = window.CRReaderNative;
+  return Boolean(bridge?.pickSyncFile && bridge?.readSyncFile && bridge?.writeSyncFile);
+}
+
+/**
+ * Adaptador para contenedores nativos (Electron en Windows, WebView Android con
+ * un puente JS). El puente debe exponer window.CRReaderNative con los métodos
+ * de NativeSyncBridge. Así la app puede leer/escribir el archivo de sync
+ * elegido por el usuario en una carpeta de nube sin File System Access API.
+ */
+export class NativeBridgeAdapter implements SyncFileAdapter {
+  private linked = false;
+
+  private bridge(): NativeSyncBridge {
+    const bridge = typeof window !== 'undefined' ? window.CRReaderNative : undefined;
+    if (!bridge) {
+      throw new Error('El puente nativo de sincronización no está disponible.');
+    }
+    return bridge;
+  }
+
+  async isLinked(): Promise<boolean> {
+    if (!hasNativeSyncBridge()) return false;
+    const bridge = this.bridge();
+    if (!bridge.describeSyncFile) return this.linked;
+    try {
+      const info = await bridge.describeSyncFile();
+      this.linked = Boolean(info);
+      return this.linked;
+    } catch {
+      return false;
+    }
+  }
+
+  async link(options?: { create?: boolean }): Promise<void> {
+    const bridge = this.bridge();
+    if (!bridge.pickSyncFile) {
+      throw new Error('El puente nativo no permite elegir archivo de sincronización.');
+    }
+    const picked = await bridge.pickSyncFile({ create: Boolean(options?.create) });
+    if (!picked) return;
+    this.linked = true;
+    if (options?.create) {
+      // Deja el archivo creado y vacío; el flujo de vinculación escribirá el estado.
+      await bridge.writeSyncFile?.('');
+    }
+  }
+
+  async unlink(): Promise<void> {
+    await this.bridge().unlinkSyncFile?.();
+    this.linked = false;
+  }
+
+  async read(): Promise<string | null> {
+    if (!hasNativeSyncBridge()) return null;
+    try {
+      return (await window.CRReaderNative?.readSyncFile?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async write(content: string): Promise<void> {
+    const bridge = this.bridge();
+    if (!bridge.writeSyncFile) {
+      throw new Error('El puente nativo no permite escribir el archivo de sincronización.');
+    }
+    await bridge.writeSyncFile(content);
+  }
+
+  async backup(content: string): Promise<void> {
+    try {
+      await this.bridge().backupSyncFile?.(content);
+    } catch {
+      // El respaldo es best-effort.
+    }
+  }
+
+  async describe(): Promise<{ name: string; lastModified?: number } | null> {
+    if (!hasNativeSyncBridge()) return null;
+    try {
+      return (await window.CRReaderNative?.describeSyncFile?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+}

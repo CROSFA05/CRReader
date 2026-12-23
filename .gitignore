@@ -7,6 +7,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Archivo de sincronización local (datos del usuario)
+/crreader-sync.json
+
 node_modules
 dist
 dist-ssr

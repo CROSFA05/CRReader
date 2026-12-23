@@ -1,6 +1,7 @@
 import {
   extractActiveShelfNames,
   isDemoBookHash,
+  isDemoBookRecord,
   mergeBookRecords,
   mergeEntityRecords,
   normalizeShelfId,
@@ -16,7 +17,16 @@ import type {
   ThemeId,
 } from './types';
 
-export { isDemoBookHash, mergeEntityRecords };
+export { isDemoBookHash, isDemoBookRecord, mergeEntityRecords };
+
+export const STORAGE_SCHEMA_KEY = 'crreader.aquila.schema.v1';
+export const STORAGE_SCHEMA_VERSION = 2;
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
 
 const KEYS = {
   books: 'crreader.aquila.books.v1',
@@ -90,7 +100,105 @@ function writeJson(key: string, value: unknown): void {
 
 export function loadBooksFromStorage(): BookRecord[] {
   const list = readJson<BookRecord[]>(KEYS.books, []);
-  return Array.isArray(list) ? list : [];
+  return Array.isArray(list)
+    ? list.filter((b) => b && typeof b === 'object' && !isDemoBookRecord(b))
+    : [];
+}
+
+/**
+ * Migraciones locales versionadas. Se ejecuta una vez al iniciar la app.
+ * - v1: elimina el libro de demostración y anotaciones asociadas.
+ * - v2: limpia campos heredados de la antigua integración con Drive y
+ *       normaliza libros (quita cloudSyncDisabled, descarta datos demo).
+ */
+export function runStorageMigrations(storage?: StorageLike): number {
+  const target: StorageLike | null =
+    storage ??
+    (typeof localStorage !== 'undefined'
+      ? localStorage
+      : null);
+  if (!target) return STORAGE_SCHEMA_VERSION;
+
+  let current = 0;
+  try {
+    const raw = target.getItem(STORAGE_SCHEMA_KEY);
+    current = raw ? Number.parseInt(raw, 10) : 0;
+    if (!Number.isFinite(current) || current < 0) current = 0;
+  } catch {
+    return 0;
+  }
+  if (current >= STORAGE_SCHEMA_VERSION) return current;
+
+  const read = <T,>(key: string, fallback: T): T => {
+    try {
+      const raw = target.getItem(key);
+      if (!raw) return fallback;
+      return JSON.parse(raw) as T;
+    } catch {
+      return fallback;
+    }
+  };
+  const write = (key: string, value: unknown) => {
+    try {
+      target.setItem(key, JSON.stringify(value));
+    } catch {}
+  };
+
+  if (current < 1) {
+    const books = read<unknown>(KEYS.books, []);
+    if (Array.isArray(books)) {
+      write(
+        KEYS.books,
+        books.filter(
+          (b): b is BookRecord =>
+            Boolean(b) &&
+            typeof b === 'object' &&
+            !isDemoBookRecord(b as BookRecord)
+        )
+      );
+    }
+    const annotations = read<unknown>(KEYS.annotations, []);
+    if (Array.isArray(annotations)) {
+      write(
+        KEYS.annotations,
+        annotations.filter(
+          (a) =>
+            Boolean(a) &&
+            typeof a === 'object' &&
+            !isDemoBookHash(String((a as { bookHash?: unknown }).bookHash ?? ''))
+        )
+      );
+    }
+  }
+
+  if (current < 2) {
+    const settings = read<Record<string, unknown>>('crreader.aquila.settings.v1', {});
+    if (settings && typeof settings === 'object') {
+      delete settings.driveEnabled;
+      delete settings.driveFolderName;
+      write('crreader.aquila.settings.v1', settings);
+    }
+    const books = read<BookRecord[]>(KEYS.books, []);
+    if (Array.isArray(books)) {
+      write(
+        KEYS.books,
+        books
+          .filter((b) => b && typeof b === 'object' && !isDemoBookRecord(b))
+          .map((b) => {
+            const { cloudSyncDisabled: _drop, ...rest } = b as BookRecord & {
+              cloudSyncDisabled?: boolean;
+            };
+            void _drop;
+            return rest;
+          })
+      );
+    }
+  }
+
+  try {
+    target.setItem(STORAGE_SCHEMA_KEY, String(STORAGE_SCHEMA_VERSION));
+  } catch {}
+  return STORAGE_SCHEMA_VERSION;
 }
 
 export function saveBooksToStorage(books: BookRecord[]): void {
@@ -282,8 +390,17 @@ export function mergeBackupState(
     backup.shelves && backup.shelves.length > 0 ? backup.shelves : backup.customShelves
   );
   return {
-    books: mergeBookRecords(current.books, backup.books ?? []),
-    annotations: mergeEntityRecords(current.annotations, backup.annotations ?? [], (a) => a.id),
+    books: mergeBookRecords(
+      current.books.filter((b) => !isDemoBookRecord(b)),
+      (backup.books ?? []).filter((b) => b && !isDemoBookRecord(b))
+    ),
+    annotations: mergeEntityRecords(
+      current.annotations.filter((a) => !isDemoBookHash(a.bookHash)),
+      (backup.annotations ?? []).filter(
+        (a) => a && !isDemoBookHash(a.bookHash)
+      ),
+      (a) => a.id
+    ),
     customThemes: mergeEntityRecords(current.customThemes, backup.customThemes ?? [], (t) => t.id),
     shelves: mergeEntityRecords(
       current.shelves ?? [],

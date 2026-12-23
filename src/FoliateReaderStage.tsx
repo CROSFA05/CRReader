@@ -84,6 +84,7 @@ export interface FoliateReaderStageProps {
     offsetEnd?: number;
   }) => void;
   onLocationChange: (chapterIndex: number, progressPct: number, cfi: string) => void;
+  onError?: (message: string) => void;
 }
 
 interface FoliateSection {
@@ -409,6 +410,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       onReaderDocumentInteract,
       onContextMenuRequest,
       onLocationChange,
+      onError,
     },
     ref
   ) {
@@ -444,6 +446,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const onLocationChangeRef = useRef(onLocationChange);
     const onContextMenuRequestRef = useRef(onContextMenuRequest);
     const onReaderDocumentInteractRef = useRef(onReaderDocumentInteract);
+    const onErrorRef = useRef(onError);
+
+    useEffect(() => {
+      onErrorRef.current = onError;
+    }, [onError]);
 
     useEffect(() => {
       onReadyRef.current = onReady;
@@ -916,6 +923,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           });
         } catch (error) {
           console.error('No se pudo inicializar el visor Foliate', error);
+          if (!cancelled) {
+            onErrorRef.current?.(
+              `No se pudo abrir el EPUB: ${
+                error instanceof Error ? error.message : 'archivo no válido o dañado'
+              }`
+            );
+          }
         }
       })();
 

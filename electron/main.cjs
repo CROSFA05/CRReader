@@ -1,0 +1,191 @@
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+
+let mainWindow = null;
+
+function statePath() {
+  return path.join(app.getPath('userData'), 'sync-state.json');
+}
+
+function backupPath() {
+  return path.join(app.getPath('userData'), 'backups', 'crreader-sync.backup.json');
+}
+
+function loadState() {
+  try {
+    const raw = fs.readFileSync(statePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.filePath === 'string' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveState(state) {
+  try {
+    fs.mkdirSync(path.dirname(statePath()), { recursive: true });
+    fs.writeFileSync(statePath(), JSON.stringify(state, null, 2), 'utf8');
+  } catch (error) {
+    console.error('No se pudo guardar el estado de sincronización', error);
+  }
+}
+
+function getSyncFilePath() {
+  const state = loadState();
+  return typeof state.filePath === 'string' && state.filePath ? state.filePath : null;
+}
+
+function writeTextFile(filePath, content) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmpPath, content, 'utf8');
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    try {
+      fs.writeFileSync(filePath, content, 'utf8');
+    } finally {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {}
+    }
+  }
+}
+
+function registerSyncIpc() {
+  ipcMain.handle('crreader:sync:pick', async (_event, options) => {
+    const create = Boolean(options && options.create);
+    const result = create
+      ? await dialog.showSaveDialog(mainWindow, {
+          title: 'Crear archivo de sincronización',
+          defaultPath: 'crreader-sync.json',
+          filters: [{ name: 'Sincronización CRReader', extensions: ['json'] }],
+        })
+      : await dialog.showOpenDialog(mainWindow, {
+          title: 'Vincular archivo de sincronización',
+          properties: ['openFile'],
+          filters: [{ name: 'Sincronización CRReader', extensions: ['json'] }],
+        });
+    const canceled = result.canceled;
+    const filePath = create ? result.filePath : result.filePaths && result.filePaths[0];
+    if (canceled || !filePath) return null;
+    saveState({ filePath });
+    if (create) {
+      writeTextFile(filePath, '');
+    }
+    return { name: path.basename(filePath) };
+  });
+
+  ipcMain.handle('crreader:sync:read', async () => {
+    const filePath = getSyncFilePath();
+    if (!filePath) return null;
+    try {
+      return fs.readFileSync(filePath, 'utf8');
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return null;
+      throw error;
+    }
+  });
+
+  ipcMain.handle('crreader:sync:write', async (_event, content) => {
+    const filePath = getSyncFilePath();
+    if (!filePath) throw new Error('No hay un archivo de sincronización vinculado.');
+    if (typeof content !== 'string') throw new Error('Contenido de sincronización inválido.');
+    writeTextFile(filePath, content);
+  });
+
+  ipcMain.handle('crreader:sync:unlink', async () => {
+    saveState({});
+    return true;
+  });
+
+  ipcMain.handle('crreader:sync:describe', async () => {
+    const filePath = getSyncFilePath();
+    if (!filePath) return null;
+    try {
+      const stat = fs.statSync(filePath);
+      if (!stat.isFile()) return null;
+      return { name: path.basename(filePath), lastModified: stat.mtimeMs };
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('crreader:sync:backup', async (_event, previousContent) => {
+    if (typeof previousContent !== 'string' || !previousContent.trim()) return;
+    try {
+      writeTextFile(backupPath(), previousContent);
+    } catch (error) {
+      console.warn('No se pudo guardar el respaldo de sincronización', error);
+    }
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1180,
+    height: 820,
+    minWidth: 720,
+    minHeight: 520,
+    backgroundColor: '#111215',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const devUrl = process.env.VITE_DEV_SERVER_URL;
+    if (devUrl && url.startsWith(devUrl)) return;
+    if (url.startsWith('file://')) return;
+    event.preventDefault();
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    void mainWindow.loadURL(devUrl);
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    registerSyncIpc();
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

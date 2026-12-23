@@ -1,6 +1,5 @@
-import type {
+﻿import type {
   AquilaSettings,
-  BookRecord,
   CustomTheme,
   LibraryTab,
   ReaderTypography,
@@ -54,8 +53,6 @@ export const DEFAULT_SETTINGS: AquilaSettings = {
   footerShowChapterPercent: false,
   footerShowBookTitle: false,
   syncFolderLabel: 'Libros / EPUB',
-  driveEnabled: false,
-  driveFolderName: 'CRReaderSync',
   ttsAutoScroll: false,
   ttsRate: 1,
   enhancedRendering: false,
@@ -154,24 +151,6 @@ export const DEFAULT_CUSTOM_THEME_DRAFT: CustomTheme = {
   accent: '#e2b15d',
   border: '#342f2a',
 };
-
-export const INITIAL_BOOKS: BookRecord[] = [
-  {
-    id: 'demo-1',
-    bookHash: 'demo-subsuelo',
-    title: 'Memorias del subsuelo',
-    author: 'Fiódor Dostoievski',
-    shelves: ['Clásicos'],
-    favorite: true,
-    progress: 42,
-    chapterIndex: 0,
-    locatorCfi: '',
-    completed: false,
-    addedAt: '2026-12-20T00:00:00.000Z',
-    lastOpenedAt: '2026-12-20T01:00:00.000Z',
-    updatedAt: '2026-12-20T01:00:00.000Z',
-  },
-];
 
 export const withTimeout = async <T,>(
   promise: Promise<T>,

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CRReader">
+  <rect width="64" height="64" rx="14" fill="#111215"/>
+  <path d="M12 17.5c7-1.8 13.8-.9 20 3.2 6.2-4.1 13-5 20-3.2v29c-7-1.8-13.8-.9-20 3.2-6.2-4.1-13-5-20-3.2v-29Z" fill="#1f2128" stroke="#e3b362" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M32 20.7v29" stroke="#e3b362" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M18 25.5c3.5-.4 6.8-.1 10 1.2M18 32c3.5-.4 6.8-.1 10 1.2M18 38.5c3.5-.4 6.8-.1 10 1.2M36 26.7c3.2-1.3 6.5-1.6 10-1.2M36 33.2c3.2-1.3 6.5-1.6 10-1.2M36 39.7c3.2-1.3 6.5-1.6 10-1.2" stroke="#f0ece4" stroke-width="1.8" stroke-linecap="round" opacity=".82"/>
+</svg>

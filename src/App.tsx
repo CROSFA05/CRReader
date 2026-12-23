@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { BookGrid } from './components/BookGrid';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
@@ -17,13 +17,13 @@ import {
   ReaderSearchPopover,
 } from './components/ReaderOverlays';
 import { SettingsView } from './components/SettingsView';
+import { ToastViewport, type ToastAction, type ToastMessage, type ToastTone } from './components/Toast';
 import {
   BUILT_IN_THEME_META,
   COVER_GRID_CLASS,
   DEFAULT_CUSTOM_THEME_DRAFT,
   DEFAULT_SETTINGS,
   DEFAULT_TYPOGRAPHY,
-  INITIAL_BOOKS,
   LAST_BOOK_KEY,
   LEGACY_THEME_MAP,
   NON_CHAPTER_LABELS,
@@ -36,12 +36,10 @@ import {
   type SettingsSection,
   type ThemeOption,
 } from './constants/appConfig';
-import { makeBook } from './foliate-js/view.js';
-import {
-  FoliateReaderStage,
-  type FoliateReaderStageHandle,
-  type ReaderSearchHit,
-  type TocEntry,
+import type {
+  FoliateReaderStageHandle,
+  ReaderSearchHit,
+  TocEntry,
 } from './FoliateReaderStage';
 import { useDismissOutside } from './hooks/useDismissOutside';
 import {
@@ -55,6 +53,7 @@ import {
   loadBooksFromStorage,
   loadCoverSizePreference,
   loadCustomThemesFromStorage,
+  loadLastSyncAtFromStorage,
   loadLibraryThemeFromStorage,
   loadRailExpandedPreference,
   loadReaderFollowLibraryFromStorage,
@@ -72,6 +71,7 @@ import {
   saveCoverSizePreference,
   saveCustomThemesToStorage,
   saveEpubBinary,
+  saveLastSyncAtToStorage,
   saveLibraryThemeToStorage,
   saveRailExpandedPreference,
   saveReaderFollowLibraryToStorage,
@@ -89,6 +89,7 @@ import {
   normalizeShelfId,
 } from './sync/syncEngine';
 import { BrowserFsAdapter } from './sync/BrowserFsAdapter';
+import { hasNativeSyncBridge, NativeBridgeAdapter } from './sync/NativeBridgeAdapter';
 import type { SyncFileAdapter } from './sync/SyncFileAdapter';
 import {
   applyMergedState,
@@ -109,16 +110,17 @@ import type {
   ThemeId,
 } from './types';
 
+const FoliateReaderStage = lazy(() =>
+  import('./FoliateReaderStage').then((mod) => ({ default: mod.FoliateReaderStage }))
+);
+
 function createSyncAdapter(): SyncFileAdapter {
-  return new BrowserFsAdapter();
+  return hasNativeSyncBridge() ? new NativeBridgeAdapter() : new BrowserFsAdapter();
 }
 
 export function App() {
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
-  const [books, setBooks] = useState<BookRecord[]>(() => {
-    const saved = loadBooksFromStorage();
-    return saved.length > 0 ? saved : INITIAL_BOOKS;
-  });
+  const [books, setBooks] = useState<BookRecord[]>(() => loadBooksFromStorage());
   const [covers, setCovers] = useState<Record<string, string>>({});
   const [shelfRecords, setShelfRecords] = useState<ShelfRecord[]>(() =>
     loadShelfRecordsFromStorage()
@@ -192,14 +194,50 @@ export function App() {
   const [bulkShelfName, setBulkShelfName] = useState('');
 
   const [syncing, setSyncing] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(() => loadLastSyncAtFromStorage());
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
+  const toastSeqRef = useRef(0);
 
-  const syncAdapterRef = useRef<SyncFileAdapter | null>(null);
-  if (!syncAdapterRef.current) {
-    syncAdapterRef.current = createSyncAdapter();
-  }
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (message: string, tone: ToastTone = 'info', action?: ToastAction, durationMs = 6000) => {
+      const id = `toast-${++toastSeqRef.current}`;
+      setToasts((prev) => [...prev.slice(-3), { id, message, tone, action }]);
+      if (durationMs > 0) {
+        const timer = window.setTimeout(() => {
+          toastTimersRef.current.delete(id);
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, durationMs);
+        toastTimersRef.current.set(id, timer);
+      }
+      return id;
+    },
+    []
+  );
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+
+  const [syncAdapter] = useState<SyncFileAdapter>(() => createSyncAdapter());
   const [syncLinked, setSyncLinked] = useState(false);
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const bgSyncTimerRef = useRef<number | null>(null);
+  const syncBlockedRef = useRef(false);
+  const syncErrorNotifiedAtRef = useRef(0);
   const [showSyncMenu, setShowSyncMenu] = useState(false);
   const syncBtnRef = useRef<HTMLButtonElement | null>(null);
   const syncMenuRef = useRef<HTMLDivElement | null>(null);
@@ -214,12 +252,60 @@ export function App() {
     shelves: shelfRecords,
   });
 
+  const reportSyncFailure = useCallback(
+    (message: string, showToast = true) => {
+      console.warn(message);
+      if (!showToast) return;
+      const now = Date.now();
+      if (now - syncErrorNotifiedAtRef.current < 20000) return;
+      syncErrorNotifiedAtRef.current = now;
+      pushToast(message, 'error', {
+        label: 'Reintentar',
+        onClick: () => {
+          syncBlockedRef.current = false;
+          window.dispatchEvent(new Event('crreader:retry-sync'));
+        },
+      });
+    },
+    [pushToast]
+  );
+
   const queueSyncTask = useCallback((task: () => Promise<void>) => {
     syncQueueRef.current = syncQueueRef.current.then(task, task).catch((err) => {
-      console.warn('Error al sincronizar en segundo plano', err);
+      reportSyncFailure(
+        `No se pudo sincronizar en segundo plano: ${
+          err instanceof Error ? err.message : 'error desconocido'
+        }`
+      );
     });
     return syncQueueRef.current;
-  }, []);
+  }, [reportSyncFailure]);
+
+  const applySyncResult = useCallback(
+    (result: {
+      mergedState: SyncLocalState;
+      changed: boolean;
+      error?: 'invalid-remote';
+    }) => {
+      if (result.error === 'invalid-remote') {
+        syncBlockedRef.current = true;
+        reportSyncFailure(
+          'El archivo de sincronización está dañado o incompleto. No se sobrescribió para proteger tus datos. Corrígelo o vuelve a crear el archivo.'
+        );
+        return false;
+      }
+      if (result.changed) {
+        applyMergedState(result.mergedState, {
+          setBooks,
+          setAnnotations,
+          setShelfRecords,
+        });
+      }
+      syncBlockedRef.current = false;
+      return true;
+    },
+    [reportSyncFailure]
+  );
 
   useEffect(() => {
     syncStateRef.current = { deviceId, books, annotations, shelves: shelfRecords };
@@ -244,6 +330,7 @@ export function App() {
     cfi: string;
   } | null>(null);
   const [activeEpubData, setActiveEpubData] = useState<ArrayBuffer | null>(null);
+  const [readerError, setReaderError] = useState<string | null>(null);
   const [loadingEpub, setLoadingEpub] = useState(false);
   const [readerToc, setReaderToc] = useState<TocEntry[]>([]);
   const [readerSearchResults, setReaderSearchResults] = useState<ReaderSearchHit[]>([]);
@@ -439,6 +526,7 @@ export function App() {
   useEffect(() => saveSelectedShelfPreference(selectedShelf), [selectedShelf]);
   useEffect(() => saveRailExpandedPreference(railExpanded), [railExpanded]);
   useEffect(() => saveReaderTypographyToStorage(typography), [typography]);
+  useEffect(() => saveLastSyncAtToStorage(lastSyncAt), [lastSyncAt]);
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -451,33 +539,68 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const adapter = syncAdapterRef.current;
-      if (!adapter) return;
       try {
-        const linked = await adapter.isLinked();
+        const linked = await syncAdapter.isLinked();
         if (cancelled) return;
         setSyncLinked(linked);
         if (!linked) return;
-        const result = await syncFromFile(adapter, buildSyncLocalState());
+        const result = await syncFromFile(syncAdapter, buildSyncLocalState());
         if (cancelled) return;
-        if (result.changed) {
-          applyMergedState(result.mergedState, {
-            setBooks,
-            setAnnotations,
-            setShelfRecords,
-          });
+        if (applySyncResult(result)) {
+          setLastSyncAt(new Date().toISOString());
         }
       } catch (err) {
-        console.warn('Error al sincronizar al montar', err);
+        if (cancelled) return;
+        pushToast(
+          `No se pudo leer el archivo de sincronización al iniciar: ${
+            err instanceof Error ? err.message : 'error desconocido'
+          }`,
+          'error'
+        );
       }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [syncAdapter]);
 
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
+
+  const uploadBookFile = useCallback(
+    (book: BookRecord) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.epub,application/epub+zip';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const buffer = await file.arrayBuffer();
+          if (!buffer.byteLength) throw new Error('El archivo está vacío.');
+          await saveEpubBinary(book.bookHash, buffer);
+          const now = new Date().toISOString();
+          setBooks((prev) =>
+            prev.map((b) => (b.id === book.id ? { ...b, updatedAt: now } : b))
+          );
+          if (activeBookId === book.id) {
+            setReaderError(null);
+            setActiveEpubData(buffer);
+          }
+          pushToast(`Archivo EPUB actualizado para "${book.title}".`, 'success');
+        } catch (err) {
+          pushToast(
+            `No se pudo actualizar el archivo de "${book.title}": ${
+              err instanceof Error ? err.message : 'error desconocido'
+            }`,
+            'error'
+          );
+        }
+      };
+      input.click();
+    },
+    [activeBookId, pushToast]
+  );
 
   const closeReader = useCallback(() => {
     const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
@@ -514,22 +637,32 @@ export function App() {
     } catch {}
     setActiveBookId(null);
     setActiveEpubData(null);
+    setReaderError(null);
     setReaderToc([]);
     setReaderSearch('');
     setReaderSearchResults([]);
     setFocusMode(false);
     closeReaderMenus();
 
-    const adapter = syncAdapterRef.current;
-    if (adapter && syncLinked) {
+    if (syncLinked) {
       void queueSyncTask(async () => {
-        await writeSyncFile(adapter, {
+        const written = await writeSyncFile(syncAdapter, {
           ...buildSyncLocalState(),
           books: updatedBooks,
         });
+        if (applySyncResult(written)) setLastSyncAt(new Date().toISOString());
       });
     }
-  }, [activeBookId, books, closeReaderMenus, buildSyncLocalState, queueSyncTask, syncLinked]);
+  }, [
+    activeBookId,
+    books,
+    closeReaderMenus,
+    buildSyncLocalState,
+    queueSyncTask,
+    syncLinked,
+    syncAdapter,
+    applySyncResult,
+  ]);
 
   const openBook = useCallback(
     async (book: BookRecord) => {
@@ -545,27 +678,35 @@ export function App() {
       setLibraryContextMenu((m) => ({ ...m, open: false }));
       setActiveBookId(book.id);
       setActiveEpubData(null);
+      setReaderError(null);
       setReaderToc([]);
       setReaderSearchResults([]);
       setLoadingEpub(true);
       try {
         const bin = await withTimeout(getEpubBinary(book.bookHash).catch(() => null), 8000, null);
         if (!bin || bin.byteLength === 0) {
-          console.warn(
-            `No se encontró el archivo EPUB de "${book.title}" en este dispositivo.`
+          // El libro puede venir de otro dispositivo vía sync: se mantiene abierto
+          // el estado vacío con la acción para subir el EPUB local.
+          pushToast(
+            `No se encontró el archivo EPUB de "${book.title}" en este dispositivo.`,
+            'error',
+            { label: 'Subir archivo', onClick: () => uploadBookFile(book) },
+            9000
           );
-          setActiveBookId(null);
           return;
         }
         setActiveEpubData(bin);
       } catch (err) {
-        console.warn(`No se pudo abrir "${book.title}"`, err);
-        setActiveBookId(null);
+        const message = `No se pudo abrir "${book.title}": ${
+          err instanceof Error ? err.message : 'error desconocido'
+        }`;
+        setReaderError(message);
+        pushToast(message, 'error');
       } finally {
         setLoadingEpub(false);
       }
     },
-    [closeReaderMenus]
+    [closeReaderMenus, pushToast, uploadBookFile]
   );
 
   useEffect(() => {
@@ -992,101 +1133,117 @@ export function App() {
     clearSelection();
   };
 
-  const handleSyncLink = useCallback(async () => {
-    const adapter = syncAdapterRef.current;
-    if (!adapter) return;
-    try {
-      await adapter.link();
-      const linked = await adapter.isLinked();
-      setSyncLinked(linked);
-      if (linked) {
-        const result = await syncFromFile(adapter, buildSyncLocalState());
-        if (result.changed) {
-          applyMergedState(result.mergedState, {
-            setBooks,
-            setAnnotations,
-            setShelfRecords,
+  const handleSyncLink = useCallback(
+    async (create = false) => {
+      try {
+        await syncAdapter.link({ create });
+        const linked = await syncAdapter.isLinked();
+        setSyncLinked(linked);
+        if (!linked) return;
+        setSyncing(true);
+        try {
+          await queueSyncTask(async () => {
+            const local = buildSyncLocalState();
+            const readResult = await syncFromFile(syncAdapter, local);
+            if (!applySyncResult(readResult)) return;
+            const writeResult = await writeSyncFile(syncAdapter, readResult.mergedState);
+            if (!applySyncResult(writeResult)) return;
+            setLastSyncAt(new Date().toISOString());
+            pushToast(
+              create
+                ? 'Archivo de sincronización creado y vinculado.'
+                : 'Archivo de sincronización vinculado.',
+              'success'
+            );
           });
+        } finally {
+          setSyncing(false);
         }
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return;
+        pushToast(
+          `No se pudo vincular el archivo de sincronización: ${
+            err instanceof Error ? err.message : 'error desconocido'
+          }`,
+          'error'
+        );
       }
-    } catch (err) {
-      if ((err as DOMException)?.name === 'AbortError') return;
-      console.warn('Error al vincular el archivo de sync', err);
-    }
-  }, [buildSyncLocalState]);
+    },
+    [applySyncResult, buildSyncLocalState, pushToast, queueSyncTask, syncAdapter]
+  );
 
   const handleSyncUnlink = useCallback(async () => {
-    const adapter = syncAdapterRef.current;
-    if (!adapter) return;
     try {
-      await adapter.unlink();
+      await syncAdapter.unlink();
       setSyncLinked(false);
+      syncBlockedRef.current = false;
+      pushToast('Archivo de sincronización desvinculado.', 'info');
     } catch (err) {
-      console.warn('Error al desvincular el archivo de sync', err);
+      pushToast(
+        `No se pudo desvincular el archivo de sincronización: ${
+          err instanceof Error ? err.message : 'error desconocido'
+        }`,
+        'error'
+      );
     }
-  }, []);
+  }, [pushToast, syncAdapter]);
 
   const handleSyncNow = useCallback(async () => {
-    const adapter = syncAdapterRef.current;
-    if (!adapter || !syncLinked) return;
+    if (!syncLinked) return;
     setSyncing(true);
+    syncBlockedRef.current = false;
+    syncErrorNotifiedAtRef.current = 0;
     try {
       await queueSyncTask(async () => {
         const local = buildSyncLocalState();
-        const result = await syncFromFile(adapter, local);
-        if (result.changed) {
-          applyMergedState(result.mergedState, {
-            setBooks,
-            setAnnotations,
-            setShelfRecords,
-          });
-        }
-        await writeSyncFile(adapter, {
-          ...local,
-          books: result.changed ? result.mergedState.books : local.books,
-          annotations: result.changed ? result.mergedState.annotations : local.annotations,
-          shelves: result.changed ? result.mergedState.shelves : local.shelves,
-        });
+        const readResult = await syncFromFile(syncAdapter, local);
+        if (!applySyncResult(readResult)) return;
+        const writeResult = await writeSyncFile(syncAdapter, readResult.mergedState);
+        if (!applySyncResult(writeResult)) return;
+        setLastSyncAt(new Date().toISOString());
+        pushToast('Sincronización completada.', 'success');
       });
     } finally {
       setSyncing(false);
     }
-  }, [buildSyncLocalState, queueSyncTask, syncLinked]);
+  }, [applySyncResult, buildSyncLocalState, pushToast, queueSyncTask, syncAdapter, syncLinked]);
+
+  useEffect(() => {
+    const onRetry = () => {
+      syncBlockedRef.current = false;
+      void handleSyncNow();
+    };
+    window.addEventListener('crreader:retry-sync', onRetry);
+    return () => window.removeEventListener('crreader:retry-sync', onRetry);
+  }, [handleSyncNow]);
 
   const flushSyncToFile = useCallback(() => {
-    const adapter = syncAdapterRef.current;
-    if (!adapter || !syncLinked) return Promise.resolve();
+    if (!syncLinked || syncBlockedRef.current) return Promise.resolve();
     return queueSyncTask(async () => {
       const latest = syncStateRef.current;
-      await writeSyncFile(adapter, {
+      const written = await writeSyncFile(syncAdapter, {
         deviceId: latest.deviceId,
         books: latest.books,
         annotations: latest.annotations,
         shelves: latest.shelves,
       });
+      if (applySyncResult(written)) setLastSyncAt(new Date().toISOString());
     });
-  }, [queueSyncTask, syncLinked]);
+  }, [applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
 
   const pullSyncFromFile = useCallback(() => {
-    const adapter = syncAdapterRef.current;
-    if (!adapter || !syncLinked) return Promise.resolve();
+    if (!syncLinked) return Promise.resolve();
     return queueSyncTask(async () => {
       const latest = syncStateRef.current;
-      const result = await syncFromFile(adapter, {
+      const result = await syncFromFile(syncAdapter, {
         deviceId: latest.deviceId,
         books: latest.books,
         annotations: latest.annotations,
         shelves: latest.shelves,
       });
-      if (result.changed) {
-        applyMergedState(result.mergedState, {
-          setBooks,
-          setAnnotations,
-          setShelfRecords,
-        });
-      }
+      if (applySyncResult(result)) setLastSyncAt(new Date().toISOString());
     });
-  }, [queueSyncTask, syncLinked]);
+  }, [applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
 
   // Sincronización en segundo plano: al ocultar/cerrar la app (escritorio y móvil).
   // Al volver a mostrar la app se leen cambios hechos externamente en el archivo.
@@ -1128,7 +1285,7 @@ export function App() {
     bgSyncTimerRef.current = window.setTimeout(() => {
       bgSyncTimerRef.current = null;
       void flushSyncToFile();
-    }, 1500);
+    }, 900);
     return () => {
       if (bgSyncTimerRef.current !== null) {
         window.clearTimeout(bgSyncTimerRef.current);
@@ -1276,6 +1433,7 @@ export function App() {
             pct: Math.round(basePct + stepSpan * 0.75),
             label: `${file.name} · extrayendo metadatos y portada`,
           });
+          const { makeBook } = await import('./foliate-js/view.js');
           const foliateBook = await withTimeout(makeBook(file), 30000, null);
           let title = file.name.replace(/\.epub$/i, '');
           let author = 'Autor desconocido';
@@ -1341,7 +1499,12 @@ export function App() {
           if (existsIdx >= 0) nextBooks[existsIdx] = record;
           else nextBooks.unshift(record);
         } catch (err) {
-          console.warn(`No se pudo importar "${file.name}"`, err);
+          pushToast(
+            `No se pudo importar "${file.name}": ${
+              err instanceof Error ? err.message : 'archivo no válido'
+            }`,
+            'error'
+          );
         }
       }
       setCovers(nextCovers);
@@ -1412,41 +1575,15 @@ export function App() {
     );
   };
 
-  const toggleCloudSync = (book: BookRecord) => {
-    const now = new Date().toISOString();
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === book.id ? { ...b, cloudSyncDisabled: !b.cloudSyncDisabled, updatedAt: now } : b
-      )
-    );
-  };
-
-  const uploadBookFile = (book: BookRecord) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.epub,application/epub+zip';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      try {
-        const buffer = await file.arrayBuffer();
-        if (buffer.byteLength === 0) return;
-        await saveEpubBinary(book.bookHash, buffer);
-        const now = new Date().toISOString();
-        setBooks((prev) =>
-          prev.map((b) => (b.id === book.id ? { ...b, updatedAt: now } : b))
-        );
-      } catch (err) {
-        console.warn(`No se pudo actualizar el archivo de "${book.title}"`, err);
-      }
-    };
-    input.click();
-  };
-
   const syncBookNow = async (book: BookRecord) => {
     if (!syncLinked) {
-      window.alert(
-        `Vincula un archivo de sincronización en Configuración › Sincronización para sincronizar "${book.title}".`
+      pushToast(
+        `Vincula un archivo de sincronización en Configuración › Sincronización para sincronizar "${book.title}".`,
+        'info',
+        {
+          label: 'Ir a sincronización',
+          onClick: handleGoToSyncSettings,
+        }
       );
       return;
     }
@@ -1560,14 +1697,26 @@ export function App() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.warn('No se pudo exportar el respaldo', err);
+      pushToast(
+        `No se pudo exportar el respaldo: ${
+          err instanceof Error ? err.message : 'error desconocido'
+        }`,
+        'error'
+      );
     }
   };
 
   const downloadBookEpub = async (book: BookRecord) => {
     try {
       const bin = await getEpubBinary(book.bookHash);
-      if (!bin) return;
+      if (!bin) {
+        pushToast(
+          `El archivo EPUB de "${book.title}" no está descargado en este dispositivo.`,
+          'error',
+          { label: 'Subir archivo', onClick: () => uploadBookFile(book) }
+        );
+        return;
+      }
       const blob = new Blob([bin], { type: 'application/epub+zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1576,7 +1725,12 @@ export function App() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.warn('No se pudo exportar el archivo EPUB', err);
+      pushToast(
+        `No se pudo exportar "${book.title}": ${
+          err instanceof Error ? err.message : 'error desconocido'
+        }`,
+        'error'
+      );
     }
   };
 
@@ -1680,7 +1834,7 @@ export function App() {
   );
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-transparent text-[var(--text-primary)]">
+    <div className="app-shell flex h-[100dvh] flex-col overflow-hidden bg-transparent text-[var(--text-primary)]">
       <style>{`.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}`}</style>
       <input
         ref={fileInputRef}
@@ -1703,7 +1857,10 @@ export function App() {
           if (!f) return;
           try {
             const d = parseBackupPayload(await f.text());
-            if (!d) return;
+            if (!d) {
+              pushToast('El archivo de respaldo no es válido o está dañado.', 'error');
+              return;
+            }
             const merged = mergeBackupState(
               { books, annotations, customThemes, shelves: shelfRecords },
               d
@@ -1731,8 +1888,14 @@ export function App() {
             if (d.coverSize && d.coverSize in COVER_GRID_CLASS) {
               setCoverSize(d.coverSize as CoverSize);
             }
+            pushToast('Respaldo restaurado y fusionado con tu biblioteca.', 'success');
           } catch (err) {
-            console.warn('Archivo de respaldo no válido', err);
+            pushToast(
+              `No se pudo restaurar el respaldo: ${
+                err instanceof Error ? err.message : 'archivo no válido'
+              }`,
+              'error'
+            );
           }
           e.target.value = '';
         }}
@@ -1800,7 +1963,8 @@ export function App() {
           onSortByChange={setSortBy}
           onImportClick={() => fileInputRef.current?.click()}
           onToggleSyncMenu={() => setShowSyncMenu((v) => !v)}
-          onSyncLink={() => void handleSyncLink()}
+          onSyncLink={() => void handleSyncLink(false)}
+          onSyncCreate={() => void handleSyncLink(true)}
           onSyncUnlink={() => void handleSyncUnlink()}
           onSyncNow={() => void handleSyncNow()}
           onGoToSyncSettings={handleGoToSyncSettings}
@@ -1998,39 +2162,95 @@ export function App() {
                 }}
               />
 
-              {loadingEpub || !activeEpubData ? (
-                <div className="p-8 text-base text-[var(--text-muted)]">
-                  {loadingEpub
-                    ? 'Abriendo libro...'
-                    : 'No se encontró el archivo del libro en este dispositivo.'}
+              {loadingEpub ? (
+                <div className="p-8 text-base text-[var(--text-muted)]">Abriendo libro...</div>
+              ) : readerError ? (
+                <div
+                  role="alert"
+                  className="m-6 rounded-xl border border-rose-500/50 bg-[var(--bg-card)] p-6 text-sm"
+                >
+                  <p className="font-semibold">No se pudo abrir el libro</p>
+                  <p className="mt-1 text-[var(--text-muted)]">{readerError}</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => uploadBookFile(activeBook)}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-black"
+                    >
+                      Subir archivo EPUB
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeReader}
+                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs"
+                    >
+                      Volver a la biblioteca
+                    </button>
+                  </div>
+                </div>
+              ) : !activeEpubData ? (
+                <div className="m-6 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-card)] p-6 text-sm">
+                  <p className="font-semibold">Libro no descargado en este dispositivo</p>
+                  <p className="mt-1 text-[var(--text-muted)]">
+                    Tu progreso, notas y estanterías se sincronizan, pero el archivo EPUB se
+                    guarda solo en cada dispositivo. Sube el mismo EPUB para leerlo aquí.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => uploadBookFile(activeBook)}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-black"
+                    >
+                      Subir archivo EPUB
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeReader}
+                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs"
+                    >
+                      Volver a la biblioteca
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <FoliateReaderStage
-                  key={activeBook.id}
-                  ref={readerStageRef}
-                  epubData={activeEpubData}
-                  fileName={`${activeBook.title}.epub`}
-                  initialLocation={activeBook.locatorCfi ?? ''}
-                  initialChapterIndex={activeBook.chapterIndex ?? 0}
-                  initialProgress={activeBook.progress ?? 0}
-                  isMobile={isMobile}
-                  typography={typography}
-                  settings={settings}
-                  themeId={readerThemeOption.id}
-                  themeBg={readerCustom?.bg ?? 'var(--bg-app)'}
-                  themeSurface={readerCustom?.surface ?? 'var(--bg-surface)'}
-                  themeFg={readerCustom?.text ?? 'var(--text-primary)'}
-                  themeAccent={readerCustom?.accent ?? 'var(--accent)'}
-                  themeBorder={readerCustom?.border ?? 'var(--border)'}
-                  highlights={activeAnnotations}
-                  focusMode={focusMode}
-                  onToggleFocusMode={handleToggleFocusMode}
-                  onReady={handleReaderReady}
-                  onStagePointerDown={closeReaderMenus}
-                  onReaderDocumentInteract={closeReaderMenus}
-                  onContextMenuRequest={handleReaderContextMenu}
-                  onLocationChange={handleReaderLocationChange}
-                />
+                <Suspense
+                  fallback={
+                    <div className="p-8 text-base text-[var(--text-muted)]">
+                      Cargando lector...
+                    </div>
+                  }
+                >
+                  <FoliateReaderStage
+                    key={activeBook.id}
+                    ref={readerStageRef}
+                    epubData={activeEpubData}
+                    fileName={`${activeBook.title}.epub`}
+                    initialLocation={activeBook.locatorCfi ?? ''}
+                    initialChapterIndex={activeBook.chapterIndex ?? 0}
+                    initialProgress={activeBook.progress ?? 0}
+                    isMobile={isMobile}
+                    typography={typography}
+                    settings={settings}
+                    themeId={readerThemeOption.id}
+                    themeBg={readerCustom?.bg ?? 'var(--bg-app)'}
+                    themeSurface={readerCustom?.surface ?? 'var(--bg-surface)'}
+                    themeFg={readerCustom?.text ?? 'var(--text-primary)'}
+                    themeAccent={readerCustom?.accent ?? 'var(--accent)'}
+                    themeBorder={readerCustom?.border ?? 'var(--border)'}
+                    highlights={activeAnnotations}
+                    focusMode={focusMode}
+                    onToggleFocusMode={handleToggleFocusMode}
+                    onReady={handleReaderReady}
+                    onStagePointerDown={closeReaderMenus}
+                    onReaderDocumentInteract={closeReaderMenus}
+                    onContextMenuRequest={handleReaderContextMenu}
+                    onLocationChange={handleReaderLocationChange}
+                    onError={(message) => {
+                      setReaderError(message);
+                      pushToast(message, 'error');
+                    }}
+                  />
+                </Suspense>
               )}
             </div>
           ) : tab === 'settings' ? (
@@ -2059,7 +2279,9 @@ export function App() {
               onExportBackup={exportBackup}
               onRestoreBackupClick={() => backupInputRef.current?.click()}
               syncLinked={syncLinked}
-              onSyncLink={() => void handleSyncLink()}
+              lastSyncAt={lastSyncAt}
+              onSyncLink={() => void handleSyncLink(false)}
+              onSyncCreate={() => void handleSyncLink(true)}
               onSyncUnlink={() => void handleSyncUnlink()}
               onSyncNow={() => void handleSyncNow()}
               onResetApp={handleResetApp}
@@ -2074,6 +2296,7 @@ export function App() {
               onContextMenu={openLibraryContextMenu}
               onBookMenuOpen={handleOpenBookMenu}
               onLongPressBook={handleLongPressBook}
+              onImportClick={() => fileInputRef.current?.click()}
               onOpenLibrary={() => {
                 setFavoritesOnly(false);
                 setCompletedOnly(false);
@@ -2180,7 +2403,20 @@ export function App() {
               </div>
               {visibleBooks.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
-                  No hay libros que coincidan con los filtros.
+                  {activeBooks.length === 0 ? (
+                    <>
+                      <p>Tu biblioteca está vacía. Importa tus primeros EPUBs para empezar.</p>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="mt-3 rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-black"
+                      >
+                        Importar EPUBs
+                      </button>
+                    </>
+                  ) : (
+                    'No hay libros que coincidan con los filtros.'
+                  )}
                 </div>
               ) : (
                 renderGrid(visibleBooks)
@@ -2221,11 +2457,12 @@ export function App() {
         onOpenInfo={setInfoBook}
         onOpenEdit={openEditModal}
         onRemoveBook={(book) => void removeBook(book)}
-        onToggleCloudSync={toggleCloudSync}
         onSyncBookNow={(book) => void syncBookNow(book)}
         onUploadBookFile={uploadBookFile}
         onDownloadBook={(book) => void downloadBookEpub(book)}
       />
+
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -9,7 +9,9 @@ Lector de EPUB local-first construido con React, TypeScript, Tailwind CSS y [fol
 - Lector EPUB paginado (1 o 2 columnas) con tipografía, márgenes, modo enfoque, índice filtrado, búsqueda en el libro con CFI exacto, subrayados en 4 colores y notas.
 - 10 temas integrados + editor de temas personalizados (independientes para biblioteca y lector).
 - Exportación/restauración de respaldos JSON con fusión incremental (`updatedAt` + `deletedAt`).
-- Sincronización opcional entre dispositivos mediante un archivo `crreader-sync.json` elegido por el usuario: al abrir la app, al cerrar un libro, con guardado automático en segundo plano y al cerrar/ocultar la app. Sin OAuth, sin backend, sin cuotas de API y sin integración directa con Google Drive.
+- Sincronización opcional entre dispositivos mediante un archivo `crreader-sync.json` elegido por el usuario: al abrir la app, al cerrar un libro, con guardado automático en segundo plano y al cerrar/ocultar la app. Sin OAuth, sin backend, sin cuotas de API y sin integración directa con Google Drive. Se sincronizan metadatos, progreso, notas y estanterías; el EPUB se guarda en cada dispositivo y la app avisa si falta para subirlo.
+- Protección contra archivos de sincronización dañados (no se sobrescriben) y respaldo del último contenido válido.
+- Lector con sanitización DOMPurify en modo desplazamiento, CSP de producción, metadatos PWA y migraciones versionadas del almacenamiento local.
 
 ## Comandos
 
@@ -20,3 +22,8 @@ npm run build      # Verificación de tipos y build de producción
 npm run preview    # Vista previa del build
 npm run test       # Ejecuta los tests una vez (vitest)
 npm run test:watch # Ejecuta los tests en modo watch (vitest)
+```
+
+## Empaquetado
+
+Consulta [docs/PACKAGING.md](docs/PACKAGING.md) para el puente nativo, Windows (Electron + NSIS) y Android (Capacitor + Storage Access Framework). CI ejecuta lint, tests y build en `.github/workflows/ci.yml`.

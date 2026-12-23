@@ -1,0 +1,27 @@
+{
+  "name": "CRReader",
+  "short_name": "CRReader",
+  "description": "Lector de EPUB local-first con biblioteca, progreso y sincronización opcional por archivo.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111215",
+  "theme_color": "#111215",
+  "categories": ["books", "productivity"],
+  "icons": [
+    {
+      "src": "./icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

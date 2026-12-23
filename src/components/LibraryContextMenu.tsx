@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react';
+﻿import { useLayoutEffect, type RefObject } from 'react';
 import { MENU_SURFACE_CLASS } from '../constants/appConfig';
 import type { BookRecord } from '../types';
 import { SimpleIcon } from './Icons';
@@ -18,7 +18,6 @@ interface LibraryContextMenuProps {
   onOpenInfo: (book: BookRecord) => void;
   onOpenEdit: (book: BookRecord) => void;
   onRemoveBook: (book: BookRecord) => void;
-  onToggleCloudSync: (book: BookRecord) => void;
   onSyncBookNow: (book: BookRecord) => void;
   onUploadBookFile: (book: BookRecord) => void;
   onDownloadBook: (book: BookRecord) => void;
@@ -43,7 +42,6 @@ export function LibraryContextMenu({
   onOpenInfo,
   onOpenEdit,
   onRemoveBook,
-  onToggleCloudSync,
   onSyncBookNow,
   onUploadBookFile,
   onDownloadBook,
@@ -164,23 +162,6 @@ export function LibraryContextMenu({
       </button>
 
       <div className="my-1 border-t border-[var(--border)]/70" />
-
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          onClose();
-          onToggleCloudSync(book);
-        }}
-        className={ITEM_CLASS}
-      >
-        <SimpleIcon name={book.cloudSyncDisabled ? 'cloud' : 'cloudOff'} className={ICON_CLASS} />
-        <span>
-          {book.cloudSyncDisabled
-            ? 'Habilitar sincronización en la nube'
-            : 'Deshabilitar sincronización en la nube'}
-        </span>
-      </button>
 
       <button
         type="button"

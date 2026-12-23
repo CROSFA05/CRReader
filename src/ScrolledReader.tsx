@@ -1,8 +1,10 @@
+import DOMPurify from 'dompurify';
 import {
   forwardRef,
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -88,10 +90,27 @@ interface BookLike {
 }
 
 function sanitizeHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  return DOMPurify.sanitize(html, {
+    FORBID_TAGS: [
+      'script',
+      'iframe',
+      'frame',
+      'object',
+      'embed',
+      'form',
+      'input',
+      'button',
+      'textarea',
+      'select',
+      'link',
+      'meta',
+      'base',
+      'noscript',
+      'template',
+    ],
+    FORBID_ATTR: ['srcdoc'],
+    ALLOW_UNKNOWN_PROTOCOLS: false,
+  });
 }
 
 function resolveCssValue(value: string, fallback: string): string {
@@ -280,7 +299,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const resolvedThemeSurface = resolveCssValue(themeSurface, '#17181d');
 
     const bookLike = book as BookLike | null;
-    const sections = bookLike?.sections ?? [];
+    const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
     const sectionsCount = Math.max(1, sections.length);
 
     useEffect(() => {
@@ -342,8 +361,11 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     );
 
     useEffect(() => {
-      void loadCurrentSection(visibleIndex);
+      const timer = window.setTimeout(() => {
+        void loadCurrentSection(visibleIndex);
+      }, 0);
       return () => {
+        window.clearTimeout(timer);
         for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
         blobUrlsRef.current = [];
       };

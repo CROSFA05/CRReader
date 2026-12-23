@@ -1,5 +1,7 @@
 import { parseBackupPayload } from '../storage';
 import {
+  isDemoBookHash,
+  isDemoBookRecord,
   mergeBookRecords,
   mergeEntityRecords,
   normalizeShelfId,
@@ -28,6 +30,7 @@ export interface SyncLocalState {
 export interface SyncResult {
   mergedState: SyncLocalState;
   changed: boolean;
+  error?: 'invalid-remote';
 }
 
 /**
@@ -44,8 +47,8 @@ export function buildLocalSyncPayload(state: SyncLocalState): SyncPayload {
     exportedAt: new Date().toISOString(),
     shelves: state.shelves,
     customShelves: state.shelves.filter((s) => !s.deletedAt).map((s) => s.name),
-    books: state.books,
-    annotations: state.annotations,
+    books: state.books.filter((b) => b && !isDemoBookRecord(b)),
+    annotations: state.annotations.filter((a) => a && !isDemoBookHash(a.bookHash)),
   };
 }
 
@@ -83,8 +86,15 @@ export function mergeSyncPayload(
   );
   return {
     deviceId: local.deviceId,
-    books: mergeBookRecords(local.books, incoming.books ?? []),
-    annotations: mergeEntityRecords(local.annotations, incoming.annotations ?? [], (a) => a.id),
+    books: mergeBookRecords(
+      local.books.filter((b) => !isDemoBookRecord(b)),
+      (incoming.books ?? []).filter((b) => b && !isDemoBookRecord(b))
+    ),
+    annotations: mergeEntityRecords(
+      local.annotations.filter((a) => !isDemoBookHash(a.bookHash)),
+      (incoming.annotations ?? []).filter((a) => a && !isDemoBookHash(a.bookHash)),
+      (a) => a.id
+    ),
     shelves: mergeEntityRecords(
       local.shelves,
       incomingShelves,
@@ -102,12 +112,12 @@ export async function syncFromFile(
   local: SyncLocalState
 ): Promise<SyncResult> {
   const raw = await adapter.read();
-  if (!raw) {
+  if (!raw || !raw.trim()) {
     return { mergedState: local, changed: false };
   }
   const incoming = parseSyncPayload(raw);
   if (!incoming) {
-    return { mergedState: local, changed: false };
+    return { mergedState: local, changed: false, error: 'invalid-remote' };
   }
   const merged = mergeSyncPayload(local, incoming);
   const changed =
@@ -127,10 +137,17 @@ export async function writeSyncFile(
 ): Promise<SyncResult> {
   const raw = await adapter.read();
   let merged = local;
-  if (raw) {
+  if (raw && raw.trim()) {
     const incoming = parseSyncPayload(raw);
-    if (incoming) {
-      merged = mergeSyncPayload(local, incoming);
+    if (!incoming) {
+      // No sobrescribir un archivo dañado o a medio sincronizar por la nube.
+      return { mergedState: local, changed: false, error: 'invalid-remote' };
+    }
+    merged = mergeSyncPayload(local, incoming);
+    try {
+      await adapter.backup?.(raw);
+    } catch {
+      // El respaldo es best-effort.
     }
   }
   const payload = buildLocalSyncPayload(merged);

@@ -37,7 +37,9 @@ interface SettingsViewProps {
   onExportBackup: () => void;
   onRestoreBackupClick: () => void;
   syncLinked: boolean;
+  lastSyncAt: string | null;
   onSyncLink: () => void;
+  onSyncCreate: () => void;
   onSyncUnlink: () => void;
   onSyncNow: () => void;
   onResetApp: () => void;
@@ -74,7 +76,9 @@ export function SettingsView({
   onExportBackup,
   onRestoreBackupClick,
   syncLinked,
+  lastSyncAt,
   onSyncLink,
+  onSyncCreate,
   onSyncUnlink,
   onSyncNow,
   onResetApp,
@@ -322,19 +326,34 @@ export function SettingsView({
                   }`}
                 />
                 <span className="text-[var(--text-muted)]">
-                  {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
+                  {syncLinked
+                    ? `Vinculado a un archivo${
+                        lastSyncAt
+                          ? ` · Última sincronización: ${new Date(lastSyncAt).toLocaleString('es')}`
+                          : ''
+                      }`
+                    : 'No vinculado'}
                 </span>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 {!syncLinked ? (
-                  <button
-                    type="button"
-                    onClick={onSyncLink}
-                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-                  >
-                    Vincular archivo
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={onSyncCreate}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                    >
+                      Crear archivo nuevo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSyncLink}
+                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                    >
+                      Vincular archivo existente
+                    </button>
+                  </>
                 ) : (
                   <>
                     <button

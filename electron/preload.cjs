@@ -1,0 +1,10 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('CRReaderNative', {
+  pickSyncFile: (options) => ipcRenderer.invoke('crreader:sync:pick', options),
+  readSyncFile: () => ipcRenderer.invoke('crreader:sync:read'),
+  writeSyncFile: (content) => ipcRenderer.invoke('crreader:sync:write', content),
+  unlinkSyncFile: () => ipcRenderer.invoke('crreader:sync:unlink'),
+  describeSyncFile: () => ipcRenderer.invoke('crreader:sync:describe'),
+  backupSyncFile: (content) => ipcRenderer.invoke('crreader:sync:backup', content),
+});

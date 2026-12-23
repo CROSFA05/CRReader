@@ -1,5 +1,6 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useRef, type Dispatch, type SetStateAction } from 'react';
 import { MENU_SURFACE_CLASS } from '../constants/appConfig';
+import { useModalA11y } from '../hooks/useModalA11y';
 import type { BookRecord, CustomTheme } from '../types';
 import { MenuCloseButton } from './Icons';
 
@@ -28,10 +29,19 @@ export function CustomThemeModal({
   onClose,
   onSave,
 }: CustomThemeModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y(open, onClose, dialogRef);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={draft.id ? 'Editar tema personalizado' : 'Nuevo tema personalizado'}
+        tabIndex={-1}
+        className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}
+      >
         <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">
             {draft.id ? 'Editar tema personalizado' : 'Nuevo tema personalizado'}
@@ -107,10 +117,19 @@ export function CantookModal({
   onClose,
   onMerge,
 }: CantookModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y(open, onClose, dialogRef);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden text-sm`}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Importar metadatos de Cantook"
+        tabIndex={-1}
+        className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden text-sm`}
+      >
         <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">Importar metadatos de Cantook</h2>
           <MenuCloseButton onClick={onClose} label="Cerrar modal" />
@@ -178,10 +197,19 @@ export function EditBookModal({
   onClose,
   onSave,
 }: EditBookModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y(Boolean(book), onClose, dialogRef);
   if (!book) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Editar libro"
+        tabIndex={-1}
+        className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}
+      >
         <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">Editar libro</h2>
           <MenuCloseButton onClick={onClose} label="Cerrar edición" />
@@ -278,10 +306,19 @@ export function BookInfoModal({
   book: BookRecord | null;
   onClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y(Boolean(book), onClose, dialogRef);
   if (!book) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Información del libro"
+        tabIndex={-1}
+        className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}
+      >
         <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">Información del libro</h2>
           <MenuCloseButton onClick={onClose} label="Cerrar información" />

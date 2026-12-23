@@ -40,6 +40,7 @@ interface AppHeaderProps {
   onImportClick: () => void;
   onToggleSyncMenu: () => void;
   onSyncLink: () => void;
+  onSyncCreate: () => void;
   onSyncUnlink: () => void;
   onSyncNow: () => void;
   onGoToSyncSettings: () => void;
@@ -83,13 +84,14 @@ export function AppHeader({
   onImportClick,
   onToggleSyncMenu,
   onSyncLink,
+  onSyncCreate,
   onSyncUnlink,
   onSyncNow,
   onGoToSyncSettings,
   onToggleMoreMenu,
 }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 text-sm backdrop-blur-md">
+    <header className="app-header sticky top-0 z-30 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 text-sm backdrop-blur-md">
       <div className="flex min-w-0 items-center gap-2.5">
         {activeBook ? (
           <button
@@ -286,6 +288,9 @@ export function AppHeader({
                   type="button"
                   disabled={syncing}
                   onClick={onToggleSyncMenu}
+                  aria-label="Sincronización"
+                  aria-haspopup="menu"
+                  aria-expanded={showSyncMenu}
                   className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
                     syncing
                       ? 'animate-pulse text-[var(--accent)]'
@@ -300,6 +305,8 @@ export function AppHeader({
                 {showSyncMenu && (
                   <div
                     ref={syncMenuRef}
+                    role="menu"
+                    aria-label="Sincronización"
                     className="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
                   >
                     <div className="mb-1 flex items-center gap-2 px-3 py-2">
@@ -314,17 +321,30 @@ export function AppHeader({
                     </div>
                     <div className="my-1 border-t border-[var(--border)]/70" />
                     {!syncLinked ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onToggleSyncMenu();
-                          onSyncLink();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-                      >
-                        <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
-                        <span className="font-medium">Vincular archivo</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleSyncMenu();
+                            onSyncCreate();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                        >
+                          <SimpleIcon name="plus" className="h-4 w-4 text-[var(--text-muted)]" />
+                          <span className="font-medium">Crear archivo nuevo</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleSyncMenu();
+                            onSyncLink();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                        >
+                          <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
+                          <span className="font-medium">Vincular archivo existente</span>
+                        </button>
+                      </>
                     ) : (
                       <>
                         <button
@@ -378,6 +398,9 @@ export function AppHeader({
                   ref={moreBtnRef}
                   type="button"
                   onClick={onToggleMoreMenu}
+                  aria-label="Más acciones"
+                  aria-haspopup="menu"
+                  aria-expanded={showMoreMenu}
                   className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
                     showMoreMenu ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
                   }`}
@@ -388,6 +411,8 @@ export function AppHeader({
                 {showMoreMenu && (
                   <div
                     ref={moreMenuRef}
+                    role="menu"
+                    aria-label="Más acciones"
                     className="absolute top-full right-0 z-50 mt-1 w-56 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
                   >
                     <button

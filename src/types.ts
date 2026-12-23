@@ -67,7 +67,6 @@ export interface BookRecord {
   locatorCfi: string;
   completed: boolean;
   pinned?: boolean;
-  cloudSyncDisabled?: boolean;
   updatedAt: string;
   deletedAt?: string;
   addedAt?: string;
@@ -114,8 +113,6 @@ export interface AquilaSettings {
   confirmDeleteBook: boolean;
   hyphenation: boolean;
   syncFolderLabel: string;
-  driveEnabled: boolean;
-  driveFolderName: string;
   footerPrimaryMode: FooterStatusMode;
   footerShowPagesLeft: boolean;
   footerShowBookPercent: boolean;
@@ -132,29 +129,3 @@ export interface AquilaSettings {
   hideCompletedBooks: boolean;
 }
 
-export interface DriveSyncManifest {
-  version: 1 | 2;
-  deviceId: string;
-  updatedAt: string;
-  folderName: string;
-  books: BookRecord[];
-  annotations: AnnotationRecord[];
-  customShelves?: string[];
-  shelves?: ShelfRecord[];
-  customThemes: CustomTheme[];
-  themePrefs?: SyncedThemePrefs;
-}
-
-export interface DriveSyncAdapter {
-  isConnected(): boolean;
-  connect?(): Promise<void>;
-  disconnect?(): Promise<void>;
-  pullManifest(folderName: string): Promise<DriveSyncManifest | null>;
-  pushManifest(folderName: string, manifest: DriveSyncManifest): Promise<void>;
-  listEpubs?(folderName: string): Promise<string[]>;
-  uploadEpub?(folderName: string, bookHash: string, data: ArrayBuffer): Promise<void>;
-  downloadEpub?(folderName: string, bookHash: string): Promise<ArrayBuffer | null>;
-  deleteEpub?(folderName: string, bookHash: string): Promise<void>;
-  uploadCover?(folderName: string, bookHash: string, dataUrl: string): Promise<void>;
-  downloadCover?(folderName: string, bookHash: string): Promise<string | null>;
-}

@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type PointerEvent } from 'react';
+﻿import { Fragment, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { BookCover } from '../BookCover';
 import type { BookRecord } from '../types';
 import { SimpleIcon } from './Icons';
@@ -12,6 +12,7 @@ interface HomeViewProps {
   onContextMenu: (e: MouseEvent, book: BookRecord) => void;
   onBookMenuOpen?: (book: BookRecord, rect: DOMRect) => void;
   onLongPressBook?: (book: BookRecord) => void;
+  onImportClick?: () => void;
   onOpenLibrary: () => void;
   onOpenFavorites: () => void;
 }
@@ -27,6 +28,7 @@ export function HomeView({
   onContextMenu,
   onBookMenuOpen,
   onLongPressBook,
+  onImportClick,
   onOpenLibrary,
   onOpenFavorites,
 }: HomeViewProps) {
@@ -53,13 +55,7 @@ export function HomeView({
     clearLongPress();
   };
 
-  const BookCard = ({
-    book,
-    coverClassName,
-  }: {
-    book: BookRecord;
-    coverClassName?: string;
-  }) => (
+  const renderBookCard = (book: BookRecord, coverClassName?: string) => (
     <div className="group relative">
       <button
         type="button"
@@ -96,8 +92,27 @@ export function HomeView({
     </div>
   );
 
+  const isEmptyLibrary =
+    recentBooks.length === 0 && favoriteBooks.length === 0 && recentlyAddedBooks.length === 0;
+
   return (
     <main className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.08fr_1fr]">
+      {isEmptyLibrary && onImportClick && (
+        <section className="col-span-full rounded-xl border border-dashed border-[var(--border)] p-6 text-center">
+          <p className="text-base font-medium">Tu biblioteca está vacía</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Importa tus primeros EPUBs para empezar a leer. Todo se guarda localmente en este
+            dispositivo.
+          </p>
+          <button
+            type="button"
+            onClick={onImportClick}
+            className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+          >
+            Importar EPUBs
+          </button>
+        </section>
+      )}
       <section>
         <div className="mb-2.5 flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-[var(--text-muted)]">Lecturas recientes</h2>
@@ -140,7 +155,7 @@ export function HomeView({
           <>
             <div className="hidden grid-cols-[1.25fr_1fr] gap-3 md:grid">
               <div className="relative">
-                <BookCard book={recentBooks[0]!} coverClassName="h-full min-h-[320px] w-full" />
+                {renderBookCard(recentBooks[0]!, "h-full min-h-[320px] w-full")}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {Array.from({ length: 4 }).map((_, i) => {
@@ -154,14 +169,14 @@ export function HomeView({
                       />
                     );
                   }
-                  return <BookCard key={b.id} book={b} />;
+                  return <Fragment key={b.id}>{renderBookCard(b)}</Fragment>;
                 })}
               </div>
             </div>
             <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 md:hidden">
               {recentBooks.slice(0, 10).map((b) => (
                 <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
-                  <BookCard book={b} />
+                  {renderBookCard(b)}
                 </div>
               ))}
             </div>
@@ -206,13 +221,13 @@ export function HomeView({
             <>
               <div className="hidden grid-cols-3 gap-2.5 md:grid">
                 {favoriteBooks.slice(0, 3).map((b) => (
-                  <BookCard key={b.id} book={b} />
+                  <Fragment key={b.id}>{renderBookCard(b)}</Fragment>
                 ))}
               </div>
               <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:hidden">
                 {favoriteBooks.slice(0, 10).map((b) => (
                   <div key={b.id} className="w-[calc(50%-0.3125rem)] shrink-0 snap-start">
-                    <BookCard book={b} />
+                    {renderBookCard(b)}
                   </div>
                 ))}
               </div>
@@ -257,13 +272,13 @@ export function HomeView({
             <>
               <div className="hidden grid-cols-3 gap-2.5 md:grid">
                 {recentlyAddedBooks.slice(0, 3).map((b) => (
-                  <BookCard key={b.id} book={b} />
+                  <Fragment key={b.id}>{renderBookCard(b)}</Fragment>
                 ))}
               </div>
               <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:hidden">
                 {recentlyAddedBooks.slice(0, 10).map((b) => (
                   <div key={b.id} className="w-[calc(50%-0.3125rem)] shrink-0 snap-start">
-                    <BookCard book={b} />
+                    {renderBookCard(b)}
                   </div>
                 ))}
               </div>

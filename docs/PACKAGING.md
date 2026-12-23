@@ -1,0 +1,119 @@
+# Empaquetado de CRReader (Windows `.exe` y Android `.apk`)
+
+La app web se compila a `dist/` con `npm run build`. La sincronización entre dispositivos usa un archivo JSON elegido por el usuario (`crreader-sync.json`) y puede vivir en una carpeta de Google Drive, OneDrive, Dropbox, Syncthing o similar. El componente nativo solo aporta un puente para elegir/leer/escribir ese archivo sin depender de File System Access API.
+
+## Contrato del puente nativo
+
+`src/sync/NativeBridgeAdapter.ts` detecta `window.CRReaderNative` al arrancar. Si existe, se usa en lugar de `BrowserFsAdapter`. El objeto debe exponer:
+
+| Método | Firma | Descripción |
+| --- | --- | --- |
+| `pickSyncFile` | `(options?: { create?: boolean }) => Promise<{ name?: string } \| null>` | Abre selector para vincular un archivo existente o crear uno nuevo. `null`/vacío si se cancela. |
+| `readSyncFile` | `() => Promise<string \| null>` | Devuelve el contenido UTF-8 o `null` si no hay archivo. |
+| `writeSyncFile` | `(content: string) => Promise<void>` | Escribe el JSON de sincronización. |
+| `unlinkSyncFile` | `() => Promise<void>` | Desvincula el archivo (no lo borra). |
+| `describeSyncFile` | `() => Promise<{ name: string; lastModified?: number } \| null>` | Indica si hay archivo vinculado. |
+| `backupSyncFile` | `(content: string) => Promise<void>` | Respaldo best-effort del último contenido válido. |
+
+La app nunca sobrescribe un archivo de sincronización que no pueda parsear: `syncOps.ts` devuelve `error: 'invalid-remote'` y muestra un aviso al usuario.
+
+## Windows (Electron)
+
+Ya están incluidos `electron/main.cjs`, `electron/preload.cjs` y `electron-builder.yml`. El proceso principal implementa los diálogos nativos y la lectura/escritura atómica del archivo de sincronización; el preload expone `window.CRReaderNative`.
+
+```bash
+npm install
+npm install -D electron electron-builder
+# Desarrollo de escritorio (con `npm run dev` en otra terminal y VITE_DEV_SERVER_URL=http://localhost:5173)
+npm run desktop:dev
+# Instalador NSIS en release/
+npm run desktop:build
+```
+
+Notas:
+
+- `vite.config.ts` usa `base: './'` para que `dist/index.html` funcione con `file://`.
+- El archivo de configuración del puente se guarda en `%APPDATA%/CRReader/sync-state.json`; el respaldo del último sync válido en `%APPDATA%/CRReader/backups/crreader-sync.backup.json`.
+- Para firmar el `.exe`, configura `CSC_LINK`/`CSC_KEY_PASSWORD` (o un certificado en `build/`) antes de `desktop:build`.
+
+## Android (Capacitor + Storage Access Framework)
+
+1. Instala Capacitor y añade la plataforma Android:
+
+   ```bash
+   npm install @capacitor/core @capacitor/cli @capacitor/android
+   npx cap init CRReader com.crreader.app --web-dir dist
+   npm run build
+   npx cap add android
+   ```
+
+2. Copia `docs/native/android/SyncFilePlugin.kt` a `android/app/src/main/java/com/crreader/app/SyncFilePlugin.kt`.
+
+3. Registra el plugin en `MainActivity`:
+
+   ```java
+   package com.crreader.app;
+
+   import android.os.Bundle;
+   import com.getcapacitor.BridgeActivity;
+
+   public class MainActivity extends BridgeActivity {
+     @Override
+     public void onCreate(Bundle savedInstanceState) {
+       registerPlugin(SyncFilePlugin.class);
+       super.onCreate(savedInstanceState);
+     }
+   }
+   ```
+
+4. Expón el puente JS antes de montar React (por ejemplo en `src/nativeBridge.ts` importado desde `src/main.tsx` antes de `createRoot`):
+
+   ```ts
+   import { registerPlugin } from '@capacitor/core';
+
+   const SyncFile = registerPlugin<{
+     pickSyncFile(o: { create: boolean }): Promise<{ name?: string } | null>;
+     readSyncFile(): Promise<{ content: string | null }>;
+     writeSyncFile(o: { content: string }): Promise<void>;
+     unlinkSyncFile(): Promise<void>;
+     describeSyncFile(): Promise<{ file: { name: string; lastModified?: number } | null }>;
+     backupSyncFile(o: { content: string }): Promise<void>;
+   }>('SyncFile');
+
+   (window as unknown as { CRReaderNative: unknown }).CRReaderNative = {
+     pickSyncFile: (options?: { create?: boolean }) =>
+       SyncFile.pickSyncFile({ create: Boolean(options?.create) }),
+     readSyncFile: async () => (await SyncFile.readSyncFile()).content,
+     writeSyncFile: (content: string) => SyncFile.writeSyncFile({ content }),
+     unlinkSyncFile: () => SyncFile.unlinkSyncFile(),
+     describeSyncFile: async () => (await SyncFile.describeSyncFile()).file,
+     backupSyncFile: (content: string) => SyncFile.backupSyncFile({ content }),
+   };
+   ```
+
+   Instala `@capacitor/core` como dependencia de la app. El código solo debe ejecutarse en entorno Android; en la web se deja que `BrowserFsAdapter` actúe.
+
+5. Sincroniza y compila:
+
+   ```bash
+   npm run build
+   npx cap sync android
+   cd android
+   gradlew.bat assembleDebug
+   # APK de depuración en android/app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+   Para release: `gradlew.bat assembleRelease` o `bundleRelease` con tu keystore configurada en `android/app/build.gradle` / `android/gradle.properties` (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`). No subas la keystore ni contraseñas al repositorio.
+
+- El plugin usa `ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT` y guarda el URI con permiso persistente, así funciona con archivos locales y con proveedores de nube que expongan SAF (Drive, OneDrive, Dropbox, etc.).
+- Si el proveedor de nube no actualiza el archivo en segundo plano, la app sincroniza al abrir, al cerrar un libro, con debounce tras cambios y al ocultar/cerrar la app (`pagehide`, `beforeunload`, `visibilitychange`).
+
+## Verificación previa
+
+```bash
+npm run lint
+npm test
+npm run build
+```
+
+El workflow `.github/workflows/ci.yml` ejecuta estos tres comandos en cada push/PR.
