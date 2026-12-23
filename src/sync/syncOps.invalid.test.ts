@@ -96,6 +96,12 @@ describe('protección del archivo de sincronización', () => {
     expect(fake.writes).toBe(1);
     const written = JSON.parse(fake.content ?? '{}') as { books: BookRecord[] };
     expect(written.books.map((b) => b.bookHash).sort()).toEqual(['hash-1', 'hash-2']);
+
+    const second = await writeSyncFile(fake.adapter, result.mergedState);
+    expect(second.error).toBeUndefined();
+    expect(second.changed).toBe(false);
+    expect(fake.writes).toBe(1);
+    expect(fake.backups).toHaveLength(1);
   });
 
   it('descarta registros demo al fusionar y al construir el payload', async () => {

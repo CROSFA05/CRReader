@@ -1,4 +1,5 @@
 ﻿import { Fragment, useRef, type MouseEvent, type PointerEvent } from 'react';
+import logoUrl from '../assets/logo.png';
 import { BookCover } from '../BookCover';
 import type { BookRecord } from '../types';
 import { SimpleIcon } from './Icons';
@@ -99,6 +100,11 @@ export function HomeView({
     <main className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.08fr_1fr]">
       {isEmptyLibrary && onImportClick && (
         <section className="col-span-full rounded-xl border border-dashed border-[var(--border)] p-6 text-center">
+          <img
+            src={logoUrl}
+            alt="CRReader"
+            className="mx-auto mb-3 h-20 w-20 rounded-2xl object-cover shadow-lg"
+          />
           <p className="text-base font-medium">Tu biblioteca está vacía</p>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Importa tus primeros EPUBs para empezar a leer. Todo se guarda localmente en este

@@ -36,12 +36,14 @@ class SyncFilePlugin : Plugin() {
         val intent = if (create) {
             Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 type = "application/json"
                 putExtra(Intent.EXTRA_TITLE, "crreader-sync.json")
             }
         } else {
             Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 type = "*/*"
                 putExtra(
                     Intent.EXTRA_MIME_TYPES,
@@ -82,7 +84,7 @@ class SyncFilePlugin : Plugin() {
     fun readSyncFile(call: PluginCall) {
         val uri = getUri()
         if (uri == null) {
-            call.resolve(JSObject().put("content", null))
+            call.resolve(JSObject())
             return
         }
         try {

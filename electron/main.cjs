@@ -1,8 +1,16 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 let mainWindow = null;
+const distDir = path.join(__dirname, '..', 'dist');
+const distIndexPath = path.join(distDir, 'index.html');
+const distUrlPrefix = `${pathToFileURL(distDir).href.replace(/\/?$/, '/')}`;
+
+function isAppFileUrl(url) {
+  return typeof url === 'string' && url.startsWith(distUrlPrefix);
+}
 
 function statePath() {
   return path.join(app.getPath('userData'), 'sync-state.json');
@@ -148,7 +156,7 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const devUrl = process.env.VITE_DEV_SERVER_URL;
     if (devUrl && url.startsWith(devUrl)) return;
-    if (url.startsWith('file://')) return;
+    if (isAppFileUrl(url)) return;
     event.preventDefault();
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
   });
@@ -158,7 +166,7 @@ function createWindow() {
     void mainWindow.loadURL(devUrl);
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    void mainWindow.loadFile(distIndexPath);
   }
 
   mainWindow.on('closed', () => {

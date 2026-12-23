@@ -1,7 +1,10 @@
 {
   "name": "crreader---foliate",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "Lector de EPUB local-first con biblioteca, progreso y sincronización opcional por archivo.",
+  "author": "CRReader",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -137,21 +137,35 @@ export async function writeSyncFile(
 ): Promise<SyncResult> {
   const raw = await adapter.read();
   let merged = local;
+  let incoming: SyncPayload | null = null;
   if (raw && raw.trim()) {
-    const incoming = parseSyncPayload(raw);
+    incoming = parseSyncPayload(raw);
     if (!incoming) {
       // No sobrescribir un archivo dañado o a medio sincronizar por la nube.
       return { mergedState: local, changed: false, error: 'invalid-remote' };
     }
     merged = mergeSyncPayload(local, incoming);
-    try {
-      await adapter.backup?.(raw);
-    } catch {
-      // El respaldo es best-effort.
-    }
   }
   const payload = buildLocalSyncPayload(merged);
-  await adapter.write(JSON.stringify(payload, null, 2));
+  const sameList = (a: unknown[] | undefined, b: unknown[] | undefined) =>
+    JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+  const alreadySynced =
+    incoming !== null &&
+    sameList(incoming.books, payload.books) &&
+    sameList(incoming.annotations, payload.annotations) &&
+    sameList(incoming.shelves, payload.shelves) &&
+    sameList(incoming.customShelves, payload.customShelves);
+
+  if (!alreadySynced) {
+    if (incoming && raw) {
+      try {
+        await adapter.backup?.(raw);
+      } catch {
+        // El respaldo es best-effort.
+      }
+    }
+    await adapter.write(JSON.stringify(payload, null, 2));
+  }
   const changed =
     JSON.stringify(merged.books) !== JSON.stringify(local.books) ||
     JSON.stringify(merged.annotations) !== JSON.stringify(local.annotations) ||

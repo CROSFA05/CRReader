@@ -57,7 +57,7 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
       throw new Error('El puente nativo no permite elegir archivo de sincronización.');
     }
     const picked = await bridge.pickSyncFile({ create: Boolean(options?.create) });
-    if (!picked) return;
+    if (!picked || typeof picked.name !== 'string' || !picked.name) return;
     this.linked = true;
     if (options?.create) {
       // Deja el archivo creado y vacío; el flujo de vinculación escribirá el estado.

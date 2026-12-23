@@ -33,6 +33,7 @@ npm run desktop:build
 Notas:
 
 - `vite.config.ts` usa `base: './'` para que `dist/index.html` funcione con `file://`.
+- El icono de la app está en `build/icon.ico` (Windows), `public/icon-192.png`, `public/icon-512.png`, `public/icon-maskable-512.png`, `public/apple-touch-icon.png` y `public/favicon.ico` (web/PWA). `electron-builder` toma automáticamente `build/icon.ico`.
 - El archivo de configuración del puente se guarda en `%APPDATA%/CRReader/sync-state.json`; el respaldo del último sync válido en `%APPDATA%/CRReader/backups/crreader-sync.backup.json`.
 - Para firmar el `.exe`, configura `CSC_LINK`/`CSC_KEY_PASSWORD` (o un certificado en `build/`) antes de `desktop:build`.
 
@@ -48,6 +49,8 @@ Notas:
    ```
 
 2. Copia `docs/native/android/SyncFilePlugin.kt` a `android/app/src/main/java/com/crreader/app/SyncFilePlugin.kt`.
+
+   El icono de Android está preparado en `resources/icon.png` (1024×1024). Puedes generar los mipmaps con `npx @capacitor/assets generate --android` o copiarlo manualmente en `android/app/src/main/res/mipmap-*/ic_launcher.png` (y sus variantes round/foreground) desde Android Studio.
 
 3. Registra el plugin en `MainActivity`:
 

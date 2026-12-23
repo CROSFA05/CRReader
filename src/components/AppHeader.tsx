@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import logoUrl from '../assets/logo.png';
 import type { CoverSize } from '../constants/appConfig';
 import type { BookRecord, SortField } from '../types';
 import { SimpleIcon } from './Icons';
@@ -103,14 +104,22 @@ export function AppHeader({
             <span className="hidden sm:inline">Biblioteca</span>
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={onToggleRail}
-            className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
-            title="Alternar menú"
-          >
-            <SimpleIcon name="menu" />
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={onToggleRail}
+              className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+              title="Alternar menú"
+            >
+              <SimpleIcon name="menu" />
+            </button>
+            <img
+              src={logoUrl}
+              alt=""
+              aria-hidden="true"
+              className="hidden h-7 w-7 shrink-0 rounded-md object-cover shadow-sm sm:block"
+            />
+          </>
         )}
         {!activeBook && searchOpen ? (
           // En móvil, cuando la búsqueda está abierta, el input ocupa el espacio del título
