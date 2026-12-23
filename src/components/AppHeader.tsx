@@ -18,11 +18,14 @@ interface AppHeaderProps {
   syncing: boolean;
   syncLinked: boolean;
   showSyncMenu: boolean;
+  showMoreMenu: boolean;
   searchBtnRef: RefObject<HTMLButtonElement | null>;
   designBtnRef: RefObject<HTMLButtonElement | null>;
   drawerBtnRef: RefObject<HTMLButtonElement | null>;
   syncBtnRef: RefObject<HTMLButtonElement | null>;
   syncMenuRef: RefObject<HTMLDivElement | null>;
+  moreBtnRef: RefObject<HTMLButtonElement | null>;
+  moreMenuRef: RefObject<HTMLDivElement | null>;
   onCloseReader: () => void;
   onToggleRail: () => void;
   onToggleReaderSearch: () => void;
@@ -41,6 +44,7 @@ interface AppHeaderProps {
   onSyncUnlink: () => void;
   onSyncNow: () => void;
   onGoToSyncSettings: () => void;
+  onToggleMoreMenu: () => void;
 }
 
 export function AppHeader({
@@ -58,11 +62,14 @@ export function AppHeader({
   syncing,
   syncLinked,
   showSyncMenu,
+  showMoreMenu,
   searchBtnRef,
   designBtnRef,
   drawerBtnRef,
   syncBtnRef,
   syncMenuRef,
+  moreBtnRef,
+  moreMenuRef,
   onCloseReader,
   onToggleRail,
   onToggleReaderSearch,
@@ -81,10 +88,11 @@ export function AppHeader({
   onSyncUnlink,
   onSyncNow,
   onGoToSyncSettings,
+  onToggleMoreMenu,
 }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 text-sm backdrop-blur-md">
-      <div className="flex items-center gap-2.5">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 text-sm backdrop-blur-md">
+      <div className="flex min-w-0 items-center gap-2.5">
         {activeBook ? (
           <button
             type="button"
@@ -92,7 +100,7 @@ export function AppHeader({
             className="flex items-center gap-2 rounded-md px-2.5 py-1.5 transition hover:bg-white/10"
           >
             <SimpleIcon name="menu" />
-            <span>Biblioteca</span>
+            <span className="hidden sm:inline">Biblioteca</span>
           </button>
         ) : (
           <button
@@ -104,12 +112,24 @@ export function AppHeader({
             <SimpleIcon name="menu" />
           </button>
         )}
-        <span className="text-[15px] font-medium">
-          {activeBook ? activeBook.title : headerTitle}
-        </span>
+        {!activeBook && searchOpen ? (
+          // En móvil, cuando la búsqueda está abierta, el input ocupa el espacio del título
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.target.value)}
+            placeholder="Buscar..."
+            autoFocus
+            className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-card)]/90 px-3 py-1.5 text-sm outline-none ring-0 transition focus:border-[var(--accent)] md:hidden"
+          />
+        ) : (
+          <span className="truncate text-[15px] font-medium">
+            {activeBook ? activeBook.title : headerTitle}
+          </span>
+        )}
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         {activeBook ? (
           <>
             <button
@@ -156,168 +176,266 @@ export function AppHeader({
           </>
         ) : (
           <>
-            {searchOpen && (
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => onSearchQueryChange(e.target.value)}
-                placeholder="Buscar..."
-                className="mr-1 w-52 rounded-lg border border-[var(--border)] bg-[var(--bg-card)]/90 px-3 py-1.5 text-sm outline-none ring-0 transition focus:border-[var(--accent)]"
-              />
-            )}
-            <button
-              type="button"
-              onClick={onToggleLibrarySearch}
-              className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
-              title="Buscar"
-            >
-              <SimpleIcon name="search" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleSelectionMode}
-              className={`relative flex h-9 w-9 items-center justify-center rounded-md transition ${
-                selectionMode ? 'bg-[var(--accent)] text-black' : 'hover:bg-white/10'
-              }`}
-              title={
-                selectionMode
-                  ? `Salir de selección múltiple (${selectedCount})`
-                  : 'Selección múltiple'
-              }
-              aria-label="Selección múltiple"
-            >
-              <SimpleIcon name="select" />
-              {selectionMode && selectedCount > 0 && (
-                <span className="absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-bold text-[var(--accent)]">
-                  {selectedCount}
-                </span>
+            {/* ===== Escritorio: todos los controles (>= md) ===== */}
+            <div className="hidden items-center gap-1 md:flex">
+              {searchOpen && (
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => onSearchQueryChange(e.target.value)}
+                  placeholder="Buscar..."
+                  className="mr-1 w-52 rounded-lg border border-[var(--border)] bg-[var(--bg-card)]/90 px-3 py-1.5 text-sm outline-none ring-0 transition focus:border-[var(--accent)]"
+                />
               )}
-            </button>
-            <select
-              value={coverSize}
-              onChange={(e) => onCoverSizeChange(e.target.value as CoverSize)}
-              title="Tamaño de carátulas"
-              className="mx-0.5 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
-            >
-              <option value="compact">Carátulas: S</option>
-              <option value="normal">Carátulas: M</option>
-              <option value="large">Carátulas: L</option>
-              <option value="xl">Carátulas: XL</option>
-            </select>
-            <select
-              value={sortBy}
-              onChange={(e) => onSortByChange(e.target.value as SortField)}
-              className="mx-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
-            >
-              <option value="updatedAt">Recientes</option>
-              <option value="title">Título</option>
-              <option value="author">Autor</option>
-              <option value="progress">Progreso</option>
-            </select>
-            <button
-              type="button"
-              onClick={onImportClick}
-              className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
-              title="Importar EPUB"
-            >
-              <SimpleIcon name="plus" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenCantookModal}
-              className="rounded-md px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/10"
-            >
-              Cantook
-            </button>
-            <div className="relative">
               <button
-                ref={syncBtnRef}
                 type="button"
-                disabled={syncing}
-                onClick={onToggleSyncMenu}
-                className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
-                  syncing
-                    ? 'animate-pulse text-[var(--accent)]'
-                    : showSyncMenu
-                      ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                      : ''
-                }`}
-                title="Sincronización"
+                onClick={onToggleLibrarySearch}
+                className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+                title="Buscar"
               >
-                <SimpleIcon name="cloud" />
+                <SimpleIcon name="search" />
               </button>
-              {showSyncMenu && (
-                <div
-                  ref={syncMenuRef}
-                  className="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
+              <button
+                type="button"
+                onClick={onToggleSelectionMode}
+                className={`relative flex h-9 w-9 items-center justify-center rounded-md transition ${
+                  selectionMode ? 'bg-[var(--accent)] text-black' : 'hover:bg-white/10'
+                }`}
+                title={
+                  selectionMode
+                    ? `Salir de selección múltiple (${selectedCount})`
+                    : 'Selección múltiple'
+                }
+                aria-label="Selección múltiple"
+              >
+                <SimpleIcon name="select" />
+                {selectionMode && selectedCount > 0 && (
+                  <span className="absolute -right-1 -bottom-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-bold text-[var(--accent)]">
+                    {selectedCount}
+                  </span>
+                )}
+              </button>
+              <select
+                value={coverSize}
+                onChange={(e) => onCoverSizeChange(e.target.value as CoverSize)}
+                title="Tamaño de carátulas"
+                className="mx-0.5 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
+              >
+                <option value="compact">Carátulas: S</option>
+                <option value="normal">Carátulas: M</option>
+                <option value="large">Carátulas: L</option>
+                <option value="xl">Carátulas: XL</option>
+              </select>
+              <select
+                value={sortBy}
+                onChange={(e) => onSortByChange(e.target.value as SortField)}
+                className="mx-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
+              >
+                <option value="updatedAt">Recientes</option>
+                <option value="title">Título</option>
+                <option value="author">Autor</option>
+                <option value="progress">Progreso</option>
+              </select>
+              <button
+                type="button"
+                onClick={onImportClick}
+                className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+                title="Importar EPUB"
+              >
+                <SimpleIcon name="plus" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenCantookModal}
+                className="rounded-md px-2.5 py-1.5 text-xs font-medium transition hover:bg-white/10"
+              >
+                Cantook
+              </button>
+            </div>
+
+            {/* ===== Móvil: búsqueda abierta (input + cerrar) ===== */}
+            {searchOpen ? (
+              <button
+                type="button"
+                onClick={onToggleLibrarySearch}
+                className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 md:hidden"
+                title="Cerrar búsqueda"
+              >
+                <SimpleIcon name="trash" className="h-4 w-4" />
+              </button>
+            ) : (
+              <>
+                {/* Móvil: lupa, sync, sortBy, kebab */}
+                <button
+                  type="button"
+                  onClick={onToggleLibrarySearch}
+                  className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 md:hidden"
+                  title="Buscar"
                 >
-                  <div className="mb-1 flex items-center gap-2 px-3 py-2">
-                    <span
-                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${
-                        syncLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
-                      }`}
-                    />
-                    <span className="text-[var(--text-muted)]">
-                      {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
-                    </span>
-                  </div>
-                  <div className="my-1 border-t border-[var(--border)]/70" />
-                  {!syncLinked ? (
+                  <SimpleIcon name="search" />
+                </button>
+                <select
+                  value={sortBy}
+                  onChange={(e) => onSortByChange(e.target.value as SortField)}
+                  className="mx-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs md:hidden"
+                >
+                  <option value="updatedAt">Recientes</option>
+                  <option value="title">Título</option>
+                  <option value="author">Autor</option>
+                  <option value="progress">Progreso</option>
+                </select>
+              </>
+            )}
+
+            {/* ===== Sync (visible en escritorio y móvil, salvo cuando búsqueda abierta en móvil) ===== */}
+            {!(searchOpen && !activeBook) && (
+              <div className="relative">
+                <button
+                  ref={syncBtnRef}
+                  type="button"
+                  disabled={syncing}
+                  onClick={onToggleSyncMenu}
+                  className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+                    syncing
+                      ? 'animate-pulse text-[var(--accent)]'
+                      : showSyncMenu
+                        ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                        : ''
+                  }`}
+                  title="Sincronización"
+                >
+                  <SimpleIcon name="cloud" />
+                </button>
+                {showSyncMenu && (
+                  <div
+                    ref={syncMenuRef}
+                    className="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
+                  >
+                    <div className="mb-1 flex items-center gap-2 px-3 py-2">
+                      <span
+                        className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                          syncLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
+                        }`}
+                      />
+                      <span className="text-[var(--text-muted)]">
+                        {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
+                      </span>
+                    </div>
+                    <div className="my-1 border-t border-[var(--border)]/70" />
+                    {!syncLinked ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleSyncMenu();
+                          onSyncLink();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                      >
+                        <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
+                        <span className="font-medium">Vincular archivo</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={syncing}
+                          onClick={() => {
+                            onToggleSyncMenu();
+                            onSyncNow();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10 disabled:opacity-50"
+                        >
+                          <SimpleIcon name="cloud" className="h-4 w-4 text-[var(--text-muted)]" />
+                          <span className="font-medium">
+                            {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onToggleSyncMenu();
+                            onSyncUnlink();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                        >
+                          <SimpleIcon name="trash" className="h-4 w-4 text-[var(--text-muted)]" />
+                          <span>Desvincular</span>
+                        </button>
+                      </>
+                    )}
+                    <div className="my-1 border-t border-[var(--border)]/70" />
                     <button
                       type="button"
                       onClick={() => {
                         onToggleSyncMenu();
-                        onSyncLink();
+                        onGoToSyncSettings();
                       }}
                       className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
                     >
-                      <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
-                      <span className="font-medium">Vincular archivo</span>
+                      <SimpleIcon name="settings" className="h-4 w-4 text-[var(--text-muted)]" />
+                      <span>Configuración de sincronización</span>
                     </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={syncing}
-                        onClick={() => {
-                          onToggleSyncMenu();
-                          onSyncNow();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10 disabled:opacity-50"
-                      >
-                        <SimpleIcon name="cloud" className="h-4 w-4 text-[var(--text-muted)]" />
-                        <span className="font-medium">
-                          {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onToggleSyncMenu();
-                          onSyncUnlink();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-                      >
-                        <SimpleIcon name="trash" className="h-4 w-4 text-[var(--text-muted)]" />
-                        <span>Desvincular</span>
-                      </button>
-                    </>
-                  )}
-                  <div className="my-1 border-t border-[var(--border)]/70" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleSyncMenu();
-                      onGoToSyncSettings();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ===== Móvil: menú "más" (kebab), oculto cuando búsqueda abierta ===== */}
+            {!searchOpen && (
+              <div className="relative md:hidden">
+                <button
+                  ref={moreBtnRef}
+                  type="button"
+                  onClick={onToggleMoreMenu}
+                  className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+                    showMoreMenu ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
+                  }`}
+                  title="Más acciones"
+                >
+                  <SimpleIcon name="toc" />
+                </button>
+                {showMoreMenu && (
+                  <div
+                    ref={moreMenuRef}
+                    className="absolute top-full right-0 z-50 mt-1 w-56 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
                   >
-                    <SimpleIcon name="settings" className="h-4 w-4 text-[var(--text-muted)]" />
-                    <span>Configuración de sincronización</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleMoreMenu();
+                        onToggleSelectionMode();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                    >
+                      <SimpleIcon name="select" className="h-4 w-4 text-[var(--text-muted)]" />
+                      <span className="font-medium">Selección múltiple</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleMoreMenu();
+                        onImportClick();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                    >
+                      <SimpleIcon name="plus" className="h-4 w-4 text-[var(--text-muted)]" />
+                      <span className="font-medium">Importar EPUB</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleMoreMenu();
+                        onOpenCantookModal();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                    >
+                      <SimpleIcon name="books" className="h-4 w-4 text-[var(--text-muted)]" />
+                      <span className="font-medium">Cantook</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

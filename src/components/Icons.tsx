@@ -171,13 +171,13 @@ export function ToggleRow({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition ${
+        className={`relative h-8 w-14 shrink-0 rounded-full transition md:h-7 md:w-12 ${
           checked ? 'bg-[var(--accent)]' : 'bg-white/20'
         }`}
       >
         <span
-          className={`block h-5 w-5 rounded-full bg-black transition ${
-            checked ? 'translate-x-6' : 'translate-x-1'
+          className={`block h-6 w-6 rounded-full bg-black transition md:h-5 md:w-5 ${
+            checked ? 'translate-x-7 md:translate-x-6' : 'translate-x-1'
           }`}
         />
       </button>

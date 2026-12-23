@@ -162,6 +162,10 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     const saved = loadCoverSizePreference<CoverSize>('large');
     return saved in COVER_GRID_CLASS ? saved : 'large';
   });
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+  typeof window !== 'undefined' ? window.innerWidth < 768 : false
+);
+const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
 
   const [libraryTheme, setLibraryTheme] = useState<ThemeId>(() => loadLibraryThemeFromStorage());
   const [readerTheme, setReaderTheme] = useState<ThemeId>(() => loadReaderThemeFromStorage());
@@ -208,6 +212,9 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   const [showSyncMenu, setShowSyncMenu] = useState(false);
   const syncBtnRef = useRef<HTMLButtonElement | null>(null);
   const syncMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [tab, setTab] = useState<LibraryTab>('home');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('reader');
@@ -218,6 +225,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [completedOnly, setCompletedOnly] = useState(false);
 
   const [activeBookId, setActiveBookId] = useState<string | null>(null);
   const [activeEpubData, setActiveEpubData] = useState<ArrayBuffer | null>(null);
@@ -376,6 +384,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     libraryContextMenuRef
   );
   useDismissOutside(showSyncMenu, () => setShowSyncMenu(false), syncMenuRef, syncBtnRef);
+  useDismissOutside(showMoreMenu, () => setShowMoreMenu(false), moreMenuRef, moreBtnRef);
 
   const saveBooksTimerRef = useRef<number | null>(null);
   useEffect(() => {
@@ -416,7 +425,15 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     } catch {}
   }, [settings]);
 
-  // Sync al montar: si hay archivo vinculado, leer y fusionar
+  useEffect(() => {
+  if (typeof window === 'undefined' || !window.matchMedia) return;
+  const mql = window.matchMedia('(max-width: 767px)');
+  const onChange = () => setIsMobile(mql.matches);
+  onChange();
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}, []);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -454,10 +471,10 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     if (activeBookId) {
       const now = new Date().toISOString();
       updatedBooks = books.map((b) =>
-  b.id === activeBookId
-    ? { ...b, locatorCfi: cfi || b.locatorCfi, lastOpenedAt: now }
-    : b
-);
+        b.id === activeBookId
+          ? { ...b, locatorCfi: cfi || b.locatorCfi, lastOpenedAt: now }
+          : b
+      );
       setBooks(updatedBooks);
     }
     try {
@@ -493,7 +510,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
       } catch {}
       const openedAt = new Date().toISOString();
       setBooks((prev) =>
-        prev.map((b) => (b.id === book.id ? { ...b, lastOpenedAt: openedAt, updatedAt: openedAt } : b))
+        prev.map((b) => (b.id === book.id ? { ...b, lastOpenedAt: openedAt } : b))
       );
       closeReaderMenus();
       setLibraryContextMenu((m) => ({ ...m, open: false }));
@@ -689,7 +706,8 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     const q = searchQuery.trim().toLowerCase();
     const list = activeBooks.filter((b) => {
       if (favoritesOnly && !b.favorite) return false;
-      if (settings.hideCompletedBooks && tab !== 'completed' && b.completed) return false;
+      if (settings.hideCompletedBooks && tab !== 'completed' && !completedOnly && b.completed) return false;
+      if (tab === 'all' && completedOnly && !b.completed) return false;
       if (tab === 'completed' && !b.completed) return false;
       if (tab === 'shelves' && selectedShelf !== 'Todas' && !b.shelves.includes(selectedShelf)) {
         return false;
@@ -704,7 +722,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
       return true;
     });
     return sortBookList(list);
-  }, [activeBooks, tab, selectedShelf, searchQuery, favoritesOnly, sortBookList, settings.hideCompletedBooks]);
+  }, [activeBooks, tab, selectedShelf, searchQuery, favoritesOnly, completedOnly, sortBookList, settings.hideCompletedBooks]);
 
   const groupedShelves = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1111,6 +1129,17 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
     setLibraryContextMenu({ open: true, x, y, bookId: book.id });
   };
 
+  const handleOpenBookMenu = useCallback((book: BookRecord, rect: DOMRect) => {
+    const x = Math.max(12, Math.min(rect.left, window.innerWidth - 276));
+    const y = Math.max(12, Math.min(rect.bottom + 4, window.innerHeight - 412));
+    setLibraryContextMenu({ open: true, x, y, bookId: book.id });
+  }, []);
+
+  const handleLongPressBook = useCallback((book: BookRecord) => {
+    setSelectionMode(true);
+    setSelectedBookIds((prev) => (prev.includes(book.id) ? prev : [...prev, book.id]));
+  }, []);
+
   const buildWebSearchUrl = (query: string) => {
     const encoded = encodeURIComponent(query.trim());
     if (settings.searchEngine === 'duckduckgo') return `https://duckduckgo.com/?q=${encoded}`;
@@ -1489,9 +1518,11 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
   const selectNav = (key: NavKey) => {
     if (key === 'favorites') {
       setFavoritesOnly(true);
+      setCompletedOnly(false);
       setTab('all');
     } else {
       setFavoritesOnly(false);
+      setCompletedOnly(false);
       setTab(key);
       if (key === 'shelves') {
         setRailExpanded(true);
@@ -1514,7 +1545,9 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
             ? 'Configuración'
             : favoritesOnly
               ? 'Libros favoritos'
-              : 'Todos los libros';
+              : completedOnly
+                ? 'Libros completados'
+                : 'Todos los libros';
 
   const readerCustom = readerThemeOption.custom;
   const libraryContextBook = libraryContextMenu.open
@@ -1532,6 +1565,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
       onEnableSelectionMode={() => setSelectionMode(true)}
       onOpenBook={(book) => void openBook(book)}
       onContextMenu={openLibraryContextMenu}
+      onBookMenuOpen={handleOpenBookMenu}
     />
   );
 
@@ -1621,11 +1655,14 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
           syncing={syncing}
           syncLinked={syncLinked}
           showSyncMenu={showSyncMenu}
+          showMoreMenu={showMoreMenu}
           searchBtnRef={searchBtnRef}
           designBtnRef={designBtnRef}
           drawerBtnRef={drawerBtnRef}
           syncBtnRef={syncBtnRef}
           syncMenuRef={syncMenuRef}
+          moreBtnRef={moreBtnRef}
+          moreMenuRef={moreMenuRef}
           onCloseReader={closeReader}
           onToggleRail={() => setRailExpanded((v) => !v)}
           onToggleReaderSearch={() => {
@@ -1669,6 +1706,7 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
           onSyncUnlink={() => void handleSyncUnlink()}
           onSyncNow={() => void handleSyncNow()}
           onGoToSyncSettings={handleGoToSyncSettings}
+          onToggleMoreMenu={() => setShowMoreMenu((v) => !v)}
         />
       )}
 
@@ -1744,11 +1782,11 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
             activeBooks={activeBooks}
             completedCount={completedBooks.length}
             newShelfName={newShelfName}
-            libraryThemeName={libraryThemeOption.name}
             onToggleShelvesExpanded={() => setShelvesExpanded((v) => !v)}
             onSelectNav={selectNav}
             onSelectShelf={(shelf) => {
               setFavoritesOnly(false);
+              setCompletedOnly(false);
               setTab('shelves');
               setSelectedShelf(shelf);
             }}
@@ -1757,18 +1795,17 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
             onCreateShelf={createShelf}
             onSelectCompleted={() => {
               setFavoritesOnly(false);
+              setCompletedOnly(false);
               setTab('completed');
               setSelectedBookIds([]);
             }}
-            onExportBackup={exportBackup}
             onSelectSettings={() => setTab('settings')}
-            onCycleTheme={cycleTheme}
           />
         )}
 
         <div
           className={`no-scrollbar relative flex min-h-0 min-w-0 flex-1 flex-col ${
-            activeBook ? 'overflow-hidden' : 'overflow-y-auto pb-12'
+            activeBook ? 'overflow-hidden' : 'overflow-y-auto pb-20 md:pb-12'
           }`}
         >
           {activeBook ? (
@@ -1882,15 +1919,16 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
                     : 'No se encontró el archivo del libro en este dispositivo.'}
                 </div>
               ) : (
-                <FoliateReaderStage
-                  key={activeBook.id}
-                  ref={readerStageRef}
-                  epubData={activeEpubData}
-                  fileName={`${activeBook.title}.epub`}
-                  initialLocation={activeBook.locatorCfi ?? ''}
-                  initialChapterIndex={activeBook.chapterIndex ?? 0}
-                  initialProgress={activeBook.progress ?? 0}
-                  typography={typography}
+                  <FoliateReaderStage
+  key={activeBook.id}
+  ref={readerStageRef}
+  epubData={activeEpubData}
+  fileName={`${activeBook.title}.epub`}
+  initialLocation={activeBook.locatorCfi ?? ''}
+  initialChapterIndex={activeBook.chapterIndex ?? 0}
+  initialProgress={activeBook.progress ?? 0}
+  isMobile={isMobile}
+  typography={typography}
                   settings={settings}
                   themeId={readerThemeOption.id}
                   themeBg={readerCustom?.bg ?? 'var(--bg-app)'}
@@ -1950,9 +1988,16 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
               covers={covers}
               onOpenBook={(book) => void openBook(book)}
               onContextMenu={openLibraryContextMenu}
-              onOpenLibrary={() => setTab('all')}
+              onBookMenuOpen={handleOpenBookMenu}
+              onLongPressBook={handleLongPressBook}
+              onOpenLibrary={() => {
+                setFavoritesOnly(false);
+                setCompletedOnly(false);
+                setTab('all');
+              }}
               onOpenFavorites={() => {
                 setFavoritesOnly(true);
+                setCompletedOnly(false);
                 setTab('all');
               }}
             />
@@ -2006,7 +2051,57 @@ export function App({ driveAdapter }: { driveAdapter?: DriveSyncAdapter }) {
               )}
             </main>
           ) : (
-            <main className="p-6">{renderGrid(visibleBooks)}</main>
+            <main className="p-6">
+              <div className="mb-4 flex flex-wrap items-center gap-2 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFavoritesOnly((v) => !v);
+                    setCompletedOnly(false);
+                  }}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    favoritesOnly
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                      : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  ♥ Favoritos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompletedOnly((v) => !v);
+                    setFavoritesOnly(false);
+                  }}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    completedOnly
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                      : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  ✓ Completados
+                </button>
+                {(favoritesOnly || completedOnly) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFavoritesOnly(false);
+                      setCompletedOnly(false);
+                    }}
+                    className="rounded-full px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+              {visibleBooks.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
+                  No hay libros que coincidan con los filtros.
+                </div>
+              ) : (
+                renderGrid(visibleBooks)
+              )}
+            </main>
           )}
         </div>
       </div>

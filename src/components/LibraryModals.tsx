@@ -31,15 +31,15 @@ export function CustomThemeModal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} w-full max-w-md p-5 text-sm`}>
-        <div className="mb-3 flex items-center justify-between">
+      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}>
+        <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">
             {draft.id ? 'Editar tema personalizado' : 'Nuevo tema personalizado'}
           </h2>
           <MenuCloseButton onClick={onClose} label="Cerrar editor de tema" />
         </div>
 
-        <div className="space-y-3 text-xs">
+        <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4 text-xs md:p-5">
           <div>
             <label className="mb-1 block text-[var(--text-muted)]">Nombre</label>
             <input
@@ -69,18 +69,18 @@ export function CustomThemeModal({
           </div>
         </div>
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="flex justify-end gap-2 border-t border-[var(--border)]/70 p-4 md:p-5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[var(--border)] px-4 py-1.5 hover:bg-white/5"
+            className="rounded-lg border border-[var(--border)] px-4 py-2 hover:bg-white/5"
           >
             Cancelar
           </button>
           <button
             type="button"
             onClick={onSave}
-            className="rounded-lg bg-[var(--accent)] px-4 py-1.5 font-semibold text-black"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-black"
           >
             Guardar tema
           </button>
@@ -110,19 +110,21 @@ export function CantookModal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} w-full max-w-xl p-5 text-sm`}>
-        <div className="mb-3 flex items-center justify-between">
+      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden text-sm`}>
+        <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">Importar metadatos de Cantook</h2>
           <MenuCloseButton onClick={onClose} label="Cerrar modal" />
         </div>
-        <textarea
-          rows={8}
-          value={rawText}
-          onChange={(e) => onChangeText(e.target.value)}
-          placeholder='{"books":[{"title":"...","author":"...","progress":50}]}'
-          className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-3 font-mono text-xs"
-        />
-        <div className="mt-4 flex justify-between">
+        <div className="no-scrollbar flex-1 overflow-y-auto p-4 md:p-5">
+          <textarea
+            rows={8}
+            value={rawText}
+            onChange={(e) => onChangeText(e.target.value)}
+            placeholder='{"books":[{"title":"...","author":"...","progress":50}]}'
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-3 font-mono text-xs"
+          />
+        </div>
+        <div className="flex justify-between gap-2 border-t border-[var(--border)]/70 p-4 md:p-5">
           <button
             type="button"
             onClick={onPickFile}
@@ -179,81 +181,87 @@ export function EditBookModal({
   if (!book) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} w-full max-w-md p-5 text-sm`}>
-        <h2 className="mb-3 text-base font-semibold">Editar libro</h2>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => onTitleChange(e.target.value)}
-          placeholder="Título"
-          className="mb-3 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2"
-        />
-        <input
-          type="text"
-          value={author}
-          onChange={(e) => onAuthorChange(e.target.value)}
-          placeholder="Autor"
-          className="mb-3 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2"
-        />
-
-        <label className="mb-3 flex items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-xs">
-          <input
-            type="checkbox"
-            checked={completed}
-            onChange={(e) => onCompletedChange(e.target.checked)}
-            className="accent-[var(--accent)]"
-          />
-          <span>Marcar libro como completado</span>
-        </label>
-
-        <div className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-3 text-xs">
-          <div className="mb-2 font-medium text-[var(--text-muted)]">Estanterías</div>
-          {allShelves.length > 0 && (
-            <div className="mb-2.5 flex flex-wrap gap-1.5">
-              {allShelves.map((shelf) => {
-                const active = shelves.includes(shelf);
-                return (
-                  <button
-                    key={shelf}
-                    type="button"
-                    onClick={() =>
-                      onShelvesChange((prev) =>
-                        active ? prev.filter((s) => s !== shelf) : [...prev, shelf]
-                      )
-                    }
-                    className={`rounded-full border px-2.5 py-0.5 transition ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent)]/20 text-[var(--accent)]'
-                        : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {shelf}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <input
-            type="text"
-            value={shelvesText}
-            onChange={(e) => onShelvesTextChange(e.target.value)}
-            placeholder="Agregar nuevas separadas por coma..."
-            className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5"
-          />
+      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}>
+        <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
+          <h2 className="text-base font-semibold">Editar libro</h2>
+          <MenuCloseButton onClick={onClose} label="Cerrar edición" />
         </div>
 
-        <div className="flex justify-end gap-2">
+        <div className="no-scrollbar flex-1 overflow-y-auto p-4 md:p-5">
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => onTitleChange(e.target.value)}
+            placeholder="Título"
+            className="mb-3 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2"
+          />
+          <input
+            type="text"
+            value={author}
+            onChange={(e) => onAuthorChange(e.target.value)}
+            placeholder="Autor"
+            className="mb-3 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2"
+          />
+
+          <label className="mb-3 flex items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-xs">
+            <input
+              type="checkbox"
+              checked={completed}
+              onChange={(e) => onCompletedChange(e.target.checked)}
+              className="accent-[var(--accent)]"
+            />
+            <span>Marcar libro como completado</span>
+          </label>
+
+          <div className="mb-3 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-3 text-xs">
+            <div className="mb-2 font-medium text-[var(--text-muted)]">Estanterías</div>
+            {allShelves.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap gap-1.5">
+                {allShelves.map((shelf) => {
+                  const active = shelves.includes(shelf);
+                  return (
+                    <button
+                      key={shelf}
+                      type="button"
+                      onClick={() =>
+                        onShelvesChange((prev) =>
+                          active ? prev.filter((s) => s !== shelf) : [...prev, shelf]
+                        )
+                      }
+                      className={`rounded-full border px-2.5 py-0.5 transition ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/20 text-[var(--accent)]'
+                          : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {shelf}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <input
+              type="text"
+              value={shelvesText}
+              onChange={(e) => onShelvesTextChange(e.target.value)}
+              placeholder="Agregar nuevas separadas por coma..."
+              className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-[var(--border)]/70 p-4 md:p-5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[var(--border)] px-4 py-1.5 hover:bg-white/5"
+            className="rounded-lg border border-[var(--border)] px-4 py-2 hover:bg-white/5"
           >
             Cancelar
           </button>
           <button
             type="button"
             onClick={onSave}
-            className="rounded-lg bg-[var(--accent)] px-4 py-1.5 font-semibold text-black"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-black"
           >
             Guardar
           </button>
@@ -273,12 +281,12 @@ export function BookInfoModal({
   if (!book) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className={`${MENU_SURFACE_CLASS} w-full max-w-md p-5 text-sm`}>
-        <div className="mb-3 flex items-center justify-between">
+      <div className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}>
+        <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">Información del libro</h2>
           <MenuCloseButton onClick={onClose} label="Cerrar información" />
         </div>
-        <div className="space-y-2 text-xs text-[var(--text-muted)]">
+        <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto p-4 text-xs text-[var(--text-muted)] md:p-5">
           <div>
             <strong className="text-[var(--text-primary)]">Título:</strong> {book.title}
           </div>

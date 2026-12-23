@@ -55,6 +55,7 @@ export interface FoliateReaderStageProps {
   initialLocation?: string;
   initialChapterIndex?: number;
   initialProgress?: number;
+  isMobile: boolean;
   typography: ReaderTypography;
   settings: AquilaSettings;
   themeId: ThemeId;
@@ -383,6 +384,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       initialLocation = '',
       initialChapterIndex = 0,
       initialProgress = 0,
+      isMobile,
       typography,
       settings,
       themeId,
@@ -465,9 +467,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
     const { overrideMargins, overrideAlignment, hyphenation, pageTransition, autoSingleColumnPortrait } =
       settings;
-    const effectiveColumns: 1 | 2 = autoSingleColumnPortrait && isPortrait ? 1 : typography.columns;
+    const effectiveColumns: 1 | 2 = isMobile
+      ? 1
+      : autoSingleColumnPortrait && isPortrait
+        ? 1
+        : typography.columns;
 
-    // Resolver los colores del tema una vez en el render (evita autoreferencia de --accent)
     const resolvedThemeBg = resolveCssValue(themeBg, '#111215');
     const resolvedThemeFg = resolveCssValue(themeFg, '#f0ece4');
     const resolvedThemeAccent = resolveCssValue(themeAccent, '#e3b362');
@@ -872,7 +877,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         ({ bg: resolvedBg, fg: resolvedFg, accent: resolvedAccent }) => {
           if (cancelled) return;
 
-          element.setAttribute('flow', typography.flowMode);
+          element.setAttribute('flow', typography.flowMode === 'scroll' ? 'scrolled' : 'paginated');
           element.setAttribute('margin', '0');
           const readerWidth = scrollContainerRef.current?.clientWidth ?? 1000;
           const horizontalPercent = overrideMargins
@@ -1069,11 +1074,35 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             };
             const onPointerDown = () => onReaderDocumentInteractRef.current?.();
 
+            let touchStartX = 0;
+            let touchStartY = 0;
+            const onTouchStart = (ev: TouchEvent) => {
+              if (ev.touches.length !== 1) return;
+              touchStartX = ev.touches[0]!.clientX;
+              touchStartY = ev.touches[0]!.clientY;
+            };
+            const onTouchEnd = (ev: TouchEvent) => {
+              if (ev.changedTouches.length !== 1) return;
+              const dx = ev.changedTouches[0]!.clientX - touchStartX;
+              const dy = ev.changedTouches[0]!.clientY - touchStartY;
+              if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+              if (typography.flowMode === 'scroll') {
+                void goToChapter(chapterIndexRef.current + (dx < 0 ? 1 : -1));
+              } else {
+                if (dx < 0) void handleNext();
+                else void handlePrev();
+              }
+            };
+
             doc.addEventListener('contextmenu', onContextMenu, true);
             doc.addEventListener('pointerdown', onPointerDown, true);
+            doc.addEventListener('touchstart', onTouchStart, { passive: true });
+            doc.addEventListener('touchend', onTouchEnd, { passive: true });
             docCleanupsRef.current.push(() => {
               doc.removeEventListener('contextmenu', onContextMenu, true);
               doc.removeEventListener('pointerdown', onPointerDown, true);
+              doc.removeEventListener('touchstart', onTouchStart);
+              doc.removeEventListener('touchend', onTouchEnd);
             });
           }
         }
@@ -1093,6 +1122,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       typography,
       overrideMargins,
       loadedDocsVersion,
+      goToChapter,
+      handlePrev,
+      handleNext,
     ]);
 
     useEffect(() => {
@@ -1208,7 +1240,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               height: '100%',
               display: 'block',
             }}
-            flow={typography.flowMode}
+            flow={typography.flowMode === 'scroll' ? 'scrolled' : 'paginated'}
             gap="4%"
             margin="0"
             max-inline-size={String(typography.maxWidthPx)}
@@ -1219,8 +1251,29 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         {!focusMode && settings.readerShowProgressBar && (
           <div
             aria-label="Progreso del libro"
-            className="relative h-1.5 shrink-0 bg-black/20"
-            title={`Progreso: ${overallProgress}%`}
+            role="slider"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={overallProgress}
+            tabIndex={0}
+            className="relative h-3 shrink-0 cursor-pointer bg-black/20"
+            title={`Progreso: ${overallProgress}% · Clic para saltar`}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const targetSection = Math.floor(ratio * Math.max(1, totalSectionsRef.current));
+              const clamped = Math.max(0, Math.min(totalSectionsRef.current - 1, targetSection));
+              void goToChapter(clamped);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                void handlePrev();
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                void handleNext();
+              }
+            }}
           >
             <div
               className="h-full transition-[width] duration-150"

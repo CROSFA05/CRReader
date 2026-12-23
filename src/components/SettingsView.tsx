@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import {
   DEFAULT_CUSTOM_THEME_DRAFT,
   type CoverSize,
@@ -46,8 +46,8 @@ interface SettingsViewProps {
 }
 
 const SECTIONS: Array<[SettingsSection, string]> = [
-  ['reader', 'Lector'],
   ['general', 'General'],
+  ['reader', 'Lector'],
   ['folders', 'Sincronización'],
   ['personalization', 'Personalización'],
   ['backup', 'Respaldo y restauración'],
@@ -83,26 +83,55 @@ export function SettingsView({
   onSyncNow,
   onResetApp,
 }: SettingsViewProps) {
+  const [mobileShowContent, setMobileShowContent] = useState(false);
+
+  const activeLabel = SECTIONS.find(([key]) => key === settingsSection)?.[1] ?? 'Configuración';
+
   return (
-    <div className="grid min-h-full grid-cols-1 md:grid-cols-[230px_1fr]">
-      <aside className="no-scrollbar border-r border-[var(--border)] bg-[var(--bg-surface)] p-3 text-sm">
-        <div className="mb-2 px-2.5 text-base font-semibold">Configuración</div>
+    <div className="flex min-h-full flex-col md:grid md:grid-cols-[230px_1fr]">
+      {/* ===== Sidebar de secciones (escritorio: columna; móvil: pantalla completa si !mobileShowContent) ===== */}
+      <aside
+        className={`no-scrollbar border-[var(--border)] bg-[var(--bg-surface)] p-3 text-sm md:block md:border-r ${
+          mobileShowContent ? 'hidden md:block' : 'block'
+        }`}
+      >
+        <div className="mb-3 px-2.5 text-base font-semibold">Configuración</div>
         {SECTIONS.map(([key, label]) => (
           <button
             key={key}
             type="button"
-            onClick={() => onSelectSection(key)}
-            className={`mb-1 block w-full rounded-lg px-3 py-2 text-left transition ${
-              settingsSection === key
-                ? 'bg-white/10 font-semibold text-[var(--text-primary)]'
-                : 'text-[var(--text-muted)] hover:bg-white/5'
-            }`}
+            onClick={() => {
+              onSelectSection(key);
+              setMobileShowContent(true);
+            }}
+            className={`mb-1 flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus:outline-none focus-visible:outline-none active:bg-transparent md:hover:bg-white/5 ${
+  settingsSection === key
+    ? 'md:bg-white/10 md:font-semibold md:text-[var(--text-primary)]'
+    : 'text-[var(--text-muted)]'
+}`}
           >
-            {label}
+            <span>{label}</span>
+            <span className="text-xs opacity-50 md:hidden">›</span>
           </button>
         ))}
       </aside>
-      <section className="max-w-3xl p-6">
+
+      {/* ===== Contenido de la sección (escritorio: siempre; móvil: solo si mobileShowContent) ===== */}
+      <section
+        className={`min-w-0 max-w-3xl p-4 md:block md:p-6 ${
+          mobileShowContent ? 'block' : 'hidden md:block'
+        }`}
+      >
+        {/* Botón "Volver" solo en móvil cuando se muestra el contenido */}
+        <button
+          type="button"
+          onClick={() => setMobileShowContent(false)}
+          className="mb-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-white/5 hover:text-[var(--text-primary)] md:hidden"
+        >
+          <span aria-hidden="true">←</span>
+          <span>Configuración</span>
+        </button>
+
         {settingsSection === 'reader' && (
           <>
             <h1 className="mb-4 text-xl font-semibold">Configuración del lector</h1>
@@ -142,7 +171,7 @@ export function SettingsView({
               checked={settings.readerShowChapterLabel}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowChapterLabel: v }))}
             />
-            <div className="flex items-center justify-between border-b border-[var(--border)]/70 py-4 text-[15px]">
+            <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="font-medium">Dato principal en la barra inferior</div>
                 <div className="text-sm text-[var(--text-muted)]">
@@ -203,7 +232,7 @@ export function SettingsView({
               checked={settings.footerShowBookTitle}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowBookTitle: v }))}
             />
-            <div className="flex items-center justify-between border-b border-[var(--border)]/70 py-4 text-[15px]">
+            <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="font-medium">Motor de búsqueda</div>
                 <div className="text-sm text-[var(--text-muted)]">
@@ -225,7 +254,7 @@ export function SettingsView({
                 <option value="wikipedia">Wikipedia</option>
               </select>
             </div>
-            <div className="flex items-center justify-between border-b border-[var(--border)]/70 py-4 text-[15px]">
+            <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="font-medium">Estilo de transición de página</div>
                 <div className="text-sm text-[var(--text-muted)]">
@@ -276,7 +305,7 @@ export function SettingsView({
           <>
             <h1 className="mb-4 text-xl font-semibold">Sincronización</h1>
 
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2">
                 <div className="text-base font-semibold">Archivo de sincronización</div>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -332,7 +361,7 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2 text-base font-semibold">Carpeta de origen de EPUBs</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
                 Etiqueta visual para recordar de dónde vienen tus libros (por ejemplo, tu carpeta de
@@ -348,7 +377,7 @@ export function SettingsView({
               />
             </div>
 
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2 text-base font-semibold">Importar libros</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
                 Importa archivos EPUB a tu biblioteca local. Se guardan en IndexedDB y se
@@ -382,7 +411,7 @@ export function SettingsView({
         )}
         {settingsSection === 'personalization' && (
           <>
-            <div className="mb-4 flex items-center justify-between gap-4">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
               <h1 className="text-xl font-semibold">Personalización</h1>
               <button
                 type="button"
@@ -392,7 +421,7 @@ export function SettingsView({
                 + Tema personalizado
               </button>
             </div>
-            <div className="mb-6 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
+            <div className="mb-6 hidden items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm md:flex">
               <div>
                 <div className="font-medium">Tamaño de carátulas</div>
                 <div className="text-xs text-[var(--text-muted)]">
@@ -444,7 +473,7 @@ export function SettingsView({
             )}
 
             <div className="mb-8">
-              <div className="mb-3 flex items-center justify-between gap-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-base font-semibold">Tema de la biblioteca</h2>
                   <p className="text-xs text-[var(--text-muted)]">
@@ -479,7 +508,7 @@ export function SettingsView({
             </div>
 
             <div>
-              <div className="mb-3 flex items-center justify-between gap-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-base font-semibold">Tema del lector</h2>
                   <p className="text-xs text-[var(--text-muted)]">
@@ -523,7 +552,7 @@ export function SettingsView({
         {settingsSection === 'backup' && (
           <>
             <h1 className="mb-4 text-xl font-semibold">Respaldo y restauración</h1>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={onExportBackup}
@@ -539,7 +568,7 @@ export function SettingsView({
                 Restaurar
               </button>
             </div>
-            <div className="mt-8 rounded-xl border border-red-500/30 bg-red-500/5 p-5">
+            <div className="mt-8 rounded-xl border border-red-500/30 bg-red-500/5 p-4 md:p-5">
               <div className="mb-2 text-base font-semibold text-red-400">Zona peligrosa</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
                 Borra todos los datos de la app (biblioteca, anotaciones, estanterías, temas

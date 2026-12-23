@@ -21,7 +21,7 @@ export type FooterStatusMode =
 
 export type LibraryTab = 'home' | 'all' | 'shelves' | 'completed' | 'settings';
 export type SortField = 'updatedAt' | 'title' | 'author' | 'progress';
-export type FlowMode = 'paginated';
+export type FlowMode = 'paginated' | 'scroll';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';
 export type PageTransitionMode = 'none' | 'slide' | 'fade';
@@ -122,7 +122,6 @@ export interface AquilaSettings {
   ttsAutoScroll: boolean;
   ttsRate: number;
   enhancedRendering: boolean;
-  // Nuevos
   readerShowProgressBar: boolean;
   readerShowFooter: boolean;
   readerShowChapterLabel: boolean;

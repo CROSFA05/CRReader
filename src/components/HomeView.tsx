@@ -1,6 +1,7 @@
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent, type PointerEvent } from 'react';
 import { BookCover } from '../BookCover';
 import type { BookRecord } from '../types';
+import { SimpleIcon } from './Icons';
 
 interface HomeViewProps {
   recentBooks: BookRecord[];
@@ -9,9 +10,13 @@ interface HomeViewProps {
   covers: Record<string, string>;
   onOpenBook: (book: BookRecord) => void;
   onContextMenu: (e: MouseEvent, book: BookRecord) => void;
+  onBookMenuOpen?: (book: BookRecord, rect: DOMRect) => void;
+  onLongPressBook?: (book: BookRecord) => void;
   onOpenLibrary: () => void;
   onOpenFavorites: () => void;
 }
+
+const LONG_PRESS_MS = 500;
 
 export function HomeView({
   recentBooks,
@@ -20,9 +25,77 @@ export function HomeView({
   covers,
   onOpenBook,
   onContextMenu,
+  onBookMenuOpen,
+  onLongPressBook,
   onOpenLibrary,
   onOpenFavorites,
 }: HomeViewProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLButtonElement>, book: BookRecord) => {
+    if (e.pointerType === 'mouse') return;
+    if (!onLongPressBook) return;
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      onLongPressBook(book);
+    }, LONG_PRESS_MS);
+  };
+
+  const handlePointerUpOrCancel = () => {
+    clearLongPress();
+  };
+
+  const BookCard = ({
+    book,
+    coverClassName,
+  }: {
+    book: BookRecord;
+    coverClassName?: string;
+  }) => (
+    <div className="group relative">
+      <button
+        type="button"
+        onClick={() => onOpenBook(book)}
+        onContextMenu={(e) => onContextMenu(e, book)}
+        onPointerDown={(e) => handlePointerDown(e, book)}
+        onPointerUp={handlePointerUpOrCancel}
+        onPointerCancel={handlePointerUpOrCancel}
+        onPointerLeave={handlePointerUpOrCancel}
+        className="block w-full overflow-hidden border border-[var(--border)] text-left transition hover:border-[var(--accent)]/70"
+      >
+        <BookCover
+          bookHash={book.bookHash}
+          title={book.title}
+          author={book.author}
+          coverUrl={covers[book.bookHash]}
+          className={coverClassName}
+        />
+      </button>
+      {onBookMenuOpen && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            onBookMenuOpen(book, rect);
+          }}
+          aria-label={`Más opciones para ${book.title}`}
+          className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100"
+        >
+          <SimpleIcon name="toc" className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <main className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.08fr_1fr]">
       <section>
@@ -37,68 +110,62 @@ export function HomeView({
           </button>
         </div>
         {recentBooks.length === 0 ? (
-          <div className="grid grid-cols-[1.25fr_1fr] gap-3">
-            <div
-              aria-hidden="true"
-              className="aspect-[2/3] min-h-[320px] rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
-            />
-            <div className="grid grid-cols-2 gap-3">
+          <>
+            <div className="hidden grid-cols-[1.25fr_1fr] gap-3 md:grid">
+              <div
+                aria-hidden="true"
+                className="aspect-[2/3] min-h-[320px] rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    key={i}
+                    aria-hidden="true"
+                    className="aspect-[2/3] rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 md:hidden">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div
-                  key={i}
+                  key={`slot-${i}`}
                   aria-hidden="true"
-                  className="aspect-[2/3] rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
+                  className="aspect-[2/3] w-[calc(50%-0.375rem)] shrink-0 snap-start rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
                 />
               ))}
             </div>
-          </div>
+          </>
         ) : (
-          <div className="grid grid-cols-[1.25fr_1fr] gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenBook(recentBooks[0]!)}
-              onContextMenu={(e) => onContextMenu(e, recentBooks[0]!)}
-              className="overflow-hidden border border-[var(--border)] text-left"
-            >
-              <BookCover
-                bookHash={recentBooks[0]!.bookHash}
-                title={recentBooks[0]!.title}
-                author={recentBooks[0]!.author}
-                coverUrl={covers[recentBooks[0]!.bookHash]}
-                className="h-full min-h-[320px] w-full"
-              />
-            </button>
-            <div className="grid grid-cols-2 gap-3">
-              {Array.from({ length: 4 }).map((_, i) => {
-                const b = recentBooks[i + 1];
-                if (!b) {
-                  return (
-                    <div
-                      key={`recent-slot-${i}`}
-                      aria-hidden="true"
-                      className="aspect-[2/3] rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
-                    />
-                  );
-                }
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => onOpenBook(b)}
-                    onContextMenu={(e) => onContextMenu(e, b)}
-                    className="overflow-hidden border border-[var(--border)]"
-                  >
-                    <BookCover
-                      bookHash={b.bookHash}
-                      title={b.title}
-                      author={b.author}
-                      coverUrl={covers[b.bookHash]}
-                    />
-                  </button>
-                );
-              })}
+          <>
+            <div className="hidden grid-cols-[1.25fr_1fr] gap-3 md:grid">
+              <div className="relative">
+                <BookCard book={recentBooks[0]!} coverClassName="h-full min-h-[320px] w-full" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {Array.from({ length: 4 }).map((_, i) => {
+                  const b = recentBooks[i + 1];
+                  if (!b) {
+                    return (
+                      <div
+                        key={`recent-slot-${i}`}
+                        aria-hidden="true"
+                        className="aspect-[2/3] rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
+                      />
+                    );
+                  }
+                  return <BookCard key={b.id} book={b} />;
+                })}
+              </div>
             </div>
-          </div>
+            <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 md:hidden">
+              {recentBooks.slice(0, 10).map((b) => (
+                <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
+                  <BookCard book={b} />
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </section>
 
@@ -115,35 +182,41 @@ export function HomeView({
             </button>
           </div>
           {favoriteBooks.length === 0 ? (
-            <div className="grid grid-cols-3 gap-2.5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={`fav-slot-${i}`}
-                  aria-hidden="true"
-                  className="aspect-[2/3] w-full rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-3 gap-2.5">
-              {favoriteBooks.slice(0, 3).map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => onOpenBook(b)}
-                  onContextMenu={(e) => onContextMenu(e, b)}
-                  className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-black/20"
-                >
-                  <BookCover
-                    bookHash={b.bookHash}
-                    title={b.title}
-                    author={b.author}
-                    coverUrl={covers[b.bookHash]}
-                    className="h-full w-full object-contain"
+            <>
+              <div className="hidden grid-cols-3 gap-2.5 md:grid">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={`fav-slot-${i}`}
+                    aria-hidden="true"
+                    className="aspect-[2/3] w-full rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
                   />
-                </button>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:hidden">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    key={`fav-slot-m-${i}`}
+                    aria-hidden="true"
+                    className="aspect-[2/3] w-[calc(50%-0.3125rem)] shrink-0 snap-start rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
+                  />
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="hidden grid-cols-3 gap-2.5 md:grid">
+                {favoriteBooks.slice(0, 3).map((b) => (
+                  <BookCard key={b.id} book={b} />
+                ))}
+              </div>
+              <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:hidden">
+                {favoriteBooks.slice(0, 10).map((b) => (
+                  <div key={b.id} className="w-[calc(50%-0.3125rem)] shrink-0 snap-start">
+                    <BookCard book={b} />
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
         <div>
@@ -160,35 +233,41 @@ export function HomeView({
             </button>
           </div>
           {recentlyAddedBooks.length === 0 ? (
-            <div className="grid grid-cols-3 gap-2.5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={`added-slot-${i}`}
-                  aria-hidden="true"
-                  className="aspect-[2/3] w-full rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-3 gap-2.5">
-              {recentlyAddedBooks.slice(0, 3).map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => onOpenBook(b)}
-                  onContextMenu={(e) => onContextMenu(e, b)}
-                  className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-black/20"
-                >
-                  <BookCover
-                    bookHash={b.bookHash}
-                    title={b.title}
-                    author={b.author}
-                    coverUrl={covers[b.bookHash]}
-                    className="h-full w-full object-contain"
+            <>
+              <div className="hidden grid-cols-3 gap-2.5 md:grid">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={`added-slot-${i}`}
+                    aria-hidden="true"
+                    className="aspect-[2/3] w-full rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
                   />
-                </button>
-              ))}
-            </div>
+                ))}
+              </div>
+              <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:hidden">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    key={`added-slot-m-${i}`}
+                    aria-hidden="true"
+                    className="aspect-[2/3] w-[calc(50%-0.3125rem)] shrink-0 snap-start rounded-md border border-dashed border-[var(--border)]/60 bg-white/[0.02]"
+                  />
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="hidden grid-cols-3 gap-2.5 md:grid">
+                {recentlyAddedBooks.slice(0, 3).map((b) => (
+                  <BookCard key={b.id} book={b} />
+                ))}
+              </div>
+              <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-5 pb-1 md:hidden">
+                {recentlyAddedBooks.slice(0, 10).map((b) => (
+                  <div key={b.id} className="w-[calc(50%-0.3125rem)] shrink-0 snap-start">
+                    <BookCard book={b} />
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </section>

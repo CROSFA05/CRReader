@@ -1,7 +1,8 @@
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent, type PointerEvent } from 'react';
 import { BookCover } from '../BookCover';
 import { COVER_GRID_CLASS, type CoverSize } from '../constants/appConfig';
 import type { BookRecord } from '../types';
+import { SimpleIcon } from './Icons';
 
 interface BookGridProps {
   books: BookRecord[];
@@ -13,7 +14,10 @@ interface BookGridProps {
   onEnableSelectionMode: () => void;
   onOpenBook: (book: BookRecord) => void;
   onContextMenu: (e: MouseEvent, book: BookRecord) => void;
+  onBookMenuOpen?: (book: BookRecord, rect: DOMRect) => void;
 }
+
+const LONG_PRESS_MS = 500;
 
 export function BookGrid({
   books,
@@ -25,7 +29,32 @@ export function BookGrid({
   onEnableSelectionMode,
   onOpenBook,
   onContextMenu,
+  onBookMenuOpen,
 }: BookGridProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>, book: BookRecord) => {
+    if (selectionMode) return;
+    if (e.pointerType === 'mouse') return; // en escritorio, el long-press no aplica
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      onEnableSelectionMode();
+      onToggleSelection(book.id);
+    }, LONG_PRESS_MS);
+  };
+
+  const handlePointerUpOrCancel = () => {
+    clearLongPress();
+  };
+
   return (
     <div className={`grid ${COVER_GRID_CLASS[coverSize]}`}>
       {books.map((book) => {
@@ -34,6 +63,10 @@ export function BookGrid({
         return (
           <div
             key={book.id}
+            onPointerDown={(e) => handlePointerDown(e, book)}
+            onPointerUp={handlePointerUpOrCancel}
+            onPointerCancel={handlePointerUpOrCancel}
+            onPointerLeave={handlePointerUpOrCancel}
             onContextMenu={(e) => {
               if (selectionMode) {
                 e.preventDefault();
@@ -79,6 +112,22 @@ export function BookGrid({
                 }`}
               >
                 {isSelected ? '✓' : ''}
+              </button>
+            )}
+
+            {/* Botón de tres puntos (menú del libro) - visible en móvil, y en hover en escritorio */}
+            {!selectionMode && onBookMenuOpen && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  onBookMenuOpen(book, rect);
+                }}
+                aria-label={`Más opciones para ${book.title}`}
+                className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100"
+              >
+                <SimpleIcon name="toc" className="h-3.5 w-3.5" />
               </button>
             )}
 

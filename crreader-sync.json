@@ -1,7 +1,7 @@
 {
   "version": 3,
   "deviceId": "ca95fc5f-fe99-444b-880f-72d00469b526",
-  "exportedAt": "2026-12-23T00:50:11.274Z",
+  "exportedAt": "2026-12-23T13:16:33.782Z",
   "shelves": [
     {
       "id": "asdad",
@@ -289,13 +289,13 @@
         "asdad"
       ],
       "favorite": false,
-      "progress": 50,
+      "progress": 48,
       "chapterIndex": 14,
-      "locatorCfi": "epubcfi(/6/30!/4,/14/1:121,/24/1:178)",
+      "locatorCfi": "epubcfi(/6/30!/4,/2/2,/6/1:286)",
       "completed": false,
-      "updatedAt": "2026-12-23T00:49:32.140Z",
+      "updatedAt": "2026-12-23T13:13:00.486Z",
       "sampleText": "",
-      "lastOpenedAt": "2026-12-23T00:50:11.240Z",
+      "lastOpenedAt": "2026-12-23T13:16:33.751Z",
       "addedAt": "2026-12-23T00:33:43.104Z"
     },
     {
@@ -1046,10 +1046,9 @@
       "locatorCfi": "epubcfi(/6/12!/4,/2,/12/1:120)",
       "completed": false,
       "addedAt": "2026-12-22T23:41:14.840Z",
-      "updatedAt": "2026-12-23T00:42:12.511Z",
-      "sampleText": "",
       "lastOpenedAt": "2026-12-23T00:35:58.319Z",
-      "deletedAt": "2026-12-23T00:42:12.511Z"
+      "updatedAt": "2026-12-23T12:18:09.775Z",
+      "sampleText": ""
     },
     {
       "id": "283565352e2a38ee",
@@ -1619,11 +1618,10 @@
       "chapterIndex": 1,
       "locatorCfi": "epubcfi(/6/4!/4/2,/2,/6/1:294)",
       "completed": false,
-      "updatedAt": "2026-12-22T23:39:16.751Z",
-      "sampleText": "",
       "addedAt": "2026-12-21T08:30:04.206Z",
       "lastOpenedAt": "2026-12-22T23:38:07.030Z",
-      "deletedAt": "2026-12-22T23:39:16.751Z"
+      "updatedAt": "2026-12-23T12:18:09.847Z",
+      "sampleText": ""
     },
     {
       "id": "44f73c975f5a1baa",
@@ -2364,46 +2362,46 @@
       "id": "966de0916e6eb92a",
       "bookHash": "966de0916e6eb92a1b43ec233323eabe71fbc8f8fbafd2b23494ac1b01537f88",
       "title": "After Dark",
-      "author": "Haruki Murakami",
+      "author": "Autor desconocido",
       "shelves": [],
       "favorite": false,
       "progress": 0,
       "chapterIndex": 0,
       "locatorCfi": "",
       "completed": false,
-      "updatedAt": "2026-12-22T23:41:14.840Z",
-      "sampleText": "",
-      "deletedAt": "2026-12-22T23:41:14.840Z"
+      "addedAt": "2026-12-22T23:41:14.840Z",
+      "updatedAt": "2026-12-23T12:18:26.647Z",
+      "sampleText": ""
     },
     {
       "id": "9060452ff7935a36",
       "bookHash": "9060452ff7935a3622f9398c373720f871bb65afbed9493cd4116df03f545352",
       "title": "1Q84 (libros 1 - 2 y 3)",
-      "author": "Haruki Murakami",
+      "author": "Autor desconocido",
       "shelves": [],
       "favorite": false,
       "progress": 0,
       "chapterIndex": 0,
       "locatorCfi": "",
       "completed": false,
-      "updatedAt": "2026-12-22T23:41:14.840Z",
-      "sampleText": "",
-      "deletedAt": "2026-12-22T23:41:14.840Z"
+      "addedAt": "2026-12-22T23:41:14.840Z",
+      "updatedAt": "2026-12-23T12:18:26.516Z",
+      "sampleText": ""
     },
     {
       "id": "e9cdd6eeb3420877",
       "bookHash": "e9cdd6eeb3420877817c48007b9b7eecf0a4b28191a2533bed912a4d0a6c9aa1",
       "title": "1984 (trad. Esteban H. Bussetti)",
-      "author": "George Orwell",
+      "author": "Autor desconocido",
       "shelves": [],
       "favorite": false,
       "progress": 0,
       "chapterIndex": 0,
       "locatorCfi": "",
       "completed": false,
-      "updatedAt": "2026-12-22T23:41:14.840Z",
-      "sampleText": "",
-      "deletedAt": "2026-12-22T23:41:14.840Z"
+      "addedAt": "2026-12-22T23:41:14.840Z",
+      "updatedAt": "2026-12-23T12:18:26.572Z",
+      "sampleText": ""
     },
     {
       "id": "7aa7fd3784963597",
@@ -2424,15 +2422,15 @@
       "id": "105c4c0621ff-mxvuve1q",
       "bookHash": "105c4c0621fff6822930f0e165e1f585e401e2bc895e1ecabdc237b37a3c7668",
       "title": "Adiós a las armas",
-      "author": "Ernest Hemingway",
+      "author": "Autor desconocido",
       "shelves": [],
       "progress": 0,
       "chapterIndex": 0,
       "locatorCfi": "",
       "completed": false,
-      "updatedAt": "2026-12-22T23:41:14.840Z",
-      "sampleText": "",
-      "deletedAt": "2026-12-22T23:41:14.840Z"
+      "addedAt": "2026-12-22T23:41:14.840Z",
+      "updatedAt": "2026-12-23T12:18:26.611Z",
+      "sampleText": ""
     },
     {
       "id": "test-1",

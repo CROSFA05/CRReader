@@ -118,6 +118,14 @@ export function ReaderContextMenu({
   );
 }
 
+function SheetHandle() {
+  return (
+    <div className="mb-2 flex justify-center md:hidden">
+      <div className="h-1 w-10 rounded-full bg-white/25" />
+    </div>
+  );
+}
+
 interface ReaderDesignPopoverProps {
   open: boolean;
   typography: ReaderTypography;
@@ -149,8 +157,9 @@ export function ReaderDesignPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} no-scrollbar absolute top-3 right-4 z-40 max-h-[calc(100vh-5.5rem)] w-[340px] overflow-y-auto p-4 text-xs`}
+      className={`${MENU_SURFACE_CLASS} no-scrollbar fixed inset-x-0 bottom-0 z-40 max-h-[80vh] w-full overflow-y-auto rounded-t-2xl rounded-b-none p-4 text-xs md:absolute md:top-3 md:right-4 md:inset-x-auto md:bottom-auto md:max-h-[calc(100vh-5.5rem)] md:w-[340px] md:rounded-xl`}
     >
+      <SheetHandle />
       <div className="mb-3.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2.5">
         <div>
           <div className="text-sm font-semibold">Diseño del lector</div>
@@ -294,34 +303,67 @@ export function ReaderDesignPopover({
         </div>
 
         <div className="pt-0.5">
-          <div className="rounded-lg bg-white/5 p-1">
-            <div className="grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
-                className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
-                  typography.columns === 1
-                    ? 'bg-[var(--accent)] text-black'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span aria-hidden="true" className="h-3 w-2 border border-current" />1 col
-              </button>
-              <button
-                type="button"
-                onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
-                className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
-                  typography.columns === 2
-                    ? 'bg-[var(--accent)] text-black'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
-                  <span className="flex-1 border border-current" />
-                  <span className="flex-1 border border-current" />
-                </span>
-                2 cols
-              </button>
+          {/* Escritorio: 1 col / 2 cols */}
+          <div className="hidden md:block">
+            <div className="rounded-lg bg-white/5 p-1">
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
+                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                    typography.columns === 1
+                      ? 'bg-[var(--accent)] text-black'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="h-3 w-2 border border-current" />1 col
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
+                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                    typography.columns === 2
+                      ? 'bg-[var(--accent)] text-black'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
+                    <span className="flex-1 border border-current" />
+                    <span className="flex-1 border border-current" />
+                  </span>
+                  2 cols
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Móvil: Paginado / Desplazamiento */}
+          <div className="md:hidden">
+            <div className="rounded-lg bg-white/5 p-1">
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
+                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                    typography.flowMode === 'paginated'
+                      ? 'bg-[var(--accent)] text-black'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Paginado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
+                  className={`flex items-center justify-center gap-2 rounded-md py-1.5 font-medium transition ${
+                    typography.flowMode === 'scroll'
+                      ? 'bg-[var(--accent)] text-black'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Desplazamiento
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -356,8 +398,9 @@ export function ReaderSearchPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} absolute top-3 right-14 z-40 w-80 p-3.5 text-xs`}
+      className={`${MENU_SURFACE_CLASS} fixed inset-x-0 bottom-0 z-40 max-h-[80vh] w-full overflow-y-auto rounded-t-2xl rounded-b-none p-3.5 text-xs md:absolute md:top-3 md:right-14 md:inset-x-auto md:bottom-auto md:max-h-none md:w-80 md:overflow-visible md:rounded-xl`}
     >
+      <SheetHandle />
       <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
         <span className="text-sm font-semibold">Buscar en el libro</span>
         <MenuCloseButton onClick={onClose} label="Cerrar búsqueda" />
@@ -440,8 +483,11 @@ export function ReaderDrawer({
     <aside
       ref={drawerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} absolute top-3 right-4 z-40 flex max-h-[calc(100vh-5.5rem)] w-[350px] flex-col overflow-hidden rounded-xl text-sm`}
+      className={`${MENU_SURFACE_CLASS} fixed inset-x-0 bottom-0 z-40 flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl rounded-b-none text-sm md:absolute md:top-3 md:right-4 md:inset-x-auto md:bottom-auto md:max-h-[calc(100vh-5.5rem)] md:w-[350px] md:rounded-xl`}
     >
+      <div className="px-3 pt-2 md:hidden">
+        <SheetHandle />
+      </div>
       <div className="flex items-center gap-2 border-b border-[var(--border)]/70 px-3 py-2.5">
         <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-white/5 p-1 text-xs">
           {(
