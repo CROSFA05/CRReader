@@ -11,23 +11,17 @@ const emptyState: SyncLocalState = {
   books: [],
   annotations: [],
   shelves: [],
-  themePrefs: {
-    libraryTheme: 'aquila-obsidian',
-    readerTheme: 'aquila-paper',
-    readerFollowLibrary: false,
-    updatedAt: '2025-01-01T00:00:00.000Z',
-  },
 };
 
 describe('buildLocalSyncPayload', () => {
-  it('omite customThemes y settings', () => {
+  it('omite customThemes, settings y themePrefs', () => {
     const payload = buildLocalSyncPayload(emptyState);
     expect(payload).not.toHaveProperty('customThemes');
     expect(payload).not.toHaveProperty('settings');
+    expect(payload).not.toHaveProperty('themePrefs');
     expect(payload).toHaveProperty('books');
     expect(payload).toHaveProperty('annotations');
     expect(payload).toHaveProperty('shelves');
-    expect(payload).toHaveProperty('themePrefs');
   });
 });
 
@@ -101,7 +95,7 @@ describe('mergeSyncPayload', () => {
     expect(merged.books[0]!.progress).toBe(50);
   });
 
-  it('ignora customThemes del incoming', () => {
+  it('ignora customThemes y themePrefs del incoming', () => {
     const incoming = {
       version: 3,
       deviceId: 'dev-b',
@@ -119,9 +113,16 @@ describe('mergeSyncPayload', () => {
           border: '#333',
         },
       ],
+      themePrefs: {
+        libraryTheme: 'aquila-paper',
+        readerTheme: 'aquila-sepia',
+        readerFollowLibrary: true,
+        updatedAt: '2025-01-02T00:00:00.000Z',
+      },
     };
     const merged = mergeSyncPayload(emptyState, incoming);
     expect(merged).not.toHaveProperty('customThemes');
+    expect(merged).not.toHaveProperty('themePrefs');
   });
 });
 
@@ -130,17 +131,24 @@ describe('parseSyncPayload', () => {
     expect(parseSyncPayload('not json')).toBeNull();
   });
 
-  it('filtra customThemes y settings', () => {
+  it('filtra customThemes, settings y themePrefs', () => {
     const raw = JSON.stringify({
       version: 3,
       exportedAt: '2025-01-02T00:00:00.000Z',
       customThemes: [{ id: 'custom-1', name: 'Tema' }],
       settings: { overrideMargins: true },
+      themePrefs: {
+        libraryTheme: 'aquila-paper',
+        readerTheme: 'aquila-sepia',
+        readerFollowLibrary: true,
+        updatedAt: '2025-01-02T00:00:00.000Z',
+      },
       books: [],
     });
     const parsed = parseSyncPayload(raw);
     expect(parsed).not.toBeNull();
     expect(parsed).not.toHaveProperty('customThemes');
     expect(parsed).not.toHaveProperty('settings');
+    expect(parsed).not.toHaveProperty('themePrefs');
   });
 });

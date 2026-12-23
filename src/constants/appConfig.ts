@@ -56,6 +56,14 @@ export const DEFAULT_SETTINGS: AquilaSettings = {
   syncFolderLabel: 'Libros / EPUB',
   driveEnabled: false,
   driveFolderName: 'CRReaderSync',
+  ttsAutoScroll: false,
+  ttsRate: 1,
+  enhancedRendering: false,
+  // Nuevos
+  readerShowProgressBar: true,
+  readerShowFooter: true,
+  readerShowChapterLabel: true,
+  hideCompletedBooks: false,
 };
 
 export const FONT_OPTIONS = [
@@ -76,6 +84,7 @@ export const DEFAULT_TYPOGRAPHY: ReaderTypography = {
   textAlign: 'justify',
   flowMode: 'paginated',
   columns: 2,
+  allowCopy: true,
 };
 
 export const BUILT_IN_THEME_META = [

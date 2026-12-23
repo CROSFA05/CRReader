@@ -2,23 +2,16 @@ import { parseBackupPayload } from '../storage';
 import {
   mergeBookRecords,
   mergeEntityRecords,
-  mergeThemePrefs,
   normalizeShelfId,
   normalizeShelfRecords,
 } from './syncEngine';
-import type {
-  AnnotationRecord,
-  BookRecord,
-  ShelfRecord,
-  SyncedThemePrefs,
-} from '../types';
+import type { AnnotationRecord, BookRecord, ShelfRecord } from '../types';
 import type { SyncFileAdapter } from './SyncFileAdapter';
 
 export interface SyncPayload {
   version: number;
   deviceId: string;
   exportedAt: string;
-  themePrefs?: SyncedThemePrefs;
   shelves?: ShelfRecord[];
   customShelves?: string[];
   books?: BookRecord[];
@@ -30,7 +23,6 @@ export interface SyncLocalState {
   books: BookRecord[];
   annotations: AnnotationRecord[];
   shelves: ShelfRecord[];
-  themePrefs: SyncedThemePrefs;
 }
 
 export interface SyncResult {
@@ -40,16 +32,16 @@ export interface SyncResult {
 
 /**
  * Construye el payload de sync a partir del estado local.
- * Shape A1 (completo) menos customThemes (que no viaja).
- * No incluye settings, coverSize, sortBy, selectedShelf, railExpanded (preferencias por dispositivo).
- * No incluye libraryTheme/readerTheme/readerFollowLibrary top-level (van dentro de themePrefs).
+ * Solo incluye books, annotations, shelves, customShelves.
+ * NO incluye themePrefs (los temas son por dispositivo).
+ * NO incluye customThemes (pueden verse diferentes en cada dispositivo).
+ * NO incluye settings, coverSize, etc. (preferencias por dispositivo).
  */
 export function buildLocalSyncPayload(state: SyncLocalState): SyncPayload {
   return {
     version: 3,
     deviceId: state.deviceId,
     exportedAt: new Date().toISOString(),
-    themePrefs: state.themePrefs,
     shelves: state.shelves,
     customShelves: state.shelves.filter((s) => !s.deletedAt).map((s) => s.name),
     books: state.books,
@@ -68,7 +60,6 @@ export function parseSyncPayload(rawText: string): SyncPayload | null {
     version: parsed.version,
     deviceId: '',
     exportedAt: parsed.exportedAt,
-    themePrefs: parsed.themePrefs,
     shelves: parsed.shelves,
     customShelves: parsed.customShelves,
     books: parsed.books,
@@ -78,8 +69,8 @@ export function parseSyncPayload(rawText: string): SyncPayload | null {
 
 /**
  * Fusiona el estado local con el payload de sync.
- * Solo aplica books, annotations, shelves, themePrefs.
- * Ignora customThemes, settings, coverSize, etc. (preferencias por dispositivo).
+ * Solo aplica books, annotations, shelves.
+ * Ignora themePrefs, customThemes, settings, coverSize, etc.
  */
 export function mergeSyncPayload(
   local: SyncLocalState,
@@ -99,14 +90,12 @@ export function mergeSyncPayload(
       incomingShelves,
       (s) => normalizeShelfId(s.id || s.name)
     ),
-    themePrefs: mergeThemePrefs(local.themePrefs, incoming.themePrefs),
   };
 }
 
 /**
  * Lee el archivo de sync, lo parsea, lo fusiona con el estado local,
  * y devuelve el estado fusionado. No escribe en el archivo.
- * Si el archivo no existe o está corrupto, devuelve el estado local sin cambios.
  */
 export async function syncFromFile(
   adapter: SyncFileAdapter,
@@ -124,8 +113,7 @@ export async function syncFromFile(
   const changed =
     merged.books !== local.books ||
     merged.annotations !== local.annotations ||
-    merged.shelves !== local.shelves ||
-    merged.themePrefs !== local.themePrefs;
+    merged.shelves !== local.shelves;
   return { mergedState: merged, changed };
 }
 
@@ -150,15 +138,14 @@ export async function writeSyncFile(
   const changed =
     merged.books !== local.books ||
     merged.annotations !== local.annotations ||
-    merged.shelves !== local.shelves ||
-    merged.themePrefs !== local.themePrefs;
+    merged.shelves !== local.shelves;
   return { mergedState: merged, changed };
 }
 
 /**
  * Aplica el estado fusionado al estado de React.
  * Función pura: recibe el estado fusionado y los setters, y llama a los setters.
- * No toca customThemes, settings, coverSize, etc.
+ * NO toca themePrefs (los temas son por dispositivo).
  */
 export function applyMergedState(
   merged: SyncLocalState,
@@ -166,17 +153,9 @@ export function applyMergedState(
     setBooks: (books: BookRecord[]) => void;
     setAnnotations: (annotations: AnnotationRecord[]) => void;
     setShelfRecords: (shelves: ShelfRecord[]) => void;
-    setLibraryTheme: (id: string) => void;
-    setReaderTheme: (id: string) => void;
-    setReaderFollowLibrary: (follow: boolean) => void;
-    setThemePrefsUpdatedAt: (iso: string) => void;
   }
 ): void {
   setters.setBooks(merged.books);
   setters.setAnnotations(merged.annotations);
   setters.setShelfRecords(merged.shelves);
-  setters.setLibraryTheme(merged.themePrefs.libraryTheme);
-  setters.setReaderTheme(merged.themePrefs.readerTheme);
-  setters.setReaderFollowLibrary(merged.themePrefs.readerFollowLibrary);
-  setters.setThemePrefsUpdatedAt(merged.themePrefs.updatedAt);
 }

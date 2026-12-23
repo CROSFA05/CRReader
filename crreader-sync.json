@@ -1,15 +1,25 @@
 {
   "version": 3,
   "deviceId": "ca95fc5f-fe99-444b-880f-72d00469b526",
-  "exportedAt": "2026-12-22T23:41:39.555Z",
-  "themePrefs": {
-    "libraryTheme": "aquila-ember",
-    "readerTheme": "aquila-forest",
-    "readerFollowLibrary": false,
-    "updatedAt": "2026-12-22T23:32:03.708Z"
-  },
-  "shelves": [],
-  "customShelves": [],
+  "exportedAt": "2026-12-23T00:50:11.274Z",
+  "shelves": [
+    {
+      "id": "asdad",
+      "name": "asdad",
+      "createdAt": "2026-12-23T00:43:33.290Z",
+      "updatedAt": "2026-12-23T00:43:33.290Z"
+    },
+    {
+      "id": "asd",
+      "name": "asd",
+      "createdAt": "2026-12-23T00:43:03.191Z",
+      "updatedAt": "2026-12-23T00:43:05.718Z",
+      "deletedAt": "2026-12-23T00:43:05.718Z"
+    }
+  ],
+  "customShelves": [
+    "asdad"
+  ],
   "books": [
     {
       "id": "68443a2d8cf87e0c",
@@ -275,15 +285,18 @@
       "bookHash": "db4a042b58c7b0c350194e734e1bba2e5630be547ee553ff77fc72e722880c31",
       "title": "Siddhartha",
       "author": "Hermann Hesse",
-      "shelves": [],
+      "shelves": [
+        "asdad"
+      ],
       "favorite": false,
-      "progress": 10,
-      "chapterIndex": 8,
-      "locatorCfi": "epubcfi(/6/18!/4,/2,/12/1:683)",
+      "progress": 50,
+      "chapterIndex": 14,
+      "locatorCfi": "epubcfi(/6/30!/4,/14/1:121,/24/1:178)",
       "completed": false,
-      "updatedAt": "2026-12-22T23:41:39.527Z",
+      "updatedAt": "2026-12-23T00:49:32.140Z",
       "sampleText": "",
-      "lastOpenedAt": "2026-12-22T23:41:39.527Z"
+      "lastOpenedAt": "2026-12-23T00:50:11.240Z",
+      "addedAt": "2026-12-23T00:33:43.104Z"
     },
     {
       "id": "6bf8693465b796d9",
@@ -371,9 +384,10 @@
       "chapterIndex": 9,
       "locatorCfi": "epubcfi(/6/20!/4,/2,/6/6/1:203)",
       "completed": true,
-      "updatedAt": "2026-12-21T17:39:24.355Z",
+      "updatedAt": "2026-12-23T00:16:57.210Z",
       "sampleText": "",
-      "lastOpenedAt": "2026-12-21T17:39:24.355Z"
+      "lastOpenedAt": "2026-12-21T17:39:24.355Z",
+      "deletedAt": "2026-12-23T00:16:57.210Z"
     },
     {
       "id": "da710086690758f1",
@@ -1024,16 +1038,18 @@
       "id": "41a443634682e988",
       "bookHash": "41a443634682e988071f78f5ed4098484d771ef06072893f2acd307410a285fc",
       "title": "La campana de cristal",
-      "author": "Sylvia Plath",
+      "author": "Autor desconocido",
       "shelves": [],
       "favorite": false,
-      "progress": 0,
-      "chapterIndex": 0,
-      "locatorCfi": "",
+      "progress": 1,
+      "chapterIndex": 5,
+      "locatorCfi": "epubcfi(/6/12!/4,/2,/12/1:120)",
       "completed": false,
-      "updatedAt": "2026-12-22T23:41:14.840Z",
+      "addedAt": "2026-12-22T23:41:14.840Z",
+      "updatedAt": "2026-12-23T00:42:12.511Z",
       "sampleText": "",
-      "deletedAt": "2026-12-22T23:41:14.840Z"
+      "lastOpenedAt": "2026-12-23T00:35:58.319Z",
+      "deletedAt": "2026-12-23T00:42:12.511Z"
     },
     {
       "id": "283565352e2a38ee",
@@ -1106,9 +1122,10 @@
       "chapterIndex": 8,
       "locatorCfi": "epubcfi(/6/18!/4/2,,/1:24)",
       "completed": true,
-      "updatedAt": "2026-12-21T14:57:53.806Z",
+      "updatedAt": "2026-12-23T00:16:54.456Z",
       "sampleText": "",
-      "lastOpenedAt": "2026-12-21T14:57:56.182Z"
+      "lastOpenedAt": "2026-12-21T14:57:56.182Z",
+      "deletedAt": "2026-12-23T00:16:54.456Z"
     },
     {
       "id": "f82a39782954d347",
@@ -2432,9 +2449,51 @@
       "completed": false,
       "updatedAt": "2026-12-22T23:41:14.840Z",
       "deletedAt": "2026-12-22T23:41:14.840Z"
+    },
+    {
+      "id": "demo-1",
+      "bookHash": "demo-subsuelo",
+      "title": "Memorias del subsuelo",
+      "author": "Fiódor Dostoievski",
+      "shelves": [
+        "Clásicos"
+      ],
+      "favorite": true,
+      "progress": 42,
+      "chapterIndex": 0,
+      "locatorCfi": "",
+      "completed": false,
+      "addedAt": "2026-12-20T00:00:00.000Z",
+      "lastOpenedAt": "2026-12-23T00:30:50.296Z",
+      "updatedAt": "2026-12-23T00:30:53.301Z",
+      "deletedAt": "2026-12-23T00:30:53.301Z"
     }
   ],
   "annotations": [
+    {
+      "id": "ann-1797986133437",
+      "bookHash": "41a443634682e988071f78f5ed4098484d771ef06072893f2acd307410a285fc",
+      "chapterIndex": 5,
+      "cfi": "epubcfi(/6/12!/4/4,/1:185,/1:221)",
+      "quote": "trocutada me pone mala, y eso era lo",
+      "note": "",
+      "color": "mint",
+      "kind": "highlight",
+      "createdAt": "2026-12-23T00:35:33.437Z",
+      "updatedAt": "2026-12-23T00:35:33.437Z"
+    },
+    {
+      "id": "ann-1797985915156",
+      "bookHash": "db4a042b58c7b0c350194e734e1bba2e5630be547ee553ff77fc72e722880c31",
+      "chapterIndex": 7,
+      "cfi": "epubcfi(/6/16!/4/4,/1:0,/3:308)",
+      "quote": "Siddhartha, el agraciado hijo del brahmán, el joven halcón, creció junto a su amigo Govinda al lado de la sombra de la casa, con el sol de la orilla del río, junto a las barcas, en lo umbrío del bosque de sauces y de higueras. El sol bronceaba sus hombros brillantes al borde del río, en el baño, en las abluciones sagradas, en los sacrificios relig",
+      "note": "",
+      "color": "sky",
+      "kind": "highlight",
+      "createdAt": "2026-12-23T00:31:55.156Z",
+      "updatedAt": "2026-12-23T00:31:55.156Z"
+    },
     {
       "id": "ann-1797982350088",
       "bookHash": "68443a2d8cf87e0c10c2435f1a5071e909ef0b787733f91f1a33abec6b95640b",

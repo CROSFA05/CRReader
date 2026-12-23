@@ -38,20 +38,19 @@ interface SettingsViewProps {
   onReaderFollowLibraryChange: (follow: boolean) => void;
   onExportBackup: () => void;
   onRestoreBackupClick: () => void;
-  onSyncClick: () => void;
   syncLinked: boolean;
   onSyncLink: () => void;
   onSyncUnlink: () => void;
   onSyncNow: () => void;
+  onResetApp: () => void;
 }
 
 const SECTIONS: Array<[SettingsSection, string]> = [
   ['reader', 'Lector'],
   ['general', 'General'],
-  ['folders', 'Sincronizar carpetas'],
+  ['folders', 'Sincronización'],
   ['personalization', 'Personalización'],
   ['backup', 'Respaldo y restauración'],
-  ['cloud', 'Sincronización en la nube'],
   ['experimental', 'Experimental'],
 ];
 
@@ -78,11 +77,11 @@ export function SettingsView({
   onReaderFollowLibraryChange,
   onExportBackup,
   onRestoreBackupClick,
-  onSyncClick,
   syncLinked,
   onSyncLink,
   onSyncUnlink,
   onSyncNow,
+  onResetApp,
 }: SettingsViewProps) {
   return (
     <div className="grid min-h-full grid-cols-1 md:grid-cols-[230px_1fr]">
@@ -126,31 +125,23 @@ export function SettingsView({
               onChange={(v) => onUpdateSettings((s) => ({ ...s, autoSingleColumnPortrait: v }))}
             />
             <ToggleRow
-              title="Desplazamiento automático de lectura en voz alta"
-              description="Sigue la oración activa mientras se lee en voz alta."
-              checked={settings.ttsAutoScroll}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, ttsAutoScroll: v }))}
+              title="Mostrar barra de progreso del libro"
+              description="Muestra la barra fina de progreso en la parte inferior del lector."
+              checked={settings.readerShowProgressBar}
+              onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowProgressBar: v }))}
             />
-            <div className="flex items-center justify-between border-b border-[var(--border)]/70 py-4 text-[15px]">
-              <div>
-                <div className="font-medium">Velocidad de lectura en voz alta (TTS)</div>
-                <div className="text-sm text-[var(--text-muted)]">
-                  Velocidad base usada al sintetizar voz.
-                </div>
-              </div>
-              <select
-                value={settings.ttsRate}
-                onChange={(e) =>
-                  onUpdateSettings((s) => ({ ...s, ttsRate: Number(e.target.value) }))
-                }
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm"
-              >
-                <option value={0.75}>0.75x</option>
-                <option value={1}>1.0x</option>
-                <option value={1.25}>1.25x</option>
-                <option value={1.5}>1.5x</option>
-              </select>
-            </div>
+            <ToggleRow
+              title="Mostrar pie de página"
+              description="Muestra el pie con el capítulo actual y los indicadores de lectura."
+              checked={settings.readerShowFooter}
+              onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowFooter: v }))}
+            />
+            <ToggleRow
+              title="Mostrar nombre del capítulo en el pie"
+              description="Muestra el título del capítulo actual en el pie de página."
+              checked={settings.readerShowChapterLabel}
+              onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowChapterLabel: v }))}
+            />
             <div className="flex items-center justify-between border-b border-[var(--border)]/70 py-4 text-[15px]">
               <div>
                 <div className="font-medium">Dato principal en la barra inferior</div>
@@ -273,34 +264,120 @@ export function SettingsView({
               checked={settings.confirmDeleteBook}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, confirmDeleteBook: v }))}
             />
+            <ToggleRow
+              title="Ocultar libros completados"
+              description="Oculta los libros marcados como completados en Inicio, Favoritos y Todos los libros."
+              checked={settings.hideCompletedBooks}
+              onChange={(v) => onUpdateSettings((s) => ({ ...s, hideCompletedBooks: v }))}
+            />
           </>
         )}
         {settingsSection === 'folders' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">Sincronizar carpetas</h1>
-            <div className="mb-4 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
-              <div>
-                <div className="font-medium">Etiqueta de carpeta local</div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  Referencia visual de origen de EPUBs.
-                </div>
+            <h1 className="mb-4 text-xl font-semibold">Sincronización</h1>
+
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+              <div className="mb-2">
+                <div className="text-base font-semibold">Archivo de sincronización</div>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Guarda tu progreso, notas y estanterías en un archivo{' '}
+                  <code className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">
+                    crreader-sync.json
+                  </code>{' '}
+                  que tú eliges. Puedes ponerlo en una carpeta de Google Drive, OneDrive, Syncthing
+                  o una carpeta local. La sincronización es automática al abrir la app y al cerrar
+                  un libro.
+                </p>
               </div>
+
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                <span
+                  className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                    syncLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
+                  }`}
+                />
+                <span className="text-[var(--text-muted)]">
+                  {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {!syncLinked ? (
+                  <button
+                    type="button"
+                    onClick={onSyncLink}
+                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                  >
+                    Vincular archivo
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={onSyncNow}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
+                    >
+                      {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSyncUnlink}
+                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                    >
+                      Desvincular
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+              <div className="mb-2 text-base font-semibold">Carpeta de origen de EPUBs</div>
+              <p className="mb-3 text-xs text-[var(--text-muted)]">
+                Etiqueta visual para recordar de dónde vienen tus libros (por ejemplo, tu carpeta de
+                Drive, OneDrive, o una carpeta local). No afecta a la sincronización.
+              </p>
               <input
                 type="text"
                 value={settings.syncFolderLabel}
                 onChange={(e) =>
                   onUpdateSettings((s) => ({ ...s, syncFolderLabel: e.target.value }))
                 }
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm"
               />
             </div>
-            <button
-              type="button"
-              onClick={onImportClick}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-            >
-              Importar EPUBs
-            </button>
+
+            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
+              <div className="mb-2 text-base font-semibold">Importar libros</div>
+              <p className="mb-3 text-xs text-[var(--text-muted)]">
+                Importa archivos EPUB a tu biblioteca local. Se guardan en IndexedDB y se
+                sincronizan con el archivo de sincronización al cerrar un libro.
+              </p>
+              <button
+                type="button"
+                onClick={onImportClick}
+                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+              >
+                Importar EPUBs
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-dashed border-[var(--border)]/60 p-4 text-xs text-[var(--text-muted)]">
+              <div className="mb-1 font-semibold text-[var(--text-primary)]">Qué se sincroniza</div>
+              <ul className="list-inside list-disc space-y-0.5">
+                <li>Libros (metadatos y progreso de lectura)</li>
+                <li>Anotaciones (subrayados y notas)</li>
+                <li>Estanterías</li>
+              </ul>
+              <div className="mt-2 font-semibold text-[var(--text-primary)]">
+                Qué NO se sincroniza
+              </div>
+              <ul className="list-inside list-disc space-y-0.5">
+                <li>Temas (pueden verse diferentes en cada dispositivo)</li>
+                <li>Configuración de lector, tamaño de carátulas, orden, etc.</li>
+              </ul>
+            </div>
           </>
         )}
         {settingsSection === 'personalization' && (
@@ -462,115 +539,25 @@ export function SettingsView({
                 Restaurar
               </button>
             </div>
-          </>
-        )}
-        {settingsSection === 'cloud' && (
-          <>
-            <h1 className="mb-4 text-xl font-semibold">Sincronización</h1>
-
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
-              <div className="mb-2 font-semibold">Archivo de sincronización</div>
+            <div className="mt-8 rounded-xl border border-red-500/30 bg-red-500/5 p-5">
+              <div className="mb-2 text-base font-semibold text-red-400">Zona peligrosa</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
-                La app guarda tu progreso, notas y estanterías en un archivo{' '}
-                <code className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">
-                  crreader-sync.json
-                </code>{' '}
-                que tú eliges. Puedes ponerlo en una carpeta de Google Drive, OneDrive, Syncthing
-                o una carpeta local. La sincronización es automática al abrir la app y al cerrar
-                un libro.
+                Borra todos los datos de la app (biblioteca, anotaciones, estanterías, temas
+                personalizados, preferencias) y reinicia la app. Esta acción no se puede deshacer.
               </p>
-              <div className="mb-3 flex items-center gap-2 text-xs">
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${
-                    syncLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
-                  }`}
-                />
-                <span className="text-[var(--text-muted)]">
-                  {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {!syncLinked ? (
-                  <button
-                    type="button"
-                    onClick={onSyncLink}
-                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-                  >
-                    Vincular archivo
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={syncing}
-                      onClick={onSyncNow}
-                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
-                    >
-                      {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onSyncUnlink}
-                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
-                    >
-                      Desvincular
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm">
-              <div className="mb-2 font-semibold">Google Drive (legacy)</div>
-              <p className="mb-3 text-xs text-[var(--text-muted)]">
-                Sincronización directa con Google Drive. No recomendada: requiere OAuth y tiene
-                límites de API. Usa el archivo de sincronización de arriba en su lugar.
-              </p>
-              <ToggleRow
-                title="Google Drive (manifest.json + updatedAt)"
-                description="Sincronización incremental por bookHash."
-                checked={settings.driveEnabled}
-                onChange={(v) => onUpdateSettings((s) => ({ ...s, driveEnabled: v }))}
-              />
-              <div className="mt-4 flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 text-xs">
-                <div>
-                  <div className="font-medium">Carpeta en Google Drive</div>
-                  <div className="text-[var(--text-muted)]">
-                    Dispositivo: {deviceId}
-                    {lastSyncAt ? ` · Última sync: ${lastSyncAt}` : ''}
-                  </div>
-                </div>
-                <input
-                  type="text"
-                  value={settings.driveFolderName}
-                  onChange={(e) =>
-                    onUpdateSettings((s) => ({ ...s, driveFolderName: e.target.value }))
-                  }
-                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
-                />
-              </div>
-              <div className="mt-4">
-                <button
-                  type="button"
-                  disabled={syncing}
-                  onClick={onSyncClick}
-                  className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-50"
-                >
-                  {syncing ? 'Sincronizando...' : 'Sincronizar con Drive'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onResetApp}
+                className="rounded-lg border border-red-500/50 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
+              >
+                Borrar todos los datos y reiniciar
+              </button>
             </div>
           </>
         )}
         {settingsSection === 'experimental' && (
           <>
             <h1 className="mb-4 text-xl font-semibold">Experimental</h1>
-            <ToggleRow
-              title="Renderizado mejorado"
-              description="Aislamiento en Shadow DOM, subrayados en línea y TTS."
-              checked={settings.enhancedRendering}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, enhancedRendering: v }))}
-            />
             <ToggleRow
               title="Partición silábica"
               description="Mejora el corte de palabras largas."

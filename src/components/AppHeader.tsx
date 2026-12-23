@@ -16,9 +16,13 @@ interface AppHeaderProps {
   coverSize: CoverSize;
   sortBy: SortField;
   syncing: boolean;
+  syncLinked: boolean;
+  showSyncMenu: boolean;
   searchBtnRef: RefObject<HTMLButtonElement | null>;
   designBtnRef: RefObject<HTMLButtonElement | null>;
   drawerBtnRef: RefObject<HTMLButtonElement | null>;
+  syncBtnRef: RefObject<HTMLButtonElement | null>;
+  syncMenuRef: RefObject<HTMLDivElement | null>;
   onCloseReader: () => void;
   onToggleRail: () => void;
   onToggleReaderSearch: () => void;
@@ -32,7 +36,11 @@ interface AppHeaderProps {
   onSortByChange: (sort: SortField) => void;
   onImportClick: () => void;
   onOpenCantookModal: () => void;
-  onSyncClick: () => void;
+  onToggleSyncMenu: () => void;
+  onSyncLink: () => void;
+  onSyncUnlink: () => void;
+  onSyncNow: () => void;
+  onGoToSyncSettings: () => void;
 }
 
 export function AppHeader({
@@ -48,9 +56,13 @@ export function AppHeader({
   coverSize,
   sortBy,
   syncing,
+  syncLinked,
+  showSyncMenu,
   searchBtnRef,
   designBtnRef,
   drawerBtnRef,
+  syncBtnRef,
+  syncMenuRef,
   onCloseReader,
   onToggleRail,
   onToggleReaderSearch,
@@ -64,7 +76,11 @@ export function AppHeader({
   onSortByChange,
   onImportClick,
   onOpenCantookModal,
-  onSyncClick,
+  onToggleSyncMenu,
+  onSyncLink,
+  onSyncUnlink,
+  onSyncNow,
+  onGoToSyncSettings,
 }: AppHeaderProps) {
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 text-sm backdrop-blur-md">
@@ -213,17 +229,95 @@ export function AppHeader({
             >
               Cantook
             </button>
-            <button
-              type="button"
-              disabled={syncing}
-              onClick={onSyncClick}
-              className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
-                syncing ? 'animate-pulse text-[var(--accent)]' : ''
-              }`}
-              title="Sincronizar con Google Drive"
-            >
-              <SimpleIcon name="cloud" />
-            </button>
+            <div className="relative">
+              <button
+                ref={syncBtnRef}
+                type="button"
+                disabled={syncing}
+                onClick={onToggleSyncMenu}
+                className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+                  syncing
+                    ? 'animate-pulse text-[var(--accent)]'
+                    : showSyncMenu
+                      ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                      : ''
+                }`}
+                title="Sincronización"
+              >
+                <SimpleIcon name="cloud" />
+              </button>
+              {showSyncMenu && (
+                <div
+                  ref={syncMenuRef}
+                  className="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
+                >
+                  <div className="mb-1 flex items-center gap-2 px-3 py-2">
+                    <span
+                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                        syncLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
+                      }`}
+                    />
+                    <span className="text-[var(--text-muted)]">
+                      {syncLinked ? 'Vinculado a un archivo' : 'No vinculado'}
+                    </span>
+                  </div>
+                  <div className="my-1 border-t border-[var(--border)]/70" />
+                  {!syncLinked ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleSyncMenu();
+                        onSyncLink();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                    >
+                      <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
+                      <span className="font-medium">Vincular archivo</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={syncing}
+                        onClick={() => {
+                          onToggleSyncMenu();
+                          onSyncNow();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10 disabled:opacity-50"
+                      >
+                        <SimpleIcon name="cloud" className="h-4 w-4 text-[var(--text-muted)]" />
+                        <span className="font-medium">
+                          {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleSyncMenu();
+                          onSyncUnlink();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                      >
+                        <SimpleIcon name="trash" className="h-4 w-4 text-[var(--text-muted)]" />
+                        <span>Desvincular</span>
+                      </button>
+                    </>
+                  )}
+                  <div className="my-1 border-t border-[var(--border)]/70" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleSyncMenu();
+                      onGoToSyncSettings();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                  >
+                    <SimpleIcon name="settings" className="h-4 w-4 text-[var(--text-muted)]" />
+                    <span>Configuración de sincronización</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </>
         )}
       </div>

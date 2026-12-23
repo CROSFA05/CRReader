@@ -149,8 +149,6 @@ function resolveCssValue(value: string, fallback: string): string {
   return resolved || fallback;
 }
 
-// Espera un frame (después de que App.tsx haya actualizado root.dataset.theme y las CSS vars)
-// y entonces resuelve los colores de tema. Evita el bug de orden de useEffect padre/hijo.
 function resolveThemeColorsAfterPaint(
   themeBg: string,
   themeFg: string,
@@ -330,7 +328,6 @@ function applyReaderThemeToDoc(
     }
   }
 
-  // P0-5: recorrido acotado en lugar de '*'
   const TEXT_SELECTOR =
     'p, li, blockquote, h1, h2, h3, h4, h5, h6, dt, dd, figcaption, caption, td, th, em, strong, i, b, u, s, small, sub, sup, span, div';
   const SKIP_SELECTOR =
@@ -470,6 +467,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       settings;
     const effectiveColumns: 1 | 2 = autoSingleColumnPortrait && isPortrait ? 1 : typography.columns;
 
+    // Resolver los colores del tema una vez en el render (evita autoreferencia de --accent)
+    const resolvedThemeBg = resolveCssValue(themeBg, '#111215');
+    const resolvedThemeFg = resolveCssValue(themeFg, '#f0ece4');
+    const resolvedThemeAccent = resolveCssValue(themeAccent, '#e3b362');
+    const resolvedThemeBorder = resolveCssValue(themeBorder, '#2c2f3a');
+    const resolvedThemeSurface = resolveCssValue(themeSurface, '#17181d');
+
     const currentChapterLabel = useMemo(() => {
       const clean = currentTocLabel.replace(/\s+/g, ' ').trim();
       if (
@@ -560,9 +564,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       await goToChapter(chapterIndexRef.current + 1);
     }, [goToChapter, triggerPageTransition]);
 
-    // P0-3: listener de window (captura) para cuando el foco está en el host/body, no en el iframe.
-    // Los eventos de iframe no burbujean a window, así que no se duplica con el listener de doc.
-    // El componente solo está montado cuando hay libro abierto, así que no hay navegación fantasma.
     useEffect(() => {
       const onHostKeyDown = (event: KeyboardEvent) => {
         const target = event.target as HTMLElement | null;
@@ -728,7 +729,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       [goToChapter, handlePrev, handleNext, clearSelectionNow, syncAllLoadedDocs]
     );
 
-    // Carga única del EPUB con foliate-js y limpieza de listeners al desmontar
     useEffect(() => {
       let cancelled = false;
       appliedHighlightsRef.current.clear();
@@ -861,8 +861,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       };
     }, [epubData, fileName]);
 
-    // Tema: espera un frame (para que App.tsx actualice root.dataset.theme y las CSS vars)
-    // y entonces resuelve los colores, aplica setStyles + applyReaderThemeToDoc + render.
     useEffect(() => {
       const view = viewRef.current;
       const element = viewElementRef.current;
@@ -871,7 +869,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       let cancelled = false;
 
       void resolveThemeColorsAfterPaint(themeBg, themeFg, themeAccent).then(
-        ({ bg: resolvedThemeBg, fg: resolvedThemeFg, accent: resolvedThemeAccent }) => {
+        ({ bg: resolvedBg, fg: resolvedFg, accent: resolvedAccent }) => {
           if (cancelled) return;
 
           element.setAttribute('flow', typography.flowMode);
@@ -886,8 +884,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           element.setAttribute('max-inline-size', String(typography.maxWidthPx));
           element.setAttribute('max-column-count', String(effectiveColumns));
           element.style.setProperty('--_max-column-count', String(effectiveColumns));
-          element.style.backgroundColor = resolvedThemeBg;
-          element.style.color = resolvedThemeFg;
+          element.style.backgroundColor = resolvedBg;
+          element.style.color = resolvedFg;
           element.style.overflow = 'hidden';
 
           view.renderer?.setStyles?.(`
@@ -895,12 +893,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               font-family: ${typography.fontFamily} !important;
               font-size: ${typography.fontSizePx}px !important;
               line-height: ${typography.lineHeight} !important;
-              color: ${resolvedThemeFg} !important;
-              background: ${resolvedThemeBg} !important;
+              color: ${resolvedFg} !important;
+              background: ${resolvedBg} !important;
             }
             body {
-              color: ${resolvedThemeFg} !important;
-              background: ${resolvedThemeBg} !important;
+              color: ${resolvedFg} !important;
+              background: ${resolvedBg} !important;
               text-align: ${overrideAlignment ? typography.textAlign : 'start'} !important;
               overflow-wrap: break-word !important;
               word-break: normal !important;
@@ -917,14 +915,14 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               box-sizing: border-box !important;
             }
             body, body * {
-              color: ${resolvedThemeFg} !important;
+              color: ${resolvedFg} !important;
               line-height: ${typography.lineHeight} !important;
             }
             body *:not(mark):not([data-cr-highlight="true"]) {
               background-color: transparent !important;
             }
             a, a * {
-              color: ${resolvedThemeAccent} !important;
+              color: ${resolvedAccent} !important;
             }
             mark, mark *, [data-cr-highlight="true"], [data-cr-highlight="true"] * {
               color: inherit !important;
@@ -943,24 +941,23 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           for (const item of view.renderer?.getContents?.() ?? []) {
             applyReaderThemeToDoc(
               item.doc,
-              resolvedThemeBg,
-              resolvedThemeFg,
-              resolvedThemeAccent,
+              resolvedBg,
+              resolvedFg,
+              resolvedAccent,
               typography,
               overrideMargins
             );
           }
 
-          // Fallback: aplicar también a los iframes directamente (por si getContents no cubre el doc visible)
           const iframes = element.querySelectorAll('iframe');
           iframes.forEach((iframe) => {
             const doc = iframe.contentDocument;
             if (!doc) return;
             applyReaderThemeToDoc(
               doc,
-              resolvedThemeBg,
-              resolvedThemeFg,
-              resolvedThemeAccent,
+              resolvedBg,
+              resolvedFg,
+              resolvedAccent,
               typography,
               overrideMargins
             );
@@ -1023,8 +1020,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       };
     }, [chapterIndex, loadedDocsVersion, handlePrev, handleNext]);
 
-    // Docs cargados: aplicar highlights, overlay, tema y listeners de contextmenu/pointerdown.
-    // También espera un frame para resolver los colores del tema correctamente.
     useEffect(() => {
       const view = viewRef.current;
       const element = viewElementRef.current;
@@ -1033,7 +1028,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       let cancelled = false;
 
       void resolveThemeColorsAfterPaint(themeBg, themeFg, themeAccent).then(
-        ({ bg: resolvedThemeBg, fg: resolvedThemeFg, accent: resolvedThemeAccent }) => {
+        ({ bg: resolvedBg, fg: resolvedFg, accent: resolvedAccent }) => {
           if (cancelled) return;
 
           for (const cleanup of docCleanupsRef.current) cleanup();
@@ -1047,9 +1042,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             applyOverlayOpacity(doc, 0.9);
             applyReaderThemeToDoc(
               doc,
-              resolvedThemeBg,
-              resolvedThemeFg,
-              resolvedThemeAccent,
+              resolvedBg,
+              resolvedFg,
+              resolvedAccent,
               typography,
               overrideMargins
             );
@@ -1100,9 +1095,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       loadedDocsVersion,
     ]);
 
-    // Aplica únicamente subrayados SVG con CFI exacto
-    // FIX: filtrar por docs cargados (evita resolveCFI undefined al reabrir el libro)
-    //      y capturar el rechazo de addAnnotation para reintentar en loadedDocsVersion.
     useEffect(() => {
       if (!viewRef.current?.addAnnotation) return;
       const contents = viewRef.current.renderer?.getContents?.() ?? [];
@@ -1118,7 +1110,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           !ann.kind &&
           (/^sección\s+\d+/i.test((ann.quote ?? '').trim()) || (!ann.quote && Boolean(ann.note)));
         if (isLegacyNote) continue;
-        // Solo intentar aplicar si el doc del capítulo está cargado
         if (!loadedIndexes.has(ann.chapterIndex) && ann.chapterIndex !== chapterIndex) continue;
         const palette = getPaletteEntry(ann.color);
         const key = `${cfi}::${palette.safe}`;
@@ -1195,10 +1186,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       <div
         onPointerDown={() => onStagePointerDown?.()}
         style={{
-          backgroundColor: themeBg,
-          color: themeFg,
-          ['--accent' as string]: themeAccent,
-          ['--border' as string]: themeBorder,
+          backgroundColor: resolvedThemeBg,
+          color: resolvedThemeFg,
+          ['--accent' as string]: resolvedThemeAccent,
+          ['--border' as string]: resolvedThemeBorder,
         }}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
@@ -1225,11 +1216,15 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           />
         </div>
 
-        {!focusMode && (
-          <div aria-label="Progreso del libro" className="h-[3px] shrink-0 bg-white/10">
+        {!focusMode && settings.readerShowProgressBar && (
+          <div
+            aria-label="Progreso del libro"
+            className="relative h-1.5 shrink-0 bg-black/20"
+            title={`Progreso: ${overallProgress}%`}
+          >
             <div
-              className="h-full bg-[var(--accent)] transition-[width] duration-150"
-              style={{ width: `${overallProgress}%` }}
+              className="h-full transition-[width] duration-150"
+              style={{ width: `${overallProgress}%`, backgroundColor: resolvedThemeAccent }}
             />
           </div>
         )}
@@ -1242,12 +1237,14 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           >
             Salir de enfoque
           </button>
-        ) : (
+        ) : settings.readerShowFooter ? (
           <footer
-            style={{ backgroundColor: themeSurface, borderColor: themeBorder }}
+            style={{ backgroundColor: resolvedThemeSurface, borderColor: resolvedThemeBorder }}
             className="relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
           >
-            <div className="truncate">{currentChapterLabel}</div>
+            <div className="truncate">
+              {settings.readerShowChapterLabel ? currentChapterLabel : ''}
+            </div>
             <div className="flex items-center gap-3 font-mono">
               {footerParts.map((part) => (
                 <span key={part}>{part}</span>
@@ -1259,7 +1256,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               )}
             </div>
           </footer>
-        )}
+        ) : null}
       </div>
     );
   }
