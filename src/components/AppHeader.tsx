@@ -68,6 +68,8 @@ interface AppHeaderProps {
   sortDirection: SortDirection;
   syncing: boolean;
   syncLinked: boolean;
+  epubFolderLinked: boolean;
+  scanningEpubFolder: boolean;
   showSyncMenu: boolean;
   showMoreMenu: boolean;
   isAndroid: boolean;
@@ -96,6 +98,7 @@ interface AppHeaderProps {
   onSyncCreate: () => void;
   onSyncUnlink: () => void;
   onSyncNow: () => void;
+  onScanEpubFolder: () => void;
   onGoToSyncSettings: () => void;
   onToggleMoreMenu: () => void;
 }
@@ -115,6 +118,8 @@ export function AppHeader({
   sortDirection,
   syncing,
   syncLinked,
+  epubFolderLinked,
+  scanningEpubFolder,
   showSyncMenu,
   showMoreMenu,
   isAndroid,
@@ -143,6 +148,7 @@ export function AppHeader({
   onSyncCreate,
   onSyncUnlink,
   onSyncNow,
+  onScanEpubFolder,
   onGoToSyncSettings,
   onToggleMoreMenu,
 }: AppHeaderProps) {
@@ -435,6 +441,25 @@ export function AppHeader({
                         >
                           <SimpleIcon name="trash" className="h-4 w-4 text-[var(--text-muted)]" />
                           <span>Desvincular</span>
+                        </button>
+                      </>
+                    )}
+                    {epubFolderLinked && (
+                      <>
+                        <div className="my-1 border-t border-[var(--border)]/70" />
+                        <button
+                          type="button"
+                          disabled={scanningEpubFolder}
+                          onClick={() => {
+                            onToggleSyncMenu();
+                            onScanEpubFolder();
+                          }}
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:opacity-50"
+                        >
+                          <SimpleIcon name="books" className="h-4 w-4 text-[var(--text-muted)]" />
+                          <span className="font-medium">
+                            {scanningEpubFolder ? 'Importando libros...' : 'Importar libros de carpeta'}
+                          </span>
                         </button>
                       </>
                     )}

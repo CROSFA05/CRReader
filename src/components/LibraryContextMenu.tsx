@@ -49,13 +49,35 @@ export function LibraryContextMenu({
   useLayoutEffect(() => {
     if (!book || !menuRef.current) return;
     const el = menuRef.current;
-    el.style.top = `${y}px`;
-    el.style.left = `${x}px`;
-    const rect = el.getBoundingClientRect();
-    const maxTop = window.innerHeight - rect.height - 12;
-    const maxLeft = window.innerWidth - rect.width - 12;
-    if (y > maxTop) el.style.top = `${Math.max(12, maxTop)}px`;
-    if (x > maxLeft) el.style.left = `${Math.max(12, maxLeft)}px`;
+    const margin = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    // En móvil anclar cerca del borde inferior para que no quede fuera de pantalla.
+    const mobile = vw < 768;
+    el.style.maxHeight = `${vh - margin * 2}px`;
+    el.style.overflowY = 'auto';
+    el.style.left = `${Math.max(margin, Math.min(x, vw - 276 - margin))}px`;
+    if (mobile) {
+      // Hoja centrada horizontalmente, anclada arriba del nav inferior.
+      const width = Math.min(340, vw - margin * 2);
+      el.style.width = `${width}px`;
+      el.style.left = `${Math.round((vw - width) / 2)}px`;
+      el.style.top = 'auto';
+      el.style.bottom = `calc(env(safe-area-inset-bottom, 0px) + 5.5rem)`;
+    } else {
+      el.style.width = '';
+      el.style.bottom = '';
+      el.style.top = `${Math.max(margin, y)}px`;
+      const rect = el.getBoundingClientRect();
+      const maxTop = vh - rect.height - margin;
+      const maxLeft = vw - rect.width - margin;
+      if (rect.top > maxTop) el.style.top = `${Math.max(margin, maxTop)}px`;
+      if (rect.left > maxLeft) el.style.left = `${Math.max(margin, maxLeft)}px`;
+      if (rect.bottom > vh - margin) {
+        el.style.top = `${margin}px`;
+        el.style.maxHeight = `${vh - margin * 2}px`;
+      }
+    }
   }, [book, menuRef, x, y]);
 
   if (!book) return null;

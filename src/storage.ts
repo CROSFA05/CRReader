@@ -525,6 +525,10 @@ export async function listLocalEpubHashes(): Promise<string[]> {
   return idbGetAllKeys(STORE_EPUBS);
 }
 
+export async function listLocalCoverHashes(): Promise<string[]> {
+  return idbGetAllKeys(STORE_COVERS);
+}
+
 export async function getEpubBinary(bookHash: string): Promise<ArrayBuffer | null> {
   if (!bookHash || isDemoBookHash(bookHash)) return null;
   return idbGet<ArrayBuffer>(STORE_EPUBS, bookHash);

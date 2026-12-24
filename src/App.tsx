@@ -64,6 +64,8 @@ import {
   loadShelfRecordsFromStorage,
   loadSortDirectionPreference,
   loadSortPreference,
+  listLocalCoverHashes,
+  listLocalEpubHashes,
   loadThemePrefsUpdatedAtFromStorage,
   mergeBackupState,
   parseBackupPayload,
@@ -658,7 +660,7 @@ export function App() {
         const info = await epubFolderAdapter.describe().catch(() => null);
         if (cancelled) return;
         setEpubFolderName(info?.name ?? null);
-        await scanEpubFolderRef.current({ silent: true });
+        // La importación de la carpeta se hace manualmente desde el botón de la nube.
       } catch (err) {
         if (!cancelled) console.warn('No se pudo inicializar la carpeta de EPUBs', err);
       }
@@ -682,6 +684,29 @@ export function App() {
           const buffer = await file.arrayBuffer();
           if (!buffer.byteLength) throw new Error('El archivo está vacío.');
           await saveEpubBinary(book.bookHash, buffer);
+          // Extraer también la portada: en libros que llegaron por
+          // sincronización el registro no trae imagen en este dispositivo.
+          try {
+            const { makeBook: makeBookForCover } = await import('./foliate-js/view.js');
+            const foliateCoverBook = await withTimeout(makeBookForCover(file), 30000, null);
+            const coverBlob = await foliateCoverBook?.getCover?.().catch(() => undefined);
+            foliateCoverBook?.destroy?.();
+            if (coverBlob instanceof Blob && coverBlob.size > 0) {
+              const coverDataUrl = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result as string);
+                reader.onerror = reject;
+                reader.readAsDataURL(coverBlob);
+              });
+              await saveCoverImage(book.bookHash, coverDataUrl).catch(() => undefined);
+              loadedCoverHashesRef.current.add(book.bookHash);
+              setCovers((prev) =>
+                prev[book.bookHash] === coverDataUrl ? prev : { ...prev, [book.bookHash]: coverDataUrl }
+              );
+            }
+          } catch {
+            // Sin portada en el archivo se continúa con la generativa.
+          }
           const now = new Date().toISOString();
           setBooks((prev) =>
             prev.map((b) => (b.id === book.id ? { ...b, updatedAt: now } : b))
@@ -1339,9 +1364,9 @@ export function App() {
       if (!silent) {
         pushToast(
           result.failed > 0
-            ? `Importación de carpeta completada: ${result.imported} nuevo(s), ${result.skipped} ya en la biblioteca, ${result.failed} con error.`
-            : result.imported > 0
-              ? `Importación de carpeta completada: ${result.imported} libro(s) nuevo(s), ${result.skipped} ya en la biblioteca.`
+            ? `Importación de carpeta completada: ${result.imported} nuevo(s), ${result.filled} completado(s), ${result.skipped} ya en la biblioteca, ${result.failed} con error.`
+            : result.imported + result.filled > 0
+              ? `Importación de carpeta completada: ${result.imported} libro(s) nuevo(s), ${result.filled} completado(s) con su archivo/portada, ${result.skipped} ya en la biblioteca.`
               : `Sin novedades: los ${result.skipped} EPUBs de la carpeta ya están en tu biblioteca.`,
           result.failed > 0 ? 'info' : 'success'
         );
@@ -1666,12 +1691,15 @@ export function App() {
     entries: Array<{ name: string; getData: () => Promise<ArrayBuffer> }>,
     options?: { skipExisting?: boolean }
   ) {
-    if (!entries.length) return { imported: 0, failed: 0, skipped: 0 };
+    if (!entries.length) return { imported: 0, failed: 0, skipped: 0, filled: 0 };
     const nextBooks = [...booksRef.current];
     const nextCovers = { ...coversRef.current };
+    const localEpubHashes = new Set(await listLocalEpubHashes().catch(() => []));
+    const localCoverHashes = new Set(await listLocalCoverHashes().catch(() => []));
     let imported = 0;
     let failed = 0;
     let skipped = 0;
+    let filled = 0;
 
     setImportProgress({
       active: true,
@@ -1699,15 +1727,53 @@ export function App() {
           const bookHash = await computeSha256Hex(buffer);
 
           const existingByHash = nextBooks.find((b) => b.bookHash === bookHash);
-          if (
-            existingByHash &&
-            (options?.skipExisting || !existingByHash.deletedAt)
-          ) {
-            // Ya está en la biblioteca (mismo contenido por hash): no se vuelve
-            // a guardar el binario ni a extraer metadatos/portada. En modo
-            // carpeta tampoco se resucita un libro eliminado por el usuario.
+          const hasBinary = localEpubHashes.has(bookHash);
+          const hasCover = localCoverHashes.has(bookHash) || bookHash in nextCovers;
+          if (existingByHash?.deletedAt && options?.skipExisting) {
+            // Eliminado por el usuario: la carpeta automática no lo resucita.
             skipped += 1;
             continue;
+          }
+          if (existingByHash && !existingByHash.deletedAt) {
+            if (hasBinary && (options?.skipExisting || hasCover)) {
+              // Completo en este dispositivo: no volver a guardar ni parsear.
+              skipped += 1;
+              continue;
+            }
+            if (hasBinary && !hasCover) {
+              // Binario sí, portada no: extraer solo la portada sin tocar
+              // el registro (progreso y metadatos sincronizados se conservan).
+              try {
+                const { makeBook: makeBookForCover } = await import('./foliate-js/view.js');
+                const coverFile = new File([buffer], entry.name, {
+                  type: 'application/epub+zip',
+                });
+                const foliateCoverBook = await withTimeout(makeBookForCover(coverFile), 30000, null);
+                const coverBlob = await foliateCoverBook?.getCover?.().catch(() => undefined);
+                foliateCoverBook?.destroy?.();
+                if (coverBlob instanceof Blob && coverBlob.size > 0) {
+                  const coverDataUrl = await new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result as string);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(coverBlob);
+                  });
+                  await saveCoverImage(bookHash, coverDataUrl).catch(() => undefined);
+                  nextCovers[bookHash] = coverDataUrl;
+                  localCoverHashes.add(bookHash);
+                  loadedCoverHashesRef.current.add(bookHash);
+                  filled += 1;
+                } else {
+                  skipped += 1;
+                }
+              } catch {
+                skipped += 1;
+              }
+              continue;
+            }
+            // Sin binario local (registro llegado por sincronización): sigue
+            // el flujo completo de abajo, que guarda binario/portada y
+            // conserva progreso y metadatos del registro existente.
           }
 
           setImportProgress({
@@ -1718,6 +1784,7 @@ export function App() {
             label: `${entry.name} - guardando en IndexedDB`,
           });
           await saveEpubBinary(bookHash, buffer);
+          localEpubHashes.add(bookHash);
 
           setImportProgress({
             active: true,
@@ -1769,6 +1836,7 @@ export function App() {
           if (coverDataUrl) {
             await saveCoverImage(bookHash, coverDataUrl).catch(() => undefined);
             nextCovers[bookHash] = coverDataUrl;
+            localCoverHashes.add(bookHash);
             loadedCoverHashesRef.current.add(bookHash);
           }
           const existsIdx = nextBooks.findIndex((b) => b.bookHash === bookHash);
@@ -1777,8 +1845,11 @@ export function App() {
           const record: BookRecord = {
             id: existing ? existing.id : bookHash.slice(0, 16),
             bookHash,
-            title,
-            author,
+            // Si el registro ya existía (p. ej. llegó por sincronización sin
+            // binario), se conservan título/autor ya guardados; el archivo
+            // solo aporta el binario y la portada que faltaban.
+            title: existing?.title?.trim() ? existing.title : title,
+            author: existing?.author?.trim() ? existing.author : author,
             shelves: existing ? existing.shelves : [],
             favorite: existing ? existing.favorite : false,
             progress: existing ? existing.progress : 0,
@@ -1803,7 +1874,7 @@ export function App() {
       }
       setCovers(nextCovers);
       setBooks(nextBooks);
-      return { imported, failed, skipped };
+      return { imported, failed, skipped, filled };
     } finally {
       setImportProgress({ active: false, current: 0, total: 0, pct: 0, label: '' });
     }
@@ -1815,7 +1886,7 @@ export function App() {
     const result = await importEpubEntries(
       files.map((file) => ({ name: file.name, getData: () => file.arrayBuffer() }))
     );
-    if (result.skipped > 0 && result.imported === 0) {
+    if (result.skipped > 0 && result.imported === 0 && result.filled === 0) {
       pushToast(
         result.skipped === 1
           ? 'Ese EPUB ya estaba en tu biblioteca.'
@@ -2228,6 +2299,8 @@ export function App() {
           sortDirection={sortDirection}
           syncing={syncing}
           syncLinked={syncLinked}
+          epubFolderLinked={epubFolderLinked}
+          scanningEpubFolder={epubFolderScanning}
           showSyncMenu={showSyncMenu}
           showMoreMenu={showMoreMenu}
           isAndroid={isAndroid}
@@ -2281,6 +2354,7 @@ export function App() {
           onSyncCreate={() => void handleSyncLink(true)}
           onSyncUnlink={() => void handleSyncUnlink()}
           onSyncNow={() => void handleSyncNow()}
+          onScanEpubFolder={() => void scanEpubFolder({ silent: false })}
           onGoToSyncSettings={handleGoToSyncSettings}
           onToggleMoreMenu={() => setShowMoreMenu((v) => !v)}
         />

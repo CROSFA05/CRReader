@@ -313,7 +313,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     const sectionCacheRef = useRef<Map<number, LoadedSectionEntry>>(new Map());
     const sectionInflightRef = useRef<Map<number, Promise<LoadedSectionEntry | null>>>(new Map());
-    const loadQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+    const wantedOrderRef = useRef<number[]>([]);
+    const pumpingRef = useRef(false);
 
     const evictOutsideWindow = useCallback((center: number) => {
       const cache = sectionCacheRef.current;
@@ -334,7 +335,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       }
     }, []);
 
-    const loadSection = useCallback(
+    const startLoad = useCallback(
       (index: number): Promise<LoadedSectionEntry | null> => {
         const cache = sectionCacheRef.current;
         const cached = cache.get(index);
@@ -429,23 +430,15 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           return entry;
         };
 
-        // Cola secuencial: una sola carga a la vez (zip/paginador en WebView
-        // lentos fallaban con cargas concurrentes del mismo archivo).
-        const promise = loadQueueRef.current.then(runTask, runTask).then(
-          (entry) => entry,
-          (err) => {
+        const promise = runTask()
+          .catch((err) => {
             console.warn('No se pudo cargar la sección', index, err);
             setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
             return null;
-          }
-        );
-        loadQueueRef.current = promise.then(
-          () => undefined,
-          () => undefined
-        );
-        promise.finally(() => {
-          sectionInflightRef.current.delete(index);
-        });
+          })
+          .finally(() => {
+            sectionInflightRef.current.delete(index);
+          });
 
         inflight.set(index, promise);
         return promise;
@@ -453,22 +446,59 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [bookLike, sections, evictOutsideWindow]
     );
 
+    const pump = useCallback(() => {
+      if (pumpingRef.current) return;
+      const runNext = () => {
+        const wanted = wantedOrderRef.current;
+        const next = wanted.find(
+          (idx) =>
+            idx >= 0 &&
+            idx < sectionsCount &&
+            !sectionCacheRef.current.has(idx) &&
+            !sectionInflightRef.current.has(idx)
+        );
+        if (next === undefined) {
+          pumpingRef.current = false;
+          return;
+        }
+        pumpingRef.current = true;
+        void startLoad(next).finally(() => {
+          pumpingRef.current = false;
+          runNext();
+        });
+      };
+      runNext();
+    }, [startLoad, sectionsCount]);
+
     const preloadWindow = useCallback(
       (center: number) => {
-        // El actual primero (entra antes en la cola), luego los vecinos.
-        for (const idx of [center, center - 1, center + 1]) {
-          if (idx >= 0 && idx < sectionsCount) void loadSection(idx);
-        }
+        // Prioridad: capítulo actual, luego anterior y siguiente.
+        // Al cambiar de capítulo se reemplaza la cola (los viejos ya no bloquean).
+        wantedOrderRef.current = [center, center - 1, center + 1].filter(
+          (idx) => idx >= 0 && idx < sectionsCount
+        );
         evictOutsideWindow(center);
+        pump();
       },
-      [loadSection, sectionsCount, evictOutsideWindow]
+      [pump, sectionsCount, evictOutsideWindow]
+    );
+
+    // Compat: usado por el botón "Reintentar".
+    const loadSection = useCallback(
+      (index: number) => {
+        wantedOrderRef.current = [index, ...wantedOrderRef.current.filter((i) => i !== index)];
+        pump();
+        return sectionInflightRef.current.get(index) ?? Promise.resolve(sectionCacheRef.current.get(index) ?? null);
+      },
+      [pump]
     );
 
     // Al cambiar de libro se suelta la caché anterior (URLs de imágenes incluidas).
     useEffect(() => {
       sectionCacheRef.current.clear();
       sectionInflightRef.current.clear();
-      loadQueueRef.current = Promise.resolve();
+      wantedOrderRef.current = [];
+      pumpingRef.current = false;
       setHtmlByIndex({});
       setFailedIndexes(new Set());
       return () => {
