@@ -116,15 +116,20 @@ function sanitizeHtml(html: string): string {
       'template',
     ],
     FORBID_ATTR: ['srcdoc'],
-    ALLOW_UNKNOWN_PROTOCOLS: false,
+    // blob: necesario para imágenes resueltas desde el EPUB; data: para imágenes inline.
+    ALLOWED_URI_REGEXP:
+      /^(?:(?:https?|mailto|tel|blob|data):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   });
 }
 
 function extractBodyHtml(doc: Document): string {
+  // Conservar estilos del capítulo (muchos EPUB dependen de <style> en <head>).
+  const styles = Array.from(doc.querySelectorAll('style'))
+    .map((s) => `<style>${s.textContent ?? ''}</style>`)
+    .join('\n');
   const bodyHtml = doc.body?.innerHTML ?? '';
-  if (bodyHtml.trim()) return bodyHtml;
-  const rootHtml = doc.documentElement?.innerHTML ?? '';
-  return rootHtml.trim() ? rootHtml : bodyHtml;
+  const inner = bodyHtml.trim() ? bodyHtml : (doc.documentElement?.innerHTML ?? '');
+  return styles + inner;
 }
 
 function resolveUrl(url: string, baseHref: string): string {
@@ -356,7 +361,12 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 2 && !doc; attempt++) {
             try {
-              doc = await createDocument();
+              doc = await Promise.race([
+                Promise.resolve().then(() => createDocument()),
+                new Promise<never>((_, rej) =>
+                  window.setTimeout(() => rej(new Error('Tiempo agotado cargando capítulo')), 15000)
+                ),
+              ]);
             } catch (err) {
               lastError = err;
               if (attempt === 0) {
@@ -420,6 +430,39 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
               }
             })
           );
+          // Incrustar hojas de estilo enlazadas (best-effort) para conservar el layout.
+          const links = Array.from(
+            doc.querySelectorAll('link[rel~="stylesheet"][href], link[rel="stylesheet"][href]')
+          ) as HTMLLinkElement[];
+          for (const link of links) {
+            const raw = (link.getAttribute('href') || '').trim();
+            if (!raw) continue;
+            const absHref =
+              typeof resolveHref === 'function' ? resolveHref(raw, baseHref) : resolveUrl(raw, baseHref);
+            try {
+              let cssText = '';
+              if (bookLike.loadText) {
+                cssText = await bookLike.loadText(absHref);
+              } else if (loadBlob) {
+                const b = await Promise.race([
+                  loadBlob(absHref),
+                  new Promise<never>((_, reject) =>
+                    window.setTimeout(() => reject(new Error('timeout css')), 3000)
+                  ),
+                ]);
+                cssText = await (b as Blob).text();
+              }
+              if (cssText) {
+                const styleEl = doc.createElement('style');
+                styleEl.textContent = cssText;
+                doc.head?.appendChild(styleEl);
+                link.remove();
+              }
+            } catch {
+              // stylesheet no disponible
+            }
+          }
+
           const html = sanitizeHtml(extractBodyHtml(doc));
           const entry: LoadedSectionEntry = { html, doc, blobUrls };
           cache.set(index, entry);
@@ -524,9 +567,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     }, [visibleIndex, htmlByIndex]);
 
     useEffect(() => {
-      if (containerRef.current) {
-        containerRef.current.scrollTop = 0;
-      }
+      const el = containerRef.current;
+      if (!el) return;
+      // Scroll suave al cambiar de capítulo (menos brusco que el salto).
+      el.scrollTo({ top: 0, behavior: 'auto' });
     }, [visibleIndex]);
 
     useEffect(() => {
@@ -735,11 +779,28 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       lineHeight: typography.lineHeight,
     };
 
+    const currentSection = sections[visibleIndex];
+    const currentHref = currentSection?.href ?? currentSection?.id ?? '';
+    const tocItems = bookLike?.toc ?? [];
+    const tocLabel =
+      tocItems.find((t: any) => t?.href && currentHref && (t.href === currentHref || currentHref.endsWith(t.href) || t.href.endsWith(currentHref)))?.label
+      ?? (currentSection as any)?.label
+      ?? `Capítulo ${visibleIndex + 1}`;
+    const chapterLabel = settings.readerShowChapterLabel
+      ? `${tocLabel} · ${visibleIndex + 1}/${sectionsCount}`
+      : '';
+
     return (
       <div
         onPointerDown={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
-          onStagePointerDown?.(rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5);
+          (e.currentTarget as any).__tapStart = { x: e.clientX, y: e.clientY, ratio: rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5 };
+        }}
+        onPointerUp={(e) => {
+          const s = (e.currentTarget as any).__tapStart;
+          if (!s) return;
+          const moved = Math.abs(e.clientX - s.x) + Math.abs(e.clientY - s.y);
+          if (moved < 14) onStagePointerDown?.(s.ratio);
         }}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         style={{
@@ -833,14 +894,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
               backgroundColor: themeSurface || 'var(--bg-surface)',
               borderColor: themeBorder || 'var(--border)',
             }}
-            className="relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
+            className="relative flex h-9 shrink-0 items-center justify-between gap-3 border-t px-5 text-xs text-[var(--text-muted)]"
           >
-            <div className="truncate">
-              {settings.readerShowChapterLabel
-                ? `Capítulo ${visibleIndex + 1} / ${sectionsCount}`
-                : ''}
-            </div>
-            <div className="flex items-center gap-3 font-mono">
+            <div className="min-w-0 flex-1 truncate">{chapterLabel}</div>
+            <div className="flex shrink-0 items-center gap-3 font-mono">
               <span>{overallProgress}%</span>
             </div>
           </footer>
@@ -853,25 +910,44 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             max-width: 100%;
             box-sizing: border-box;
             overflow-wrap: break-word;
-            word-break: normal;
+            word-break: break-word;
           }
+          .scrolled-section > * + * { margin-top: 0.75em; }
           .scrolled-section p {
-            margin-bottom: ${typography.paragraphGapPx}px !important;
+            margin: 0 0 ${typography.paragraphGapPx}px 0 !important;
             text-indent: ${typography.textIndentPx}px !important;
             text-align: ${settings.overrideAlignment ? typography.textAlign : 'start'};
           }
-          .scrolled-section h1 { font-size: 2em !important; font-weight: 700 !important; line-height: 1.2 !important; margin: 1em 0 0.5em !important; }
-          .scrolled-section h2 { font-size: 1.6em !important; font-weight: 700 !important; line-height: 1.25 !important; margin: 1em 0 0.5em !important; }
-          .scrolled-section h3 { font-size: 1.3em !important; font-weight: 700 !important; line-height: 1.3 !important; margin: 0.8em 0 0.4em !important; }
-          .scrolled-section h4 { font-size: 1.15em !important; font-weight: 700 !important; margin: 0.8em 0 0.4em !important; }
-          .scrolled-section h5, .scrolled-section h6 { font-size: 1em !important; font-weight: 700 !important; margin: 0.6em 0 0.3em !important; }
+          .scrolled-section h1,.scrolled-section h2,.scrolled-section h3,.scrolled-section h4,.scrolled-section h5,.scrolled-section h6{
+            font-weight: 700 !important;
+            line-height: 1.25 !important;
+            margin: 1.1em 0 0.55em !important;
+            text-indent: 0 !important;
+          }
+          .scrolled-section h1 { font-size: 1.9em !important; }
+          .scrolled-section h2 { font-size: 1.55em !important; }
+          .scrolled-section h3 { font-size: 1.28em !important; }
+          .scrolled-section h4 { font-size: 1.12em !important; }
+          .scrolled-section h5,.scrolled-section h6 { font-size: 1em !important; }
+          .scrolled-section ul, .scrolled-section ol { margin: 0.75em 0 !important; padding-left: 1.4em !important; }
+          .scrolled-section li { margin: 0.25em 0 !important; }
+          .scrolled-section hr { border: 0; border-top: 1px solid ${themeBorder || 'var(--border)'}; margin: 1.2em 0; }
           .scrolled-section strong, .scrolled-section b { font-weight: 700 !important; }
           .scrolled-section em, .scrolled-section i { font-style: italic !important; }
-          .scrolled-section blockquote { margin: 1em 0 !important; padding-left: 1em !important; border-left: 3px solid ${themeBorder || 'var(--border)'} !important; }
-          .scrolled-section code, .scrolled-section pre { font-family: monospace !important; }
+          .scrolled-section blockquote { margin: 1em 0 !important; padding: 0.25em 0 0.25em 1em !important; border-left: 3px solid ${themeBorder || 'var(--border)'} !important; opacity: 0.95; }
+          .scrolled-section pre { overflow-x: auto; padding: 0.75em; border-radius: 8px; background: rgba(127,127,127,0.12); }
+          .scrolled-section code, .scrolled-section pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important; font-size: 0.92em; }
+          .scrolled-section table { width: 100%; border-collapse: collapse; margin: 1em 0; overflow-x: auto; display: block; }
+          .scrolled-section th, .scrolled-section td { border: 1px solid ${themeBorder || 'var(--border)'}; padding: 0.4em 0.55em; vertical-align: top; }
           .scrolled-section a, .scrolled-section a * { color: ${themeAccent || 'var(--accent)'} !important; }
-          .scrolled-section img, .scrolled-section svg, .scrolled-section video { max-width: 100% !important; height: auto !important; display: block; }
-          .scrolled-section mark[data-cr-highlight="true"] { color: inherit !important; border-radius: 2px; }
+          .scrolled-section img, .scrolled-section svg, .scrolled-section video, .scrolled-section image {
+            max-width: 100% !important;
+            height: auto !important;
+          }
+          .scrolled-section img, .scrolled-section svg, .scrolled-section video { display: block; margin: 0.9em auto; }
+          .scrolled-section figure { margin: 1em 0; }
+          .scrolled-section figcaption { font-size: 0.9em; opacity: 0.8; text-align: center; margin-top: 0.4em; }
+          .scrolled-section mark[data-cr-highlight="true"] { color: inherit !important; border-radius: 2px; padding: 0 1px; }
         `}</style>
       </div>
     );

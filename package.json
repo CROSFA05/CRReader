@@ -1,7 +1,7 @@
 {
   "name": "CRReader",
   "private": true,
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Lector de EPUB local-first con biblioteca, progreso y sincronización opcional por archivo.",
   "author": "CROsFa05",
   "main": "electron/main.cjs",

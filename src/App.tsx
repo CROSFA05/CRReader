@@ -484,7 +484,7 @@ export function App() {
       closeReaderMenus();
       // En móvil (o cuando el lector está en modo enfoque) el toque central
       // muestra/oculta los controles flotantes.
-      if ((isMobile || focusMode) && centerRatio >= 0.3 && centerRatio <= 0.7) {
+      if ((isMobile || focusMode) && centerRatio >= 0.15 && centerRatio <= 0.85) {
         setMobileReaderUiVisible((v) => !v);
       }
     },
