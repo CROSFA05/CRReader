@@ -20,7 +20,17 @@ export type FooterStatusMode =
   | 'bookTitle';
 
 export type LibraryTab = 'home' | 'all' | 'shelves' | 'completed' | 'settings';
-export type SortField = 'updatedAt' | 'title' | 'author' | 'progress';
+export type SortField =
+  | 'updatedAt'
+  | 'addedAt'
+  | 'lastOpenedAt'
+  | 'title'
+  | 'author'
+  | 'progress'
+  | 'readingStatus'
+  | 'shelves'
+  | 'favorite';
+export type SortDirection = 'asc' | 'desc';
 export type FlowMode = 'paginated' | 'scroll';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';

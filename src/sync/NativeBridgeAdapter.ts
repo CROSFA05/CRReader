@@ -44,7 +44,7 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
     if (!bridge.describeSyncFile) return this.linked;
     try {
       const info = await bridge.describeSyncFile();
-      this.linked = Boolean(info);
+      this.linked = Boolean(info && typeof info.name === 'string' && info.name.trim());
       return this.linked;
     } catch {
       return false;
@@ -72,11 +72,8 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
 
   async read(): Promise<string | null> {
     if (!hasNativeSyncBridge()) return null;
-    try {
-      return (await window.CRReaderNative?.readSyncFile?.()) ?? null;
-    } catch {
-      return null;
-    }
+    const value = await this.bridge().readSyncFile?.();
+    return typeof value === 'string' ? value : null;
   }
 
   async write(content: string): Promise<void> {
@@ -98,7 +95,11 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
   async describe(): Promise<{ name: string; lastModified?: number } | null> {
     if (!hasNativeSyncBridge()) return null;
     try {
-      return (await window.CRReaderNative?.describeSyncFile?.()) ?? null;
+      const info = await window.CRReaderNative?.describeSyncFile?.();
+      if (!info || typeof info.name !== 'string' || !info.name.trim()) return null;
+      return typeof info.lastModified === 'number'
+        ? { name: info.name, lastModified: info.lastModified }
+        : { name: info.name };
     } catch {
       return null;
     }

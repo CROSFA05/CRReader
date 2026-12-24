@@ -33,6 +33,7 @@ npm run desktop:build
 Notas:
 
 - `vite.config.ts` usa `base: './'` para que `dist/index.html` funcione con `file://`.
+- La ventana de escritorio tiene un ancho mínimo de 784 px (768 px de contenido) para que nunca se active la interfaz móvil/Android al reducirla. El alto mínimo es de 420 px.
 - El icono de la app está en `build/icon.ico` (Windows), `public/icon-192.png`, `public/icon-512.png`, `public/icon-maskable-512.png`, `public/apple-touch-icon.png` y `public/favicon.ico` (web/PWA). `electron-builder` toma automáticamente `build/icon.ico`.
 - El archivo de configuración del puente se guarda en `%APPDATA%/CRReader/sync-state.json`; el respaldo del último sync válido en `%APPDATA%/CRReader/backups/crreader-sync.backup.json`.
 - Para firmar el `.exe`, configura `CSC_LINK`/`CSC_KEY_PASSWORD` (o un certificado en `build/`) antes de `desktop:build`.
@@ -79,17 +80,22 @@ Notas:
      readSyncFile(): Promise<{ content: string | null }>;
      writeSyncFile(o: { content: string }): Promise<void>;
      unlinkSyncFile(): Promise<void>;
-     describeSyncFile(): Promise<{ file: { name: string; lastModified?: number } | null }>;
+     describeSyncFile(): Promise<{ name?: string; lastModified?: number }>;
      backupSyncFile(o: { content: string }): Promise<void>;
    }>('SyncFile');
 
    (window as unknown as { CRReaderNative: unknown }).CRReaderNative = {
-     pickSyncFile: (options?: { create?: boolean }) =>
-       SyncFile.pickSyncFile({ create: Boolean(options?.create) }),
-     readSyncFile: async () => (await SyncFile.readSyncFile()).content,
+     pickSyncFile: async (options?: { create?: boolean }) => {
+       const picked = await SyncFile.pickSyncFile({ create: Boolean(options?.create) });
+       return picked && picked.name ? { name: picked.name } : null;
+     },
+     readSyncFile: async () => (await SyncFile.readSyncFile()).content ?? null,
      writeSyncFile: (content: string) => SyncFile.writeSyncFile({ content }),
      unlinkSyncFile: () => SyncFile.unlinkSyncFile(),
-     describeSyncFile: async () => (await SyncFile.describeSyncFile()).file,
+     describeSyncFile: async () => {
+       const info = await SyncFile.describeSyncFile();
+       return info && info.name ? info : null;
+     },
      backupSyncFile: (content: string) => SyncFile.backupSyncFile({ content }),
    };
    ```

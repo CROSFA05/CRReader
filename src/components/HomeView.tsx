@@ -96,10 +96,10 @@ export function HomeView({
   const isEmptyLibrary =
     recentBooks.length === 0 && favoriteBooks.length === 0 && recentlyAddedBooks.length === 0;
 
-  return (
-    <main className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.08fr_1fr]">
-      {isEmptyLibrary && onImportClick && (
-        <section className="col-span-full rounded-xl border border-dashed border-[var(--border)] p-6 text-center">
+  if (isEmptyLibrary && onImportClick) {
+    return (
+      <main className="p-5">
+        <section className="rounded-xl border border-dashed border-[var(--border)] p-6 text-center">
           <img
             src={logoUrl}
             alt="CRReader"
@@ -118,7 +118,12 @@ export function HomeView({
             Importar EPUBs
           </button>
         </section>
-      )}
+      </main>
+    );
+  }
+
+  return (
+    <main className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.08fr_1fr]">
       <section>
         <div className="mb-2.5 flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-[var(--text-muted)]">Lecturas recientes</h2>

@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { BookGrid } from './components/BookGrid';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
@@ -61,6 +61,7 @@ import {
   loadReaderTypographyFromStorage,
   loadSelectedShelfPreference,
   loadShelfRecordsFromStorage,
+  loadSortDirectionPreference,
   loadSortPreference,
   loadThemePrefsUpdatedAtFromStorage,
   mergeBackupState,
@@ -79,9 +80,16 @@ import {
   saveReaderTypographyToStorage,
   saveSelectedShelfPreference,
   saveShelfRecordsToStorage,
+  saveSortDirectionPreference,
   saveSortPreference,
   saveThemePrefsUpdatedAtToStorage,
 } from './storage';
+import {
+  getDefaultSortDirection,
+  normalizeSortDirection,
+  normalizeSortField,
+  sortBooks,
+} from './librarySort';
 import {
   createShelfRecord,
   extractActiveShelfNames,
@@ -106,6 +114,7 @@ import type {
   LibraryTab,
   ReaderTypography,
   ShelfRecord,
+  SortDirection,
   SortField,
   ThemeId,
 } from './types';
@@ -316,7 +325,12 @@ export function App() {
   const [selectedShelf, setSelectedShelf] = useState<string>(() =>
     loadSelectedShelfPreference('Todas')
   );
-  const [sortBy, setSortBy] = useState<SortField>(() => loadSortPreference<SortField>('updatedAt'));
+  const [sortBy, setSortBy] = useState<SortField>(() =>
+    normalizeSortField(loadSortPreference<SortField>('updatedAt'))
+  );
+  const [sortDirection, setSortDirection] = useState<SortDirection>(() =>
+    normalizeSortDirection(loadSortDirectionPreference('desc'))
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -523,6 +537,7 @@ export function App() {
   useEffect(() => saveThemePrefsUpdatedAtToStorage(themePrefsUpdatedAt), [themePrefsUpdatedAt]);
   useEffect(() => saveCoverSizePreference(coverSize), [coverSize]);
   useEffect(() => saveSortPreference(sortBy), [sortBy]);
+  useEffect(() => saveSortDirectionPreference(sortDirection), [sortDirection]);
   useEffect(() => saveSelectedShelfPreference(selectedShelf), [selectedShelf]);
   useEffect(() => saveRailExpandedPreference(railExpanded), [railExpanded]);
   useEffect(() => saveReaderTypographyToStorage(typography), [typography]);
@@ -784,7 +799,7 @@ export function App() {
   );
   const activeThemeOption = activeBookId ? readerThemeOption : libraryThemeOption;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = activeThemeOption.id;
     const custom = activeThemeOption.custom;
@@ -851,15 +866,18 @@ export function App() {
   }, [customShelves, activeBooks]);
 
   const sortBookList = useCallback(
-    (list: BookRecord[]) =>
-      [...list].sort((a, b) => {
-        if (sortBy === 'title') return a.title.localeCompare(b.title);
-        if (sortBy === 'author') return a.author.localeCompare(b.author);
-        if (sortBy === 'progress') return b.progress - a.progress;
-        return b.updatedAt.localeCompare(a.updatedAt);
-      }),
-    [sortBy]
+    (list: BookRecord[]) => sortBooks(list, sortBy, sortDirection),
+    [sortBy, sortDirection]
   );
+
+  const handleSortByChange = useCallback((nextSort: SortField) => {
+    setSortBy(nextSort);
+    setSortDirection(getDefaultSortDirection(nextSort));
+  }, []);
+
+  const toggleSortDirection = useCallback(() => {
+    setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+  }, []);
 
   const visibleBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1485,7 +1503,7 @@ export function App() {
             bookHash,
             title,
             author,
-            shelves: existing ? existing.shelves : ['Importados'],
+            shelves: existing ? existing.shelves : [],
             favorite: existing ? existing.favorite : false,
             progress: existing ? existing.progress : 0,
             chapterIndex: existing ? existing.chapterIndex : 0,
@@ -1914,6 +1932,7 @@ export function App() {
           selectedCount={selectedBookIds.length}
           coverSize={coverSize}
           sortBy={sortBy}
+          sortDirection={sortDirection}
           syncing={syncing}
           syncLinked={syncLinked}
           showSyncMenu={showSyncMenu}
@@ -1960,7 +1979,8 @@ export function App() {
             });
           }}
           onCoverSizeChange={setCoverSize}
-          onSortByChange={setSortBy}
+          onSortByChange={handleSortByChange}
+          onSortDirectionToggle={toggleSortDirection}
           onImportClick={() => fileInputRef.current?.click()}
           onToggleSyncMenu={() => setShowSyncMenu((v) => !v)}
           onSyncLink={() => void handleSyncLink(false)}

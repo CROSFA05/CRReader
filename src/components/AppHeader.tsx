@@ -1,8 +1,57 @@
 import type { RefObject } from 'react';
 import logoUrl from '../assets/logo.png';
 import type { CoverSize } from '../constants/appConfig';
-import type { BookRecord, SortField } from '../types';
+import { SORT_OPTIONS } from '../librarySort';
+import type { BookRecord, SortDirection, SortField } from '../types';
 import { SimpleIcon } from './Icons';
+
+interface SortSelectProps {
+  value: SortField;
+  onChange: (sort: SortField) => void;
+  className: string;
+}
+
+function SortSelect({ value, onChange, className }: SortSelectProps) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value as SortField)}
+      aria-label="Ordenar libros por"
+      title="Ordenar libros por"
+      className={className}
+    >
+      {SORT_OPTIONS.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+interface SortDirectionButtonProps {
+  direction: SortDirection;
+  onToggle: () => void;
+  className?: string;
+}
+
+function SortDirectionButton({ direction, onToggle, className = '' }: SortDirectionButtonProps) {
+  const isAscending = direction === 'asc';
+  const currentLabel = isAscending ? 'ascendente' : 'descendente';
+  const nextLabel = isAscending ? 'descendente' : 'ascendente';
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={`Orden ${currentLabel}. Cambiar a orden ${nextLabel}`}
+      title={`Orden ${currentLabel} · clic para cambiar a ${nextLabel}`}
+      className={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 text-xs transition hover:border-[var(--accent)]/70 hover:text-[var(--accent)] ${className}`}
+    >
+      <SimpleIcon name={isAscending ? 'sortAsc' : 'sortDesc'} className="h-3.5 w-3.5" />
+      <span className="hidden sm:inline">{isAscending ? 'Asc' : 'Desc'}</span>
+    </button>
+  );
+}
 
 interface AppHeaderProps {
   activeBook: BookRecord | null;
@@ -16,6 +65,7 @@ interface AppHeaderProps {
   selectedCount: number;
   coverSize: CoverSize;
   sortBy: SortField;
+  sortDirection: SortDirection;
   syncing: boolean;
   syncLinked: boolean;
   showSyncMenu: boolean;
@@ -38,6 +88,7 @@ interface AppHeaderProps {
   onToggleSelectionMode: () => void;
   onCoverSizeChange: (size: CoverSize) => void;
   onSortByChange: (sort: SortField) => void;
+  onSortDirectionToggle: () => void;
   onImportClick: () => void;
   onToggleSyncMenu: () => void;
   onSyncLink: () => void;
@@ -60,6 +111,7 @@ export function AppHeader({
   selectedCount,
   coverSize,
   sortBy,
+  sortDirection,
   syncing,
   syncLinked,
   showSyncMenu,
@@ -82,6 +134,7 @@ export function AppHeader({
   onToggleSelectionMode,
   onCoverSizeChange,
   onSortByChange,
+  onSortDirectionToggle,
   onImportClick,
   onToggleSyncMenu,
   onSyncLink,
@@ -235,16 +288,12 @@ export function AppHeader({
                 <option value="large">Carátulas: L</option>
                 <option value="xl">Carátulas: XL</option>
               </select>
-              <select
+              <SortSelect
                 value={sortBy}
-                onChange={(e) => onSortByChange(e.target.value as SortField)}
+                onChange={onSortByChange}
                 className="mx-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
-              >
-                <option value="updatedAt">Recientes</option>
-                <option value="title">Título</option>
-                <option value="author">Autor</option>
-                <option value="progress">Progreso</option>
-              </select>
+              />
+              <SortDirectionButton direction={sortDirection} onToggle={onSortDirectionToggle} />
               <button
                 type="button"
                 onClick={onImportClick}
@@ -276,16 +325,16 @@ export function AppHeader({
                 >
                   <SimpleIcon name="search" />
                 </button>
-                <select
+                <SortSelect
                   value={sortBy}
-                  onChange={(e) => onSortByChange(e.target.value as SortField)}
-                  className="mx-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs md:hidden"
-                >
-                  <option value="updatedAt">Recientes</option>
-                  <option value="title">Título</option>
-                  <option value="author">Autor</option>
-                  <option value="progress">Progreso</option>
-                </select>
+                  onChange={onSortByChange}
+                  className="mx-0.5 max-w-28 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-1.5 py-1 text-xs md:hidden"
+                />
+                <SortDirectionButton
+                  direction={sortDirection}
+                  onToggle={onSortDirectionToggle}
+                  className="md:hidden"
+                />
               </>
             )}
 

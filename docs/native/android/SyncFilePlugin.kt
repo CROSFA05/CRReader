@@ -91,6 +91,10 @@ class SyncFilePlugin : Plugin() {
             val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
                 it.readText()
             }
+            if (content == null) {
+                call.resolve(JSObject())
+                return
+            }
             call.resolve(JSObject().put("content", content))
         } catch (error: Exception) {
             call.reject("No se pudo leer el archivo de sincronización", error)
@@ -136,7 +140,7 @@ class SyncFilePlugin : Plugin() {
     fun describeSyncFile(call: PluginCall) {
         val uri = getUri()
         if (uri == null) {
-            call.resolve(JSObject().put("file", null))
+            call.resolve(JSObject())
             return
         }
         val response = JSObject()

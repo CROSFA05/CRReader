@@ -13,6 +13,7 @@ import type {
   CustomTheme,
   ReaderTypography,
   ShelfRecord,
+  SortDirection,
   SyncedThemePrefs,
   ThemeId,
 } from './types';
@@ -20,7 +21,7 @@ import type {
 export { isDemoBookHash, isDemoBookRecord, mergeEntityRecords };
 
 export const STORAGE_SCHEMA_KEY = 'crreader.aquila.schema.v1';
-export const STORAGE_SCHEMA_VERSION = 2;
+export const STORAGE_SCHEMA_VERSION = 3;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -41,6 +42,7 @@ const KEYS = {
   typography: 'crreader.aquila.typography.v1',
   coverSize: 'crreader.aquila.coverSize.v1',
   sortBy: 'crreader.aquila.sortBy.v1',
+  sortDir: 'crreader.aquila.sortDir.v1',
   selectedShelf: 'crreader.aquila.selectedShelf.v1',
   railExpanded: 'crreader.aquila.railExpanded.v1',
   deviceId: 'crreader.aquila.deviceId.v1',
@@ -110,6 +112,8 @@ export function loadBooksFromStorage(): BookRecord[] {
  * - v1: elimina el libro de demostración y anotaciones asociadas.
  * - v2: limpia campos heredados de la antigua integración con Drive y
  *       normaliza libros (quita cloudSyncDisabled, descarta datos demo).
+ * - v3: quita la asignación automática heredada a la estantería "Importados"
+ *       cuando esa estantería no fue creada explícitamente por el usuario.
  */
 export function runStorageMigrations(storage?: StorageLike): number {
   const target: StorageLike | null =
@@ -192,6 +196,34 @@ export function runStorageMigrations(storage?: StorageLike): number {
             return rest;
           })
       );
+    }
+  }
+
+  if (current < 3) {
+    const shelves = read<Array<string | ShelfRecord>>(KEYS.shelves, []);
+    const explicitShelfIds = new Set(
+      Array.isArray(shelves)
+        ? normalizeShelfRecords(shelves).map((s) => normalizeShelfId(s.id || s.name))
+        : []
+    );
+    const legacyImportedShelfId = normalizeShelfId('Importados');
+    if (!explicitShelfIds.has(legacyImportedShelfId)) {
+      const books = read<BookRecord[]>(KEYS.books, []);
+      if (Array.isArray(books)) {
+        write(
+          KEYS.books,
+          books.map((book) => {
+            if (!book || !Array.isArray(book.shelves)) return book;
+            const nextShelves = book.shelves.filter(
+              (name) =>
+                typeof name !== 'string' || normalizeShelfId(name) !== legacyImportedShelfId
+            );
+            return nextShelves.length === book.shelves.length
+              ? book
+              : { ...book, shelves: nextShelves };
+          })
+        );
+      }
     }
   }
 
@@ -306,6 +338,17 @@ export function loadSortPreference<T extends string>(fallback: T): T {
 
 export function saveSortPreference<T extends string>(value: T): void {
   writeJson(KEYS.sortBy, value);
+}
+
+export function loadSortDirectionPreference(
+  fallback: SortDirection = 'desc'
+): SortDirection {
+  const value = readJson<unknown>(KEYS.sortDir, fallback);
+  return value === 'asc' || value === 'desc' ? value : fallback;
+}
+
+export function saveSortDirectionPreference(value: SortDirection): void {
+  writeJson(KEYS.sortDir, value);
 }
 
 export function loadSelectedShelfPreference(fallback = 'Todas'): string {

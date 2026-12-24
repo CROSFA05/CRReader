@@ -179,16 +179,14 @@ export class BrowserFsAdapter implements SyncFileAdapter {
 
   async read(): Promise<string | null> {
     if (!isFileSystemAccessSupported()) return null;
-    try {
-      const handle = await this.getHandle();
-      if (!handle) return null;
-      const granted = await ensurePermission(handle, 'read');
-      if (!granted) return null;
-      const file = await handle.getFile();
-      return await file.text();
-    } catch {
-      return null;
+    const handle = await this.getHandle();
+    if (!handle) return null;
+    const granted = await ensurePermission(handle, 'read');
+    if (!granted) {
+      throw new Error('Permiso denegado para leer el archivo de sincronización.');
     }
+    const file = await handle.getFile();
+    return await file.text();
   }
 
   async write(content: string): Promise<void> {

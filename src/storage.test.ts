@@ -3,6 +3,7 @@ import {
   STORAGE_SCHEMA_KEY,
   STORAGE_SCHEMA_VERSION,
   loadBooksFromStorage,
+  loadShelfRecordsFromStorage,
   mergeBackupState,
   runStorageMigrations,
   type StorageLike,
@@ -104,6 +105,67 @@ describe('migraciones de almacenamiento', () => {
       const books = loadBooksFromStorage();
       expect(books).toHaveLength(1);
       expect(books[0]!.id).toBe('real-1');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: previous,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it('v3 quita la estantería automática Importados sin tocar una creada explícitamente', () => {
+    const legacy = new MemoryStorage();
+    legacy.setItem(STORAGE_SCHEMA_KEY, '2');
+    legacy.setItem(
+      'crreader.aquila.books.v1',
+      JSON.stringify([
+        { ...baseBook, id: 'r1', bookHash: 'hash-1', shelves: ['Importados', 'Real'] },
+      ])
+    );
+    runStorageMigrations(legacy);
+    const legacyBooks = JSON.parse(
+      legacy.getItem('crreader.aquila.books.v1') ?? '[]'
+    ) as BookRecord[];
+    expect(legacyBooks[0]!.shelves).toEqual(['Real']);
+
+    const explicit = new MemoryStorage();
+    explicit.setItem(STORAGE_SCHEMA_KEY, '2');
+    explicit.setItem(
+      'crreader.aquila.books.v1',
+      JSON.stringify([
+        { ...baseBook, id: 'r2', bookHash: 'hash-2', shelves: ['Importados'] },
+      ])
+    );
+    explicit.setItem(
+      'crreader.aquila.shelves.v1',
+      JSON.stringify([
+        {
+          id: 'importados',
+          name: 'Importados',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+    );
+    runStorageMigrations(explicit);
+    const explicitBooks = JSON.parse(
+      explicit.getItem('crreader.aquila.books.v1') ?? '[]'
+    ) as BookRecord[];
+    expect(explicitBooks[0]!.shelves).toEqual(['Importados']);
+  });
+
+  it('una instalación nueva arranca sin libros ni estanterías', () => {
+    const storage = new MemoryStorage();
+    const previous = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: storage,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(loadBooksFromStorage()).toEqual([]);
+      expect(loadShelfRecordsFromStorage()).toEqual([]);
     } finally {
       Object.defineProperty(globalThis, 'localStorage', {
         value: previous,

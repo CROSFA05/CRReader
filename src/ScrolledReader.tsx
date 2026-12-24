@@ -113,17 +113,6 @@ function sanitizeHtml(html: string): string {
   });
 }
 
-function resolveCssValue(value: string, fallback: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return fallback;
-  if (!trimmed.startsWith('var(')) return trimmed;
-  const match = trimmed.match(/var\(\s*([^,)]+)/);
-  const variableName = match?.[1]?.trim();
-  if (!variableName) return fallback;
-  const resolved = getComputedStyle(document.documentElement).getPropertyValue(variableName).trim();
-  return resolved || fallback;
-}
-
 function resolveUrl(url: string, baseHref: string): string {
   try {
     if (/^[a-z]+:/i.test(url)) return url;
@@ -291,12 +280,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const sectionContentRef = useRef<HTMLDivElement | null>(null);
     const blobUrlsRef = useRef<string[]>([]);
     const docRef = useRef<Document | null>(null);
-
-    const resolvedThemeBg = resolveCssValue(themeBg, '#111215');
-    const resolvedThemeFg = resolveCssValue(themeFg, '#f0ece4');
-    const resolvedThemeAccent = resolveCssValue(themeAccent, '#e3b362');
-    const resolvedThemeBorder = resolveCssValue(themeBorder, '#2c2f3a');
-    const resolvedThemeSurface = resolveCssValue(themeSurface, '#17181d');
 
     const bookLike = book as BookLike | null;
     const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
@@ -572,8 +555,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     );
 
     const containerStyle: CSSProperties = {
-      backgroundColor: resolvedThemeBg,
-      color: resolvedThemeFg,
+      backgroundColor: themeBg || 'var(--bg-app)',
+      color: themeFg || 'var(--text-primary)',
       fontFamily: typography.fontFamily,
       fontSize: `${typography.fontSizePx}px`,
       lineHeight: typography.lineHeight,
@@ -583,7 +566,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       <div
         onPointerDown={() => onStagePointerDown?.()}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
-        style={{ backgroundColor: resolvedThemeBg, color: resolvedThemeFg }}
+        style={{
+          backgroundColor: themeBg || 'var(--bg-app)',
+          color: themeFg || 'var(--text-primary)',
+        }}
       >
         <div
           ref={containerRef}
@@ -601,7 +587,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             }}
           >
             {loadingSection ? (
-              <div className="py-8 text-center text-xs" style={{ color: resolvedThemeFg, opacity: 0.5 }}>
+              <div className="py-8 text-center text-xs" style={{ color: themeFg || 'var(--text-primary)', opacity: 0.5 }}>
                 Cargando capítulo {visibleIndex + 1}...
               </div>
             ) : sectionHtml ? (
@@ -611,7 +597,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 dangerouslySetInnerHTML={{ __html: sectionHtml }}
               />
             ) : (
-              <div className="py-8 text-center text-xs" style={{ color: resolvedThemeFg, opacity: 0.5 }}>
+              <div className="py-8 text-center text-xs" style={{ color: themeFg || 'var(--text-primary)', opacity: 0.5 }}>
                 Capítulo vacío
               </div>
             )}
@@ -626,7 +612,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           >
             <div
               className="h-full transition-[width] duration-150"
-              style={{ width: `${overallProgress}%`, backgroundColor: resolvedThemeAccent }}
+              style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
             />
           </div>
         )}
@@ -641,7 +627,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           </button>
         ) : settings.readerShowFooter ? (
           <footer
-            style={{ backgroundColor: resolvedThemeSurface, borderColor: resolvedThemeBorder }}
+            style={{
+              backgroundColor: themeSurface || 'var(--bg-surface)',
+              borderColor: themeBorder || 'var(--border)',
+            }}
             className="relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
           >
             <div className="truncate">
@@ -657,7 +646,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
         <style>{`
           .scrolled-section {
-            color: ${resolvedThemeFg} !important;
+            color: ${themeFg || 'var(--text-primary)'} !important;
             width: 100%;
             max-width: 100%;
             box-sizing: border-box;
@@ -676,9 +665,9 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section h5, .scrolled-section h6 { font-size: 1em !important; font-weight: 700 !important; margin: 0.6em 0 0.3em !important; }
           .scrolled-section strong, .scrolled-section b { font-weight: 700 !important; }
           .scrolled-section em, .scrolled-section i { font-style: italic !important; }
-          .scrolled-section blockquote { margin: 1em 0 !important; padding-left: 1em !important; border-left: 3px solid ${resolvedThemeBorder} !important; }
+          .scrolled-section blockquote { margin: 1em 0 !important; padding-left: 1em !important; border-left: 3px solid ${themeBorder || 'var(--border)'} !important; }
           .scrolled-section code, .scrolled-section pre { font-family: monospace !important; }
-          .scrolled-section a, .scrolled-section a * { color: ${resolvedThemeAccent} !important; }
+          .scrolled-section a, .scrolled-section a * { color: ${themeAccent || 'var(--accent)'} !important; }
           .scrolled-section img, .scrolled-section svg, .scrolled-section video { max-width: 100% !important; height: auto !important; display: block; }
           .scrolled-section mark[data-cr-highlight="true"] { color: inherit !important; border-radius: 2px; }
         `}</style>

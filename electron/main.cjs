@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -134,8 +134,12 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 820,
-    minWidth: 720,
-    minHeight: 520,
+    // La UI cambia a modo movil por debajo de 768 px de ancho. Con 784 px
+    // (768 de contenido + marco de Windows) se puede reducir la ventana todo
+    // lo posible sin activar nunca la UI de Android.
+    useContentSize: true,
+    minWidth: 784,
+    minHeight: 420,
     backgroundColor: '#111215',
     autoHideMenuBar: true,
     webPreferences: {
@@ -159,6 +163,11 @@ function createWindow() {
     if (isAppFileUrl(url)) return;
     event.preventDefault();
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    mainWindow?.webContents.setZoomFactor(1);
+    void mainWindow?.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined);
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
@@ -186,6 +195,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
     registerSyncIpc();
     createWindow();
     app.on('activate', () => {

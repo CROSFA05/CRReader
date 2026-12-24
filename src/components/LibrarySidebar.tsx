@@ -90,55 +90,63 @@ export function LibrarySidebar({
 
               {item.key === 'shelves' && railExpanded && shelvesExpanded && (
                 <div className="space-y-1 border-y border-[var(--border)]/60 bg-black/15 py-2 pr-2 pl-7 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => onSelectShelf('Todas')}
-                    className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition ${
-                      tab === 'shelves' && selectedShelf === 'Todas'
-                        ? 'bg-[var(--accent)]/20 font-semibold text-[var(--accent)]'
-                        : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span>Todas</span>
-                    <span>{activeBooks.filter((b) => !b.completed).length}</span>
-                  </button>
-
-                  {allShelves.map((shelf) => {
-                    const count = activeBooks.filter(
-                      (b) => !b.completed && b.shelves.includes(shelf)
-                    ).length;
-                    return (
-                      <div
-                        key={shelf}
-                        className={`group flex w-full items-center rounded-md transition ${
-                          tab === 'shelves' && selectedShelf === shelf
+                  {allShelves.length === 0 ? (
+                    <div className="px-2 py-1.5 text-[11px] text-[var(--text-muted)]">
+                      Sin estanterías
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onSelectShelf('Todas')}
+                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition ${
+                          tab === 'shelves' && selectedShelf === 'Todas'
                             ? 'bg-[var(--accent)]/20 font-semibold text-[var(--accent)]'
                             : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => onSelectShelf(shelf)}
-                          className="flex min-w-0 flex-1 items-center justify-between px-2 py-1.5 text-left"
-                        >
-                          <span className="truncate">{shelf}</span>
-                          <span className="ml-2 shrink-0">{count}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteShelf(shelf);
-                          }}
-                          title={`Eliminar estantería "${shelf}"`}
-                          aria-label={`Eliminar estantería ${shelf}`}
-                          className="mr-1 rounded px-1 py-0.5 text-[10px] opacity-60 transition hover:bg-red-500/20 hover:text-red-300 group-hover:opacity-100"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    );
-                  })}
+                        <span>Todas</span>
+                        <span>{activeBooks.filter((b) => !b.completed).length}</span>
+                      </button>
+
+                      {allShelves.map((shelf) => {
+                        const count = activeBooks.filter(
+                          (b) => !b.completed && b.shelves.includes(shelf)
+                        ).length;
+                        return (
+                          <div
+                            key={shelf}
+                            className={`group flex w-full items-center rounded-md transition ${
+                              tab === 'shelves' && selectedShelf === shelf
+                                ? 'bg-[var(--accent)]/20 font-semibold text-[var(--accent)]'
+                                : 'text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectShelf(shelf)}
+                              className="flex min-w-0 flex-1 items-center justify-between px-2 py-1.5 text-left"
+                            >
+                              <span className="truncate">{shelf}</span>
+                              <span className="ml-2 shrink-0">{count}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteShelf(shelf);
+                              }}
+                              title={`Eliminar estantería "${shelf}"`}
+                              aria-label={`Eliminar estantería ${shelf}`}
+                              className="mr-1 rounded px-1 py-0.5 text-[10px] opacity-60 transition hover:bg-red-500/20 hover:text-red-300 group-hover:opacity-100"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
 
                   <div className="mt-1.5 flex items-center gap-1 pt-1">
                     <input

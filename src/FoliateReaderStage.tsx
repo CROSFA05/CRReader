@@ -492,12 +492,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
     const isScrollMode = isMobile && typography.flowMode === 'scroll';
 
-    const resolvedThemeBg = resolveCssValue(themeBg, '#111215');
-    const resolvedThemeFg = resolveCssValue(themeFg, '#f0ece4');
-    const resolvedThemeAccent = resolveCssValue(themeAccent, '#e3b362');
-    const resolvedThemeBorder = resolveCssValue(themeBorder, '#2c2f3a');
-    const resolvedThemeSurface = resolveCssValue(themeSurface, '#17181d');
-
     const currentChapterLabel = useMemo(() => {
       const clean = currentTocLabel.replace(/\s+/g, ' ').trim();
       if (
@@ -1329,10 +1323,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       <div
         onPointerDown={() => onStagePointerDown?.()}
         style={{
-          backgroundColor: resolvedThemeBg,
-          color: resolvedThemeFg,
-          ['--accent' as string]: resolvedThemeAccent,
-          ['--border' as string]: resolvedThemeBorder,
+          backgroundColor: themeBg || 'var(--bg-app)',
+          color: themeFg || 'var(--text-primary)',
+          ...(themeAccent.trim().startsWith('var(') ? {} : { ['--accent' as string]: themeAccent }),
+          ...(themeBorder.trim().startsWith('var(') ? {} : { ['--border' as string]: themeBorder }),
         }}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
@@ -1414,7 +1408,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           >
             <div
               className="h-full transition-[width] duration-150"
-              style={{ width: `${overallProgress}%`, backgroundColor: resolvedThemeAccent }}
+              style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
             />
           </div>
         )}
@@ -1430,7 +1424,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             </button>
           ) : settings.readerShowFooter ? (
             <footer
-              style={{ backgroundColor: resolvedThemeSurface, borderColor: resolvedThemeBorder }}
+              style={{
+                backgroundColor: themeSurface || 'var(--bg-surface)',
+                borderColor: themeBorder || 'var(--border)',
+              }}
               className="relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
             >
               <div className="truncate">
