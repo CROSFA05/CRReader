@@ -113,7 +113,10 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
     if (!hasNativeSyncBridge()) return null;
     try {
       const value = await this.bridge().readSyncFile?.();
-      return typeof value === 'string' ? value : null;
+      if (typeof value === 'string') return value;
+      // null/undefined no es "archivo vacío": es una lectura inválida.
+      // Lanzar evita sobrescribir el archivo remoto con estado local incompleto.
+      throw new Error('No se pudo leer el contenido del archivo de sincronización.');
     } catch (err) {
       if (isSyncLinkLostError(err)) this.linked = false;
       throw err;

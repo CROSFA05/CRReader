@@ -1203,6 +1203,27 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 sectionIndex: secIdx,
               });
             };
+            const onSelectionEnd = () => {
+              window.setTimeout(() => {
+                const sel = doc.getSelection();
+                const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+                if (!quote) return;
+                const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
+                const range = sel!.rangeCount > 0 ? sel!.getRangeAt(0) : null;
+                const r = range?.getBoundingClientRect();
+                const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
+                const fr = frameEl?.getBoundingClientRect();
+                const clientX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
+                const clientY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
+                onContextMenuRequestRef.current({
+                  clientX,
+                  clientY,
+                  quote,
+                  cfi: exactCfi,
+                  sectionIndex: secIdx,
+                });
+              }, 120);
+            };
             const onPointerDown = (ev: PointerEvent) => {
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
               const frameRect = frameEl?.getBoundingClientRect();
@@ -1237,11 +1258,15 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             doc.addEventListener('pointerdown', onPointerDown, true);
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
             doc.addEventListener('touchend', onTouchEnd, { passive: true });
+            doc.addEventListener('pointerup', onSelectionEnd);
+            doc.addEventListener('touchend', onSelectionEnd);
             docCleanupsRef.current.push(() => {
               doc.removeEventListener('contextmenu', onContextMenu, true);
               doc.removeEventListener('pointerdown', onPointerDown, true);
               doc.removeEventListener('touchstart', onTouchStart);
               doc.removeEventListener('touchend', onTouchEnd);
+              doc.removeEventListener('pointerup', onSelectionEnd);
+              doc.removeEventListener('touchend', onSelectionEnd);
             });
           }
         }

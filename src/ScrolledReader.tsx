@@ -371,51 +371,55 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const loadBlob = bookLike.loadBlob;
           const resolveHref = (bookLike as any).resolveHref?.bind(bookLike);
           const imgs = Array.from(doc.querySelectorAll('img, image'));
-          for (const el of imgs) {
-            const isSvgImage = el.tagName.toLowerCase() === 'image';
-            const attr = isSvgImage ? 'xlink:href' : 'src';
-            const raw =
-              el.getAttribute(attr) ??
-              el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ??
-              el.getAttribute('src') ??
-              '';
-            if (!raw || /^(data:|blob:|https?:|mailto:)/i.test(raw)) continue;
-            const absHref =
-              typeof resolveHref === 'function'
-                ? resolveHref(raw, baseHref)
-                : resolveUrl(raw, baseHref);
-            const item =
-              manifest.find((m) => m.href === absHref) ??
-              manifest.find((m) => {
-                const href = m.href ?? '';
-                return href !== '' && (absHref.endsWith(href) || href.endsWith(absHref));
-              });
-            const mediaType = item?.mediaType ?? '';
-            if (!loadBlob) continue;
-            try {
-              const blob = await Promise.race([
-                loadBlob(absHref),
-                new Promise<never>((_, reject) =>
-                  window.setTimeout(() => reject(new Error('Tiempo agotado cargando imagen')), 4000)
-                ),
-              ]);
-              const resolvedBlob =
-                blob instanceof Blob
-                  ? blob
-                  : new Blob([blob as BlobPart], mediaType ? { type: mediaType } : undefined);
-              const url = URL.createObjectURL(resolvedBlob);
-              blobUrls.push(url);
-              if (isSvgImage) {
-                el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
-                el.setAttribute('href', url);
-              } else {
-                el.setAttribute('src', url);
-                el.removeAttribute('srcset');
+          // Resolver imágenes en paralelo (con tope por imagen) para no bloquear
+          // el cambio de capítulo esperando una por una.
+          await Promise.allSettled(
+            imgs.map(async (el) => {
+              const isSvgImage = el.tagName.toLowerCase() === 'image';
+              const attr = isSvgImage ? 'xlink:href' : 'src';
+              const raw =
+                el.getAttribute(attr) ??
+                el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ??
+                el.getAttribute('src') ??
+                '';
+              if (!raw || /^(data:|blob:|https?:|mailto:)/i.test(raw)) return;
+              const absHref =
+                typeof resolveHref === 'function'
+                  ? resolveHref(raw, baseHref)
+                  : resolveUrl(raw, baseHref);
+              const item =
+                manifest.find((m) => m.href === absHref) ??
+                manifest.find((m) => {
+                  const href = m.href ?? '';
+                  return href !== '' && (absHref.endsWith(href) || href.endsWith(absHref));
+                });
+              const mediaType = item?.mediaType ?? '';
+              if (!loadBlob) return;
+              try {
+                const blob = await Promise.race([
+                  loadBlob(absHref),
+                  new Promise<never>((_, reject) =>
+                    window.setTimeout(() => reject(new Error('Tiempo agotado cargando imagen')), 4000)
+                  ),
+                ]);
+                const resolvedBlob =
+                  blob instanceof Blob
+                    ? blob
+                    : new Blob([blob as BlobPart], mediaType ? { type: mediaType } : undefined);
+                const url = URL.createObjectURL(resolvedBlob);
+                blobUrls.push(url);
+                if (isSvgImage) {
+                  el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
+                  el.setAttribute('href', url);
+                } else {
+                  el.setAttribute('src', url);
+                  el.removeAttribute('srcset');
+                }
+              } catch (err) {
+                console.warn('No se pudo cargar imagen', absHref, err);
               }
-            } catch (err) {
-              console.warn('No se pudo cargar imagen', absHref, err);
-            }
-          }
+            })
+          );
           const html = sanitizeHtml(extractBodyHtml(doc));
           const entry: LoadedSectionEntry = { html, doc, blobUrls };
           cache.set(index, entry);

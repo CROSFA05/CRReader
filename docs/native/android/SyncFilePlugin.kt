@@ -1,4 +1,4 @@
-package com.crreader.app
+﻿package com.CROsFa05.CRReader
 
 import android.app.Activity
 import android.content.Intent
@@ -13,7 +13,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.FileNotFoundException
 
 /**
- * Puente nativo de sincronización para Android basado en Storage Access Framework.
+ * Puente nativo de sincronizaciÃ³n para Android basado en Storage Access Framework.
  * Expone las mismas operaciones que `NativeSyncBridge` en la web:
  * pickSyncFile, readSyncFile, writeSyncFile, unlinkSyncFile,
  * describeSyncFile y backupSyncFile.
@@ -121,28 +121,24 @@ class SyncFilePlugin : Plugin() {
     fun readSyncFile(call: PluginCall) {
         val uri = getUri()
         if (uri == null) {
-            call.resolve(JSObject())
+            call.reject("No hay un archivo de sincronizaciÃ³n vinculado.")
             return
         }
         try {
-            val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                it.readText()
-            }
-            if (content == null) {
-                call.resolve(JSObject())
-                return
-            }
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("El proveedor no devolviÃ³ el contenido del archivo")
+            val content = stream.bufferedReader().use { it.readText() }
             call.resolve(JSObject().put("content", content))
         } catch (error: FileNotFoundException) {
             // Puede ser un borrado real o un fallo transitorio del proveedor
-            // (Drive sin conexión, etc.): NO se borra el vínculo; la UI deja
-            // de reintentar en esta sesión y lo reintenta al reiniciar.
-            call.reject("No se pudo acceder al archivo de sincronización: el proveedor de la nube no responde o el archivo ya no existe. Si sigue fallando, vuelve a vincularlo en Configuración > Sincronización.", error)
+            // (Drive sin conexiÃ³n, etc.): NO se borra el vÃ­nculo; la UI deja
+            // de reintentar en esta sesiÃ³n y lo reintenta al reiniciar.
+            call.reject("No se pudo acceder al archivo de sincronizaciÃ³n: el proveedor de la nube no responde o el archivo ya no existe. Si sigue fallando, vuelve a vincularlo en ConfiguraciÃ³n > SincronizaciÃ³n.", error)
         } catch (error: SecurityException) {
             clearSyncUri()
-            call.reject("No hay permiso para leer el archivo de sincronización. Vuelve a vincularlo.", error)
+            call.reject("No hay permiso para leer el archivo de sincronizaciÃ³n. Vuelve a vincularlo.", error)
         } catch (error: Exception) {
-            call.reject("No se pudo leer el archivo de sincronización: ${error.message ?: "error desconocido"}", error)
+            call.reject("No se pudo leer el archivo de sincronizaciÃ³n: ${error.message ?: "error desconocido"}", error)
         }
     }
 
@@ -150,7 +146,7 @@ class SyncFilePlugin : Plugin() {
     fun writeSyncFile(call: PluginCall) {
         val uri = getUri()
         if (uri == null) {
-            call.reject("No hay un archivo de sincronización vinculado.")
+            call.reject("No hay un archivo de sincronizaciÃ³n vinculado.")
             return
         }
         val content = call.getString("content") ?: ""
@@ -160,12 +156,12 @@ class SyncFilePlugin : Plugin() {
             } ?: throw IllegalStateException("No se pudo abrir el archivo para escritura")
             call.resolve()
         } catch (error: FileNotFoundException) {
-            call.reject("No se pudo acceder al archivo de sincronización: el proveedor de la nube no responde o el archivo ya no existe. Si sigue fallando, vuelve a vincularlo en Configuración > Sincronización.", error)
+            call.reject("No se pudo acceder al archivo de sincronizaciÃ³n: el proveedor de la nube no responde o el archivo ya no existe. Si sigue fallando, vuelve a vincularlo en ConfiguraciÃ³n > SincronizaciÃ³n.", error)
         } catch (error: SecurityException) {
             clearSyncUri()
-            call.reject("No hay permiso para escribir el archivo de sincronización. Vuelve a vincularlo.", error)
+            call.reject("No hay permiso para escribir el archivo de sincronizaciÃ³n. Vuelve a vincularlo.", error)
         } catch (error: Exception) {
-            call.reject("No se pudo escribir el archivo de sincronización: ${error.message ?: "error desconocido"}", error)
+            call.reject("No se pudo escribir el archivo de sincronizaciÃ³n: ${error.message ?: "error desconocido"}", error)
         }
     }
 
@@ -318,7 +314,7 @@ class SyncFilePlugin : Plugin() {
             result.put("files", files)
             call.resolve(result)
         } catch (error: FileNotFoundException) {
-            call.reject("No se pudo acceder a la carpeta de EPUBs: el proveedor no responde o la carpeta ya no existe. Si sigue fallando, vuelve a vincularla en Configuración > Sincronización.", error)
+            call.reject("No se pudo acceder a la carpeta de EPUBs: el proveedor no responde o la carpeta ya no existe. Si sigue fallando, vuelve a vincularla en ConfiguraciÃ³n > SincronizaciÃ³n.", error)
         } catch (error: SecurityException) {
             clearFolderUri()
             call.reject("No hay permiso para leer la carpeta de EPUBs. Vuelve a vincularla.", error)
@@ -344,7 +340,7 @@ class SyncFilePlugin : Plugin() {
             response.put("dataBase64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
             call.resolve(response)
         } catch (error: FileNotFoundException) {
-            call.reject("El archivo EPUB ya no existe o se movió en la carpeta vinculada.", error)
+            call.reject("El archivo EPUB ya no existe o se moviÃ³ en la carpeta vinculada.", error)
         } catch (error: SecurityException) {
             call.reject("No hay permiso para leer el archivo EPUB. Vuelve a vincular la carpeta.", error)
         } catch (error: Exception) {

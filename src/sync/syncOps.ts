@@ -130,7 +130,10 @@ export async function syncFromFile(
   local: SyncLocalState
 ): Promise<SyncResult> {
   const raw = await adapter.read();
-  if (!raw || !raw.trim()) {
+  if (raw === null) {
+    return { mergedState: local, changed: false, error: 'invalid-remote' };
+  }
+  if (!raw.trim()) {
     return { mergedState: local, changed: false };
   }
   const incoming = parseSyncPayload(raw);
@@ -150,9 +153,13 @@ export async function writeSyncFile(
   local: SyncLocalState
 ): Promise<SyncResult> {
   const raw = await adapter.read();
+  if (raw === null) {
+    // Lectura inválida/no disponible: no sobrescribir un archivo remoto.
+    return { mergedState: local, changed: false, error: 'invalid-remote' };
+  }
   let merged = local;
   let incoming: SyncPayload | null = null;
-  if (raw && raw.trim()) {
+  if (raw.trim()) {
     incoming = parseSyncPayload(raw);
     if (!incoming) {
       // No sobrescribir un archivo dañado o a medio sincronizar por la nube.

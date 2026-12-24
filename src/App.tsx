@@ -482,11 +482,13 @@ export function App() {
   const handleStagePointerDown = useCallback(
     (centerRatio: number) => {
       closeReaderMenus();
-      if (isMobile && centerRatio >= 0.3 && centerRatio <= 0.7) {
+      // En móvil (o cuando el lector está en modo enfoque) el toque central
+      // muestra/oculta los controles flotantes.
+      if ((isMobile || focusMode) && centerRatio >= 0.3 && centerRatio <= 0.7) {
         setMobileReaderUiVisible((v) => !v);
       }
     },
-    [closeReaderMenus, isMobile]
+    [closeReaderMenus, focusMode, isMobile]
   );
 
   useEffect(() => {
@@ -545,13 +547,33 @@ export function App() {
   );
 
   const buildSyncLocalState = useCallback((): SyncLocalState => {
+    let booksToSend = books;
+    const loc = activeLocationRef.current;
+    if (loc && activeBookId && loc.bookId === activeBookId) {
+      const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+      const cfi = liveCfi || loc.cfi || '';
+      const now = new Date().toISOString();
+      booksToSend = books.map((b) =>
+        b.id === activeBookId
+          ? {
+              ...b,
+              locatorCfi: cfi || b.locatorCfi,
+              chapterIndex: loc.chapterIndex,
+              progress: loc.progress,
+              completed: loc.progress >= 100 ? true : b.completed,
+              lastOpenedAt: now,
+              updatedAt: now,
+            }
+          : b
+      );
+    }
     return {
       deviceId,
-      books,
+      books: booksToSend,
       annotations,
       shelves: shelfRecords,
     };
-  }, [deviceId, books, annotations, shelfRecords]);
+  }, [activeBookId, annotations, books, deviceId, shelfRecords]);
 
   useDismissOutside(showDesignPopover, () => setShowDesignPopover(false), designPanelRef, designBtnRef);
   useDismissOutside(showSearchPopover, () => setShowSearchPopover(false), searchPanelRef, searchBtnRef);
@@ -1516,15 +1538,37 @@ export function App() {
     if (!syncLinked || syncBlockedRef.current) return Promise.resolve();
     return queueSyncTask(async () => {
       const latest = syncStateRef.current;
+      // Incluir la posición de lectura activa (puede no haberse volcado aún al estado).
+      let booksToSend = latest.books;
+      const loc = activeLocationRef.current;
+      const bookId = activeBookId;
+      if (loc && bookId && loc.bookId === bookId) {
+        const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+        const cfi = liveCfi || loc.cfi || '';
+        const now = new Date().toISOString();
+        booksToSend = latest.books.map((b) =>
+          b.id === bookId
+            ? {
+                ...b,
+                locatorCfi: cfi || b.locatorCfi,
+                chapterIndex: loc.chapterIndex,
+                progress: loc.progress,
+                completed: loc.progress >= 100 ? true : b.completed,
+                lastOpenedAt: now,
+                updatedAt: now,
+              }
+            : b
+        );
+      }
       const written = await writeSyncFile(syncAdapter, {
         deviceId: latest.deviceId,
-        books: latest.books,
+        books: booksToSend,
         annotations: latest.annotations,
         shelves: latest.shelves,
       });
       if (applySyncResult(written)) setLastSyncAt(new Date().toISOString());
     });
-  }, [applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
+  }, [activeBookId, applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
 
   const pullSyncFromFile = useCallback(() => {
     if (!syncLinked) return Promise.resolve();
@@ -1539,6 +1583,56 @@ export function App() {
       if (applySyncResult(result)) setLastSyncAt(new Date().toISOString());
     });
   }, [applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
+
+  // Guardar la posición de lectura en el registro del libro mientras se lee
+  // (si no, solo se guarda al cerrar el libro y la sync no la ve).
+  useEffect(() => {
+    if (!activeBookId) return;
+    const commit = () => {
+      const loc = activeLocationRef.current;
+      if (!loc || loc.bookId !== activeBookId) return;
+      const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
+      const cfi = liveCfi || loc.cfi || '';
+      const now = new Date().toISOString();
+      setBooks((prev) => {
+        let changed = false;
+        const next = prev.map((b) => {
+          if (b.id !== activeBookId) return b;
+          const nextCfi = cfi || b.locatorCfi || '';
+          if (
+            b.chapterIndex === loc.chapterIndex &&
+            b.progress === loc.progress &&
+            (b.locatorCfi || '') === nextCfi
+          ) {
+            return b;
+          }
+          changed = true;
+          return {
+            ...b,
+            locatorCfi: nextCfi || b.locatorCfi,
+            chapterIndex: loc.chapterIndex,
+            progress: loc.progress,
+            completed: loc.progress >= 100 ? true : b.completed,
+            lastOpenedAt: now,
+            updatedAt: now,
+          };
+        });
+        return changed ? next : prev;
+      });
+    };
+    commit();
+    const id = window.setInterval(commit, 15000);
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') commit();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', commit);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', commit);
+    };
+  }, [activeBookId]);
 
   // Sincronización en segundo plano: al ocultar/cerrar la app (escritorio y móvil).
   // Al volver a mostrar la app se leen cambios hechos externamente en el archivo.
