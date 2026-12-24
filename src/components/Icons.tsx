@@ -24,6 +24,7 @@ export type IconName =
   | 'cloudOff'
   | 'sortAsc'
   | 'sortDesc'
+  | 'close'
   | 'sync';
 
 export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {
@@ -188,6 +189,12 @@ export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; cl
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
           <path d="M7 4v16m0 0-4-4m4 4 4-4M13 7h3M13 12h5M13 17h8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'close':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
         </svg>
       );
     case 'sync':

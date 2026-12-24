@@ -3,6 +3,7 @@ import {
   buildLocalSyncPayload,
   mergeSyncPayload,
   parseSyncPayload,
+  stableStringify,
   type SyncLocalState,
 } from './syncOps';
 
@@ -150,5 +151,66 @@ describe('parseSyncPayload', () => {
     expect(parsed).not.toHaveProperty('customThemes');
     expect(parsed).not.toHaveProperty('settings');
     expect(parsed).not.toHaveProperty('themePrefs');
+  });
+});
+
+describe('progreso entre dispositivos', () => {
+  const book = (over: Record<string, unknown>) => ({
+    id: 'b1',
+    bookHash: 'hash1',
+    title: 'Libro 1',
+    author: 'Autor',
+    shelves: [],
+    favorite: false,
+    progress: 0,
+    chapterIndex: 0,
+    locatorCfi: '',
+    completed: false,
+    updatedAt: '2025-01-02T00:00:00.000Z',
+    ...over,
+  });
+
+  it('una edici?n de metadatos posterior no retrocede el progreso de lectura', () => {
+    const local: SyncLocalState = {
+      ...emptyState,
+      books: [
+        book({
+          title: 'T?tulo viejo',
+          progress: 80,
+          chapterIndex: 7,
+          locatorCfi: 'epubcfi(x)',
+          lastOpenedAt: '2025-01-05T00:00:00.000Z',
+          updatedAt: '2025-01-05T00:00:00.000Z',
+        }) as never,
+      ],
+    };
+    const incoming = {
+      version: 3,
+      deviceId: 'dev-b',
+      exportedAt: '2025-01-06T00:00:00.000Z',
+      books: [
+        book({
+          title: 'T?tulo corregido',
+          progress: 30,
+          chapterIndex: 2,
+          locatorCfi: 'epubcfi(y)',
+          lastOpenedAt: '2025-01-03T00:00:00.000Z',
+          updatedAt: '2025-01-06T00:00:00.000Z',
+        }) as never,
+      ],
+    };
+    const merged = mergeSyncPayload(local, incoming);
+    // Metadatos: gana el m?s reciente. Progreso: gana la lectura m?s reciente.
+    expect(merged.books[0]!.title).toBe('T?tulo corregido');
+    expect(merged.books[0]!.progress).toBe(80);
+    expect(merged.books[0]!.chapterIndex).toBe(7);
+    expect(merged.books[0]!.locatorCfi).toBe('epubcfi(x)');
+  });
+
+  it('stableStringify ignora el orden de claves', () => {
+    expect(stableStringify({ b: 1, a: [{ d: 4, c: 3 }] })).toBe(
+      stableStringify({ a: [{ c: 3, d: 4 }], b: 1 })
+    );
+    expect(stableStringify({ a: 1 })).not.toBe(stableStringify({ a: 2 }));
   });
 });

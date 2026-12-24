@@ -122,7 +122,7 @@ export function HomeView({
 
   if (isEmptyLibrary && onImportClick) {
     return (
-      <main className="p-5">
+      <main className="p-5 pb-28 md:pb-5">
         <section className="rounded-xl border border-dashed border-[var(--border)] p-6 text-center">
           <img
             src={logoUrl}
@@ -147,7 +147,7 @@ export function HomeView({
   }
 
   return (
-    <main className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.08fr_1fr]">
+    <main className="grid grid-cols-1 gap-6 p-5 pb-28 md:pb-5 lg:grid-cols-[1.08fr_1fr]">
       <section>
         <div className="mb-2.5 flex items-center justify-between">
           <h2 className="text-[15px] font-medium text-[var(--text-muted)]">Lecturas recientes</h2>

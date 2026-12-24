@@ -153,6 +153,13 @@ function registerSyncIpc() {
     }
   });
 
+  ipcMain.handle('crreader:open-external', async (_event, url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+      await shell.openExternal(url);
+    }
+    return true;
+  });
+
   ipcMain.handle('crreader:sync:backup', async (_event, previousContent) => {
     if (typeof previousContent !== 'string' || !previousContent.trim()) return;
     try {

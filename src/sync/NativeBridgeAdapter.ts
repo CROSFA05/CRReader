@@ -42,6 +42,12 @@ const SYNC_LINK_LOST_PATTERNS = [
   /no such file/i,
 ];
 
+/** El navegador exige un gesto del usuario para conceder el permiso (FS Access). */
+export function isSyncPermissionError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return /permiso denegado/i.test(message);
+}
+
 /** Error de SAF/Electron que indica que el URI/ruta vinculado ya no sirve. */
 export function isSyncLinkLostError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err ?? '');

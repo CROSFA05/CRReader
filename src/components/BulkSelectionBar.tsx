@@ -30,7 +30,7 @@ export function BulkSelectionBar({
 }: BulkSelectionBarProps) {
   return (
     <div
-           className={`${MENU_SURFACE_CLASS} fixed right-0 bottom-16 left-0 z-40 flex flex-nowrap items-center justify-between gap-3 overflow-x-auto px-4 py-3 text-xs md:right-6 md:bottom-5 md:left-20 md:flex-wrap md:overflow-visible`}
+           className={`${MENU_SURFACE_CLASS} fixed right-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 z-40 flex flex-nowrap items-center justify-between gap-3 overflow-x-auto px-4 py-3 text-xs md:right-6 md:bottom-5 md:left-20 md:flex-wrap md:overflow-visible`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-[var(--accent)]">

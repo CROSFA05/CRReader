@@ -12,4 +12,5 @@ contextBridge.exposeInMainWorld('CRReaderNative', {
   unlinkEpubFolder: () => ipcRenderer.invoke('crreader:folder:unlink'),
   listEpubFolder: () => ipcRenderer.invoke('crreader:folder:list'),
   readEpubFolderFile: (fileRef) => ipcRenderer.invoke('crreader:folder:read', fileRef),
+  openExternalUrl: (url) => ipcRenderer.invoke('crreader:open-external', url),
 });

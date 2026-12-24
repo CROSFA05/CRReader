@@ -266,6 +266,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
   function ScrolledReader(
     {
       book,
+      isMobile,
       initialChapterIndex,
       initialProgress,
       typography,
@@ -312,6 +313,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     const sectionCacheRef = useRef<Map<number, LoadedSectionEntry>>(new Map());
     const sectionInflightRef = useRef<Map<number, Promise<LoadedSectionEntry | null>>>(new Map());
+    const loadQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
     const evictOutsideWindow = useCallback((center: number) => {
       const cache = sectionCacheRef.current;
@@ -348,8 +350,20 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           return Promise.resolve(null);
         }
 
-        const promise = (async (): Promise<LoadedSectionEntry> => {
-          const doc = await createDocument();
+        const runTask = async (): Promise<LoadedSectionEntry> => {
+          let doc: Document | null = null;
+          let lastError: unknown = null;
+          for (let attempt = 0; attempt < 2 && !doc; attempt++) {
+            try {
+              doc = await createDocument();
+            } catch (err) {
+              lastError = err;
+              if (attempt === 0) {
+                await new Promise((r) => window.setTimeout(r, 600));
+              }
+            }
+          }
+          if (!doc) throw lastError ?? new Error('No se pudo crear el documento');
           const blobUrls: string[] = [];
           const baseHref = sec.href ?? sec.id ?? '';
           const manifest = bookLike.resources?.manifest ?? [];
@@ -378,7 +392,12 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             const mediaType = item?.mediaType ?? '';
             if (!loadBlob) continue;
             try {
-              const blob = await loadBlob(absHref);
+              const blob = await Promise.race([
+                loadBlob(absHref),
+                new Promise<never>((_, reject) =>
+                  window.setTimeout(() => reject(new Error('Tiempo agotado cargando imagen')), 4000)
+                ),
+              ]);
               const resolvedBlob =
                 blob instanceof Blob
                   ? blob
@@ -408,15 +427,25 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           });
           evictOutsideWindow(visibleIndexRef.current);
           return entry;
-        })()
-          .catch((err) => {
+        };
+
+        // Cola secuencial: una sola carga a la vez (zip/paginador en WebView
+        // lentos fallaban con cargas concurrentes del mismo archivo).
+        const promise = loadQueueRef.current.then(runTask, runTask).then(
+          (entry) => entry,
+          (err) => {
             console.warn('No se pudo cargar la sección', index, err);
             setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
             return null;
-          })
-          .finally(() => {
-            sectionInflightRef.current.delete(index);
-          });
+          }
+        );
+        loadQueueRef.current = promise.then(
+          () => undefined,
+          () => undefined
+        );
+        promise.finally(() => {
+          sectionInflightRef.current.delete(index);
+        });
 
         inflight.set(index, promise);
         return promise;
@@ -426,7 +455,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     const preloadWindow = useCallback(
       (center: number) => {
-        for (const idx of [center - 1, center, center + 1]) {
+        // El actual primero (entra antes en la cola), luego los vecinos.
+        for (const idx of [center, center - 1, center + 1]) {
           if (idx >= 0 && idx < sectionsCount) void loadSection(idx);
         }
         evictOutsideWindow(center);
@@ -438,6 +468,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     useEffect(() => {
       sectionCacheRef.current.clear();
       sectionInflightRef.current.clear();
+      loadQueueRef.current = Promise.resolve();
       setHtmlByIndex({});
       setFailedIndexes(new Set());
       return () => {
@@ -753,7 +784,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         )}
 
         {focusMode ? (
-          mobileChromeVisible ? null : (
+          mobileChromeVisible || isMobile ? null : (
             <button
               type="button"
               onClick={onToggleFocusMode}

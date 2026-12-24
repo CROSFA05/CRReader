@@ -151,14 +151,48 @@ export function mergeBookRecords(localBooks: BookRecord[], incomingBooks: BookRe
     (merged, current, candidate) => {
       const latestOpened = pickMaxIso(current.lastOpenedAt, candidate.lastOpenedAt);
       const earliestAdded = pickMinIso(current.addedAt, candidate.addedAt);
+      // La posición de lectura viene del registro abierto más recientemente:
+      // una edición de metadatos posterior en otro dispositivo no debe
+      // retroceder el progreso.
+      const currentOpened = toTimestamp(current.lastOpenedAt);
+      const candidateOpened = toTimestamp(candidate.lastOpenedAt);
+      const progressSource =
+        candidateOpened > currentOpened
+          ? candidate
+          : currentOpened > candidateOpened
+            ? current
+            : toTimestamp(candidate.updatedAt) >= toTimestamp(current.updatedAt)
+              ? candidate
+              : current;
+      const rawProgress = Number(progressSource.progress);
+      const progress = Number.isFinite(rawProgress)
+        ? Math.max(0, Math.min(100, rawProgress))
+        : merged.progress;
+      const winnerByUpdatedAt =
+        toTimestamp(candidate.updatedAt) >= toTimestamp(current.updatedAt) ? candidate : current;
+      const completed =
+        progress >= 100
+          ? true
+          : progressSource === winnerByUpdatedAt
+            ? merged.completed === true
+            : progressSource.completed === true || merged.completed === true;
       return {
         ...merged,
         ...(latestOpened ? { lastOpenedAt: latestOpened } : {}),
         ...(earliestAdded ? { addedAt: earliestAdded } : {}),
+        ...(!merged.deletedAt
+          ? {
+              progress,
+              chapterIndex: progressSource.chapterIndex ?? merged.chapterIndex,
+              locatorCfi: progressSource.locatorCfi ?? merged.locatorCfi,
+              completed,
+            }
+          : {}),
       };
     }
   );
 }
+
 
 export function mergeThemePrefs(
   local: SyncedThemePrefs,

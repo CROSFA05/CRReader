@@ -3,6 +3,7 @@ import {
   getDefaultSortDirection,
   normalizeSortDirection,
   normalizeSortField,
+  resolveInitialSort,
   sortBooks,
 } from './librarySort';
 import type { BookRecord } from './types';
@@ -126,5 +127,18 @@ describe('librarySort', () => {
     expect(normalizeSortField('desconocido')).toBe('updatedAt');
     expect(normalizeSortDirection('asc')).toBe('asc');
     expect(normalizeSortDirection('otra', 'desc')).toBe('desc');
+  });
+
+  it('la dirección inicial respeta el criterio guardado si no hay dirección guardada', () => {
+    expect(resolveInitialSort('title', null)).toEqual({ field: 'title', direction: 'asc' });
+    expect(resolveInitialSort('title', 'desc')).toEqual({ field: 'title', direction: 'desc' });
+    expect(resolveInitialSort('updatedAt', undefined)).toEqual({
+      field: 'updatedAt',
+      direction: 'desc',
+    });
+    expect(resolveInitialSort('desconocido', 'asc')).toEqual({
+      field: 'updatedAt',
+      direction: 'asc',
+    });
   });
 });

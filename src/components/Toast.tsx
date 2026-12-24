@@ -33,7 +33,7 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
   if (toasts.length === 0) return null;
   return (
     <div
-      className="pointer-events-none fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-[120] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2"
+      className="pointer-events-none fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-[120] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2 md:bottom-[max(1rem,env(safe-area-inset-bottom,0px))]"
       aria-live="polite"
     >
       {toasts.map((toast) => (

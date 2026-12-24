@@ -340,9 +340,9 @@ export function AppHeader({
               </>
             )}
 
-            {/* ===== Sync (visible en escritorio y móvil, salvo cuando búsqueda abierta en móvil) ===== */}
-            {!(searchOpen && !activeBook) && (
-              <div className="relative">
+            {/* ===== Sync (siempre en escritorio; en móvil se oculta si la búsqueda está abierta) ===== */}
+            {
+              <div className={`relative ${searchOpen && !activeBook ? 'hidden md:block' : ''}`}>
                 <button
                   ref={syncBtnRef}
                   type="button"
@@ -453,7 +453,7 @@ export function AppHeader({
                   </div>
                 )}
               </div>
-            )}
+            }
 
             {/* ===== Móvil: menú "más" (kebab), oculto cuando búsqueda abierta ===== */}
             {!searchOpen && (

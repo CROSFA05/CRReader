@@ -39,23 +39,6 @@ class SyncFilePlugin : Plugin() {
         prefs.edit().remove("folderUri").apply()
     }
 
-    /**
-     * true = el documento existe, false = ya no existe / sin permiso (URI SAF caducado,
-     * archivo movido o borrado en el proveedor, p. ej. Drive), null = no se pudo comprobar.
-     */
-    private fun documentExists(uri: Uri): Boolean? {
-        return try {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { it.moveToFirst() } ?: false
-        } catch (_: FileNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     private fun takePersistablePermissions(uri: Uri, resultData: Intent?, read: Boolean, write: Boolean) {
         val granted = (resultData?.flags ?: 0)
         val canRead = read && (granted and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
@@ -151,9 +134,10 @@ class SyncFilePlugin : Plugin() {
             }
             call.resolve(JSObject().put("content", content))
         } catch (error: FileNotFoundException) {
-            // URI SAF caducado, o el archivo se movió/borró en el proveedor (Drive, etc.).
-            clearSyncUri()
-            call.reject("El archivo de sincronización vinculado ya no existe o se movió. Vuelve a vincularlo en Configuración > Sincronización.", error)
+            // Puede ser un borrado real o un fallo transitorio del proveedor
+            // (Drive sin conexión, etc.): NO se borra el vínculo; la UI deja
+            // de reintentar en esta sesión y lo reintenta al reiniciar.
+            call.reject("No se pudo acceder al archivo de sincronización: el proveedor de la nube no responde o el archivo ya no existe. Si sigue fallando, vuelve a vincularlo en Configuración > Sincronización.", error)
         } catch (error: SecurityException) {
             clearSyncUri()
             call.reject("No hay permiso para leer el archivo de sincronización. Vuelve a vincularlo.", error)
@@ -176,8 +160,7 @@ class SyncFilePlugin : Plugin() {
             } ?: throw IllegalStateException("No se pudo abrir el archivo para escritura")
             call.resolve()
         } catch (error: FileNotFoundException) {
-            clearSyncUri()
-            call.reject("El archivo de sincronización vinculado ya no existe o se movió. Vuelve a vincularlo en Configuración > Sincronización.", error)
+            call.reject("No se pudo acceder al archivo de sincronización: el proveedor de la nube no responde o el archivo ya no existe. Si sigue fallando, vuelve a vincularlo en Configuración > Sincronización.", error)
         } catch (error: SecurityException) {
             clearSyncUri()
             call.reject("No hay permiso para escribir el archivo de sincronización. Vuelve a vincularlo.", error)
@@ -207,13 +190,6 @@ class SyncFilePlugin : Plugin() {
     fun describeSyncFile(call: PluginCall) {
         val uri = getUri()
         if (uri == null) {
-            call.resolve(JSObject())
-            return
-        }
-        if (documentExists(uri) == false) {
-            // No seguir anunciando como vinculado un URI que ya no existe:
-            // eso hacía que la app reintentara la sincronización en bucle.
-            clearSyncUri()
             call.resolve(JSObject())
             return
         }
@@ -267,11 +243,6 @@ class SyncFilePlugin : Plugin() {
     fun describeEpubFolder(call: PluginCall) {
         val uri = getFolderUri()
         if (uri == null) {
-            call.resolve(JSObject())
-            return
-        }
-        if (documentExists(uri) == false) {
-            clearFolderUri()
             call.resolve(JSObject())
             return
         }
@@ -347,8 +318,7 @@ class SyncFilePlugin : Plugin() {
             result.put("files", files)
             call.resolve(result)
         } catch (error: FileNotFoundException) {
-            clearFolderUri()
-            call.reject("La carpeta de EPUBs vinculada ya no existe o se movió. Vuelve a vincularla en Configuración > Sincronización.", error)
+            call.reject("No se pudo acceder a la carpeta de EPUBs: el proveedor no responde o la carpeta ya no existe. Si sigue fallando, vuelve a vincularla en Configuración > Sincronización.", error)
         } catch (error: SecurityException) {
             clearFolderUri()
             call.reject("No hay permiso para leer la carpeta de EPUBs. Vuelve a vincularla.", error)

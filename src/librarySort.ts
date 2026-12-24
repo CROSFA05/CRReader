@@ -40,6 +40,17 @@ export function normalizeSortDirection(
   return value === 'asc' || value === 'desc' ? value : fallback;
 }
 
+export function resolveInitialSort(
+  field: unknown,
+  direction: unknown
+): { field: SortField; direction: SortDirection } {
+  const normalizedField = normalizeSortField(field);
+  return {
+    field: normalizedField,
+    direction: normalizeSortDirection(direction, getDefaultSortDirection(normalizedField)),
+  };
+}
+
 function compareText(a: string, b: string): number {
   return collator.compare(a, b);
 }

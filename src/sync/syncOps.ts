@@ -33,6 +33,24 @@ export interface SyncResult {
   error?: 'invalid-remote';
 }
 
+/** JSON con claves ordenadas: comparar contenido sin importar el orden de claves del archivo. */
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v)).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`;
+}
+
+function stateChanged(a: SyncLocalState, b: SyncLocalState): boolean {
+  return (
+    stableStringify(a.books) !== stableStringify(b.books) ||
+    stableStringify(a.annotations) !== stableStringify(b.annotations) ||
+    stableStringify(a.shelves) !== stableStringify(b.shelves)
+  );
+}
+
 /**
  * Construye el payload de sync a partir del estado local.
  * Solo incluye books, annotations, shelves, customShelves.
@@ -120,11 +138,7 @@ export async function syncFromFile(
     return { mergedState: local, changed: false, error: 'invalid-remote' };
   }
   const merged = mergeSyncPayload(local, incoming);
-  const changed =
-    JSON.stringify(merged.books) !== JSON.stringify(local.books) ||
-    JSON.stringify(merged.annotations) !== JSON.stringify(local.annotations) ||
-    JSON.stringify(merged.shelves) !== JSON.stringify(local.shelves);
-  return { mergedState: merged, changed };
+  return { mergedState: merged, changed: stateChanged(merged, local) };
 }
 
 /**
@@ -148,7 +162,7 @@ export async function writeSyncFile(
   }
   const payload = buildLocalSyncPayload(merged);
   const sameList = (a: unknown[] | undefined, b: unknown[] | undefined) =>
-    JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+    stableStringify(a ?? []) === stableStringify(b ?? []);
   const alreadySynced =
     incoming !== null &&
     sameList(incoming.books, payload.books) &&
@@ -166,11 +180,7 @@ export async function writeSyncFile(
     }
     await adapter.write(JSON.stringify(payload, null, 2));
   }
-  const changed =
-    JSON.stringify(merged.books) !== JSON.stringify(local.books) ||
-    JSON.stringify(merged.annotations) !== JSON.stringify(local.annotations) ||
-    JSON.stringify(merged.shelves) !== JSON.stringify(local.shelves);
-  return { mergedState: merged, changed };
+  return { mergedState: merged, changed: stateChanged(merged, local) };
 }
 
 /**

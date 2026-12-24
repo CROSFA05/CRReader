@@ -134,7 +134,7 @@ export function SettingsView({
 
       {/* ===== Contenido de la sección (escritorio: siempre; móvil: solo si mobileShowContent) ===== */}
       <section
-        className={`min-w-0 max-w-3xl p-4 md:block md:p-6 ${
+        className={`min-w-0 max-w-3xl p-4 pb-28 md:block md:p-6 md:pb-6 ${
           mobileShowContent ? 'block' : 'hidden md:block'
         }`}
       >
@@ -690,7 +690,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 0.1.2</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 1.2.1</div>
                 </div>
               </div>
 
@@ -734,26 +734,30 @@ export function SettingsView({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
+              <a
+                href="https://github.com/CROSFA05/CRReader"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
                   const url = 'https://github.com/CROSFA05/CRReader';
                   const openExternal = (
                     window as unknown as {
                       CRReaderNative?: { openExternalUrl?: (u: string) => void | Promise<void> };
                     }
                   ).CRReaderNative?.openExternalUrl;
-                  if (openExternal) {
-                    void openExternal(url);
-                  } else {
-                    window.open(url, '_blank', 'noopener,noreferrer');
-                  }
+                  if (!openExternal) return; // comportamiento normal del enlace
+                  e.preventDefault();
+                  void Promise.resolve()
+                    .then(() => openExternal(url))
+                    .catch(() => {
+                      window.open(url, '_blank', 'noopener,noreferrer');
+                    });
                 }}
                 className="mt-4 flex min-h-11 items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-black transition active:opacity-80"
               >
                 <SimpleIcon name="download" className="h-4 w-4" />
                 Ver el repositorio en GitHub
-              </button>
+              </a>
             </div>
           </>
         )}

@@ -1453,7 +1453,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
         {!isScrollMode &&
           (focusMode ? (
-            mobileChromeVisible ? null : (
+            mobileChromeVisible || isMobile ? null : (
               <button
                 type="button"
                 onClick={onToggleFocusMode}

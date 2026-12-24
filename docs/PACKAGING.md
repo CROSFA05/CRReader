@@ -131,7 +131,7 @@ Notas:
    Para release: `gradlew.bat assembleRelease` o `bundleRelease` con tu keystore configurada en `android/app/build.gradle` / `android/gradle.properties` (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`). No subas la keystore ni contraseñas al repositorio.
 
 - El plugin usa `ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT` y guarda el URI con permiso persistente, así funciona con archivos locales y con proveedores de nube que expongan SAF (Drive, OneDrive, Dropbox, etc.).
-- Si el URI SAF caduca o el archivo/carpeta se mueve o borra en el proveedor, Android devuelve *FileNotFound* («A requested file or directory could not be found…»). El plugin limpia el URI guardado, `describeSyncFile` deja de anunciar el vínculo y la app pide volver a vincular en **Configuración > Sincronización** en vez de reintentar en bucle. Tras actualizar el plugin hay que recompilar y volver a vincular el archivo y la carpeta.
+- Si el proveedor (Drive, etc.) no responde o el archivo/carpeta se mueve o borra, Android devuelve *FileNotFound* («A requested file or directory could not be found…»). Ese error **no** borra el vínculo (puede ser transitorio: sin conexión): la app deja de reintentar en esa sesión y lo reintenta al reiniciar. Solo un `SecurityException` (permiso revocado) limpia el URI guardado. Si el fallo persiste en cada inicio, vuelve a vincular en **Configuración > Sincronización**. Tras actualizar el plugin hay que recompilar el APK.
 - Si el proveedor de nube no actualiza el archivo en segundo plano, la app sincroniza al abrir, al cerrar un libro, con debounce tras cambios y al ocultar/cerrar la app (`pagehide`, `beforeunload`, `visibilitychange`).
 
 ## Verificación previa

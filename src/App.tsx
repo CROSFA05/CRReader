@@ -101,6 +101,7 @@ import { BrowserFsAdapter } from './sync/BrowserFsAdapter';
 import {
   hasNativeSyncBridge,
   isSyncLinkLostError,
+  isSyncPermissionError,
   NativeBridgeAdapter,
 } from './sync/NativeBridgeAdapter';
 import type { SyncFileAdapter } from './sync/SyncFileAdapter';
@@ -305,6 +306,10 @@ export function App() {
         // El URI/ruta SAF ya no existe: dejar de reintentar hasta volver a vincular.
         setSyncLinked(false);
         syncBlockedRef.current = true;
+      } else if (isSyncPermissionError(err)) {
+        // Sin gesto del usuario el navegador no concede el permiso: no insistir
+        // en segundo plano; el botón «Sincronizar ahora» sí puede pedirlo.
+        syncBlockedRef.current = true;
       }
       reportSyncFailure(
         `No se pudo sincronizar en segundo plano: ${
@@ -353,9 +358,12 @@ export function App() {
   const [sortBy, setSortBy] = useState<SortField>(() =>
     normalizeSortField(loadSortPreference<SortField>('updatedAt'))
   );
-  const [sortDirection, setSortDirection] = useState<SortDirection>(() =>
-    normalizeSortDirection(loadSortDirectionPreference('desc'))
-  );
+  const [sortDirection, setSortDirection] = useState<SortDirection>(() => {
+    const field = normalizeSortField(loadSortPreference<SortField>('updatedAt'));
+    return normalizeSortDirection(
+      loadSortDirectionPreference(getDefaultSortDirection(field))
+    );
+  });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -459,9 +467,15 @@ export function App() {
   }, []);
 
   const handleToggleFocusMode = useCallback(() => {
+    if (isMobile) {
+      // En móvil no existe salir del enfoque: el lector vive en enfoque y
+      // este gesto solo muestra/oculta la barra flotante.
+      setMobileReaderUiVisible((v) => !v);
+      return;
+    }
     setFocusMode((v) => !v);
     setMobileReaderUiVisible(false);
-  }, []);
+  }, [isMobile]);
 
   const handleStagePointerDown = useCallback(
     (centerRatio: number) => {
@@ -1016,8 +1030,9 @@ export function App() {
   );
 
   const handleSortByChange = useCallback((nextSort: SortField) => {
+    // La dirección (asc/desc) se conserva al cambiar de criterio: solo cambia
+    // cuando el usuario pulsa el botón de orden.
     setSortBy(nextSort);
-    setSortDirection(getDefaultSortDirection(nextSort));
   }, []);
 
   const toggleSortDirection = useCallback(() => {
@@ -1318,13 +1333,16 @@ export function App() {
         files.map((file) => ({
           name: file.name,
           getData: async () => (await epubFolderAdapter.readEpub(file)).data,
-        }))
+        })),
+        { skipExisting: true }
       );
       if (!silent) {
         pushToast(
           result.failed > 0
-            ? `Importación de carpeta completada: ${result.imported} importado(s), ${result.failed} con error.`
-            : `Importación de carpeta completada: ${result.imported} libro(s) procesado(s).`,
+            ? `Importación de carpeta completada: ${result.imported} nuevo(s), ${result.skipped} ya en la biblioteca, ${result.failed} con error.`
+            : result.imported > 0
+              ? `Importación de carpeta completada: ${result.imported} libro(s) nuevo(s), ${result.skipped} ya en la biblioteca.`
+              : `Sin novedades: los ${result.skipped} EPUBs de la carpeta ya están en tu biblioteca.`,
           result.failed > 0 ? 'info' : 'success'
         );
       }
@@ -1520,11 +1538,15 @@ export function App() {
     window.addEventListener('pagehide', handleAppHidden);
     window.addEventListener('beforeunload', handleAppHidden);
     window.addEventListener('online', handleOnline);
+    const pullTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void pullSyncFromFile();
+    }, 60000);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handleAppHidden);
       window.removeEventListener('beforeunload', handleAppHidden);
       window.removeEventListener('online', handleOnline);
+      window.clearInterval(pullTimer);
     };
   }, [flushSyncToFile, pullSyncFromFile, syncLinked]);
 
@@ -1641,13 +1663,15 @@ export function App() {
   };
 
   async function importEpubEntries(
-    entries: Array<{ name: string; getData: () => Promise<ArrayBuffer> }>
+    entries: Array<{ name: string; getData: () => Promise<ArrayBuffer> }>,
+    options?: { skipExisting?: boolean }
   ) {
-    if (!entries.length) return { imported: 0, failed: 0 };
+    if (!entries.length) return { imported: 0, failed: 0, skipped: 0 };
     const nextBooks = [...booksRef.current];
     const nextCovers = { ...coversRef.current };
     let imported = 0;
     let failed = 0;
+    let skipped = 0;
 
     setImportProgress({
       active: true,
@@ -1673,6 +1697,18 @@ export function App() {
         try {
           const buffer = await entry.getData();
           const bookHash = await computeSha256Hex(buffer);
+
+          const existingByHash = nextBooks.find((b) => b.bookHash === bookHash);
+          if (
+            existingByHash &&
+            (options?.skipExisting || !existingByHash.deletedAt)
+          ) {
+            // Ya está en la biblioteca (mismo contenido por hash): no se vuelve
+            // a guardar el binario ni a extraer metadatos/portada. En modo
+            // carpeta tampoco se resucita un libro eliminado por el usuario.
+            skipped += 1;
+            continue;
+          }
 
           setImportProgress({
             active: true,
@@ -1767,7 +1803,7 @@ export function App() {
       }
       setCovers(nextCovers);
       setBooks(nextBooks);
-      return { imported, failed };
+      return { imported, failed, skipped };
     } finally {
       setImportProgress({ active: false, current: 0, total: 0, pct: 0, label: '' });
     }
@@ -1776,7 +1812,17 @@ export function App() {
   const handleImportFiles = async (fileList: FileList | null) => {
     if (!fileList?.length) return;
     const files = Array.from(fileList);
-    await importEpubEntries(files.map((file) => ({ name: file.name, getData: () => file.arrayBuffer() })));
+    const result = await importEpubEntries(
+      files.map((file) => ({ name: file.name, getData: () => file.arrayBuffer() }))
+    );
+    if (result.skipped > 0 && result.imported === 0) {
+      pushToast(
+        result.skipped === 1
+          ? 'Ese EPUB ya estaba en tu biblioteca.'
+          : `${result.skipped} EPUBs ya estaban en tu biblioteca.`,
+        'info'
+      );
+    }
   };
 
   const removeBook = async (book: BookRecord) => {
@@ -2497,15 +2543,12 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMobileReaderUiVisible(false);
-                        setFocusMode(false);
-                      }}
-                      aria-label="Salir del modo enfoque"
-                      title="Salir del modo enfoque"
+                      onClick={() => setMobileReaderUiVisible(false)}
+                      aria-label="Ocultar controles"
+                      title="Ocultar controles"
                       className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15"
                     >
-                      <SimpleIcon name="expand" />
+                      <SimpleIcon name="close" />
                     </button>
                   </div>
                 </div>
@@ -2667,7 +2710,7 @@ export function App() {
               }}
             />
           ) : tab === 'completed' ? (
-            <main className="p-6">
+            <main className="p-6 pb-28 md:pb-6">
               {visibleBooks.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
                   <p>Aún no hay libros marcados como completados.</p>
@@ -2684,7 +2727,7 @@ export function App() {
               )}
             </main>
           ) : tab === 'shelves' ? (
-            <main className="p-6">
+            <main className="p-6 pb-28 md:pb-6">
               {selectedShelf === 'Todas' ? (
                 <div className="space-y-8">
                   {groupedShelves.length === 0 ? (
@@ -2716,7 +2759,7 @@ export function App() {
               )}
             </main>
           ) : (
-            <main className="p-6">
+            <main className="p-6 pb-28 md:pb-6">
               <div className="mb-4 flex flex-wrap items-center gap-2 md:hidden">
                 <button
                   type="button"
