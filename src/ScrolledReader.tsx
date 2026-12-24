@@ -56,6 +56,7 @@ export interface ScrolledReaderProps {
   themeBorder: string;
   highlights: AnnotationRecord[];
   focusMode: boolean;
+  mobileChromeVisible?: boolean;
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
   onLocationChange: (chapterIndex: number, progressPct: number, cfi: string) => void;
@@ -68,8 +69,8 @@ export interface ScrolledReaderProps {
     offsetStart?: number;
     offsetEnd?: number;
   }) => void;
-  onStagePointerDown?: () => void;
-  onReaderDocumentInteract?: () => void;
+  onStagePointerDown?: (centerRatio: number) => void;
+  onReaderDocumentInteract?: (centerRatio: number) => void;
 }
 
 interface SectionMeta {
@@ -77,6 +78,12 @@ interface SectionMeta {
   href?: string;
   cfi?: string;
   createDocument?: () => Promise<Document>;
+}
+
+interface LoadedSectionEntry {
+  html: string;
+  doc: Document;
+  blobUrls: string[];
 }
 
 interface BookLike {
@@ -111,6 +118,13 @@ function sanitizeHtml(html: string): string {
     FORBID_ATTR: ['srcdoc'],
     ALLOW_UNKNOWN_PROTOCOLS: false,
   });
+}
+
+function extractBodyHtml(doc: Document): string {
+  const bodyHtml = doc.body?.innerHTML ?? '';
+  if (bodyHtml.trim()) return bodyHtml;
+  const rootHtml = doc.documentElement?.innerHTML ?? '';
+  return rootHtml.trim() ? rootHtml : bodyHtml;
 }
 
 function resolveUrl(url: string, baseHref: string): string {
@@ -263,6 +277,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       themeBorder,
       highlights,
       focusMode,
+      mobileChromeVisible,
       onToggleFocusMode,
       onReady,
       onLocationChange,
@@ -272,14 +287,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     ref
   ) {
     const [visibleIndex, setVisibleIndex] = useState(initialChapterIndex);
-    const [sectionHtml, setSectionHtml] = useState<string>('');
-    const [loadingSection, setLoadingSection] = useState(false);
+    const [htmlByIndex, setHtmlByIndex] = useState<Record<number, string>>({});
+    const [failedIndexes, setFailedIndexes] = useState<ReadonlySet<number>>(new Set());
     const [overallProgress, setOverallProgress] = useState(initialProgress);
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const sectionContentRef = useRef<HTMLDivElement | null>(null);
-    const blobUrlsRef = useRef<string[]>([]);
     const docRef = useRef<Document | null>(null);
+    const visibleIndexRef = useRef(visibleIndex);
+
+    useEffect(() => {
+      visibleIndexRef.current = visibleIndex;
+    }, [visibleIndex]);
 
     const bookLike = book as BookLike | null;
     const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
@@ -291,68 +310,153 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [book, sectionsCount]);
 
-    const loadCurrentSection = useCallback(
-      async (index: number) => {
-        if (!bookLike || index < 0 || index >= sectionsCount) return;
+    const sectionCacheRef = useRef<Map<number, LoadedSectionEntry>>(new Map());
+    const sectionInflightRef = useRef<Map<number, Promise<LoadedSectionEntry | null>>>(new Map());
+
+    const evictOutsideWindow = useCallback((center: number) => {
+      const cache = sectionCacheRef.current;
+      const evicted: number[] = [];
+      for (const [idx, entry] of cache) {
+        if (Math.abs(idx - center) > 1) {
+          entry.blobUrls.forEach((url) => URL.revokeObjectURL(url));
+          cache.delete(idx);
+          evicted.push(idx);
+        }
+      }
+      if (evicted.length > 0) {
+        setHtmlByIndex((prev) => {
+          const next = { ...prev };
+          for (const idx of evicted) delete next[idx];
+          return next;
+        });
+      }
+    }, []);
+
+    const loadSection = useCallback(
+      (index: number): Promise<LoadedSectionEntry | null> => {
+        const cache = sectionCacheRef.current;
+        const cached = cache.get(index);
+        if (cached) return Promise.resolve(cached);
+        const inflight = sectionInflightRef.current;
+        const pending = inflight.get(index);
+        if (pending) return pending;
+
         const sec = sections[index];
-        if (!sec?.createDocument) return;
-        setLoadingSection(true);
-        try {
-          const doc = await sec.createDocument();
-          docRef.current = doc;
-          const baseHref = sec.id ?? sec.href ?? '';
+        const createDocument = sec?.createDocument;
+        if (!bookLike || !createDocument) {
+          setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
+          return Promise.resolve(null);
+        }
+
+        const promise = (async (): Promise<LoadedSectionEntry> => {
+          const doc = await createDocument();
+          const blobUrls: string[] = [];
+          const baseHref = sec.href ?? sec.id ?? '';
           const manifest = bookLike.resources?.manifest ?? [];
           const loadBlob = bookLike.loadBlob;
+          const resolveHref = (bookLike as any).resolveHref?.bind(bookLike);
           const imgs = Array.from(doc.querySelectorAll('img, image'));
           for (const el of imgs) {
-            const attr = el.tagName.toLowerCase() === 'image' ? 'xlink:href' : 'src';
+            const isSvgImage = el.tagName.toLowerCase() === 'image';
+            const attr = isSvgImage ? 'xlink:href' : 'src';
             const raw =
               el.getAttribute(attr) ??
               el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ??
+              el.getAttribute('src') ??
               '';
-            if (!raw || /^(data:|blob:|https?:)/i.test(raw)) continue;
-            const absHref = resolveUrl(raw, baseHref);
-            const item = manifest.find((m) => m.href === absHref);
-            const mediaType = item?.mediaType ?? 'image/jpeg';
+            if (!raw || /^(data:|blob:|https?:|mailto:)/i.test(raw)) continue;
+            const absHref =
+              typeof resolveHref === 'function'
+                ? resolveHref(raw, baseHref)
+                : resolveUrl(raw, baseHref);
+            const item =
+              manifest.find((m) => m.href === absHref) ??
+              manifest.find((m) => {
+                const href = m.href ?? '';
+                return href !== '' && (absHref.endsWith(href) || href.endsWith(absHref));
+              });
+            const mediaType = item?.mediaType ?? '';
             if (!loadBlob) continue;
             try {
               const blob = await loadBlob(absHref);
-              const url = URL.createObjectURL(
-                blob instanceof Blob ? blob : new Blob([blob], { type: mediaType })
-              );
-              blobUrlsRef.current.push(url);
-              if (el.tagName.toLowerCase() === 'image') {
+              const resolvedBlob =
+                blob instanceof Blob
+                  ? blob
+                  : new Blob([blob as BlobPart], mediaType ? { type: mediaType } : undefined);
+              const url = URL.createObjectURL(resolvedBlob);
+              blobUrls.push(url);
+              if (isSvgImage) {
                 el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
                 el.setAttribute('href', url);
               } else {
                 el.setAttribute('src', url);
+                el.removeAttribute('srcset');
               }
             } catch (err) {
               console.warn('No se pudo cargar imagen', absHref, err);
             }
           }
-          const html = sanitizeHtml(doc.body?.innerHTML ?? '');
-          setSectionHtml(html);
-        } catch (err) {
-          console.warn('No se pudo cargar la sección', index, err);
-          setSectionHtml('');
-        } finally {
-          setLoadingSection(false);
-        }
+          const html = sanitizeHtml(extractBodyHtml(doc));
+          const entry: LoadedSectionEntry = { html, doc, blobUrls };
+          cache.set(index, entry);
+          setHtmlByIndex((prev) => (prev[index] === html ? prev : { ...prev, [index]: html }));
+          setFailedIndexes((prev) => {
+            if (!prev.has(index)) return prev;
+            const next = new Set(prev);
+            next.delete(index);
+            return next;
+          });
+          evictOutsideWindow(visibleIndexRef.current);
+          return entry;
+        })()
+          .catch((err) => {
+            console.warn('No se pudo cargar la sección', index, err);
+            setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
+            return null;
+          })
+          .finally(() => {
+            sectionInflightRef.current.delete(index);
+          });
+
+        inflight.set(index, promise);
+        return promise;
       },
-      [bookLike, sections, sectionsCount]
+      [bookLike, sections, evictOutsideWindow]
     );
 
+    const preloadWindow = useCallback(
+      (center: number) => {
+        for (const idx of [center - 1, center, center + 1]) {
+          if (idx >= 0 && idx < sectionsCount) void loadSection(idx);
+        }
+        evictOutsideWindow(center);
+      },
+      [loadSection, sectionsCount, evictOutsideWindow]
+    );
+
+    // Al cambiar de libro se suelta la caché anterior (URLs de imágenes incluidas).
     useEffect(() => {
-      const timer = window.setTimeout(() => {
-        void loadCurrentSection(visibleIndex);
-      }, 0);
+      sectionCacheRef.current.clear();
+      sectionInflightRef.current.clear();
+      setHtmlByIndex({});
+      setFailedIndexes(new Set());
       return () => {
-        window.clearTimeout(timer);
-        for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
-        blobUrlsRef.current = [];
+        for (const entry of sectionCacheRef.current.values()) {
+          entry.blobUrls.forEach((url) => URL.revokeObjectURL(url));
+        }
+        sectionCacheRef.current.clear();
+        sectionInflightRef.current.clear();
       };
-    }, [visibleIndex, loadCurrentSection]);
+    }, [bookLike]);
+
+    useEffect(() => {
+      preloadWindow(visibleIndex);
+    }, [visibleIndex, preloadWindow]);
+
+    useEffect(() => {
+      const entry = sectionCacheRef.current.get(visibleIndex);
+      if (entry) docRef.current = entry.doc;
+    }, [visibleIndex, htmlByIndex]);
 
     useEffect(() => {
       if (containerRef.current) {
@@ -427,7 +531,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
         wrapRangeWithMark(content, offset.start, offset.end, palette.hex, ann.id);
       }
-    }, [sectionHtml, highlights, visibleIndex]);
+    }, [htmlByIndex, highlights, visibleIndex]);
 
     useEffect(() => {
       const content = sectionContentRef.current;
@@ -480,18 +584,20 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         content.removeEventListener('pointerup', onPointerUp);
         content.removeEventListener('touchend', onPointerUp);
       };
-    }, [sectionHtml, visibleIndex, onContextMenuRequest, sections]);
+    }, [htmlByIndex, visibleIndex, onContextMenuRequest, sections]);
 
     const goToSection = useCallback(
       (index: number) => {
         const clamped = Math.max(0, Math.min(sectionsCount - 1, index));
+        // Empezar a cargar ya (anterior, actual y siguiente), sin esperar al render.
+        preloadWindow(clamped);
         if (clamped !== visibleIndex) {
           setVisibleIndex(clamped);
         } else if (containerRef.current) {
           containerRef.current.scrollTop = 0;
         }
       },
-      [visibleIndex, sectionsCount]
+      [visibleIndex, sectionsCount, preloadWindow]
     );
 
     useImperativeHandle(
@@ -554,6 +660,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [goToSection, visibleIndex, sections]
     );
 
+    const currentHtml = htmlByIndex[visibleIndex];
+
     const containerStyle: CSSProperties = {
       backgroundColor: themeBg || 'var(--bg-app)',
       color: themeFg || 'var(--text-primary)',
@@ -564,7 +672,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     return (
       <div
-        onPointerDown={() => onStagePointerDown?.()}
+        onPointerDown={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onStagePointerDown?.(rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5);
+        }}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         style={{
           backgroundColor: themeBg || 'var(--bg-app)',
@@ -581,24 +692,48 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             style={{
               paddingLeft: settings.overrideMargins ? `${typography.horizontalMarginPx}px` : 0,
               paddingRight: settings.overrideMargins ? `${typography.horizontalMarginPx}px` : 0,
-              paddingTop: '1.5rem',
-              paddingBottom: '1.5rem',
+              paddingTop: settings.overrideMargins
+                ? `${Math.max(0, Math.min(60, Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24))}px`
+                : '1.5rem',
+              paddingBottom: settings.overrideMargins
+                ? `${Math.max(0, Math.min(60, Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24))}px`
+                : '1.5rem',
               boxSizing: 'border-box',
             }}
           >
-            {loadingSection ? (
-              <div className="py-8 text-center text-xs" style={{ color: themeFg || 'var(--text-primary)', opacity: 0.5 }}>
-                Cargando capítulo {visibleIndex + 1}...
+            {currentHtml != null ? (
+              currentHtml ? (
+                <div
+                  ref={sectionContentRef}
+                  className="scrolled-section"
+                  dangerouslySetInnerHTML={{ __html: currentHtml }}
+                />
+              ) : (
+                <div className="py-8 text-center text-xs" style={{ color: themeFg || 'var(--text-primary)', opacity: 0.5 }}>
+                  Capítulo vacío
+                </div>
+              )
+            ) : failedIndexes.has(visibleIndex) ? (
+              <div role="alert" className="py-8 text-center text-sm" style={{ color: themeFg || 'var(--text-primary)' }}>
+                <p>No se pudo cargar el capítulo {visibleIndex + 1}.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFailedIndexes((prev) => {
+                      const next = new Set(prev);
+                      next.delete(visibleIndex);
+                      return next;
+                    });
+                    void loadSection(visibleIndex);
+                  }}
+                  className="mt-3 min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-black active:opacity-80"
+                >
+                  Reintentar
+                </button>
               </div>
-            ) : sectionHtml ? (
-              <div
-                ref={sectionContentRef}
-                className="scrolled-section"
-                dangerouslySetInnerHTML={{ __html: sectionHtml }}
-              />
             ) : (
               <div className="py-8 text-center text-xs" style={{ color: themeFg || 'var(--text-primary)', opacity: 0.5 }}>
-                Capítulo vacío
+                Cargando capítulo {visibleIndex + 1}...
               </div>
             )}
           </div>
@@ -618,13 +753,15 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         )}
 
         {focusMode ? (
-          <button
-            type="button"
-            onClick={onToggleFocusMode}
-            className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
-          >
-            Salir de enfoque
-          </button>
+          mobileChromeVisible ? null : (
+            <button
+              type="button"
+              onClick={onToggleFocusMode}
+              className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
+            >
+              Salir de enfoque
+            </button>
+          )
         ) : settings.readerShowFooter ? (
           <footer
             style={{

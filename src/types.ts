@@ -104,6 +104,7 @@ export interface ReaderTypography {
   fontSizePx: number;
   lineHeight: number;
   horizontalMarginPx: number;
+  verticalMarginPx: number;
   paragraphGapPx: number;
   maxWidthPx: number;
   textIndentPx: number;

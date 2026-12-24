@@ -12,7 +12,7 @@ interface HomeViewProps {
   onOpenBook: (book: BookRecord) => void;
   onContextMenu: (e: MouseEvent, book: BookRecord) => void;
   onBookMenuOpen?: (book: BookRecord, rect: DOMRect) => void;
-  onLongPressBook?: (book: BookRecord) => void;
+  onLongPressBook?: (book: BookRecord, rect: DOMRect) => void;
   onImportClick?: () => void;
   onOpenLibrary: () => void;
   onOpenFavorites: () => void;
@@ -34,22 +34,42 @@ export function HomeView({
   onOpenFavorites,
 }: HomeViewProps) {
   const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef<string | null>(null);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    longPressStartRef.current = null;
+  };
+
+  const consumeLongPress = (bookId: string) => {
+    if (longPressFiredRef.current !== bookId) return false;
+    longPressFiredRef.current = null;
+    return true;
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>, book: BookRecord) => {
     if (e.pointerType === 'mouse') return;
     if (!onLongPressBook) return;
     clearLongPress();
+    longPressStartRef.current = { x: e.clientX, y: e.clientY };
+    const rect = e.currentTarget.getBoundingClientRect();
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
-      onLongPressBook(book);
+      longPressFiredRef.current = book.id;
+      onLongPressBook(book, rect);
     }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const start = longPressStartRef.current;
+    if (!start) return;
+    if (Math.abs(e.clientX - start.x) > 12 || Math.abs(e.clientY - start.y) > 12) {
+      clearLongPress();
+    }
   };
 
   const handlePointerUpOrCancel = () => {
@@ -60,9 +80,13 @@ export function HomeView({
     <div className="group relative">
       <button
         type="button"
-        onClick={() => onOpenBook(book)}
+        onClick={() => {
+          if (consumeLongPress(book.id)) return;
+          onOpenBook(book);
+        }}
         onContextMenu={(e) => onContextMenu(e, book)}
         onPointerDown={(e) => handlePointerDown(e, book)}
+        onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
         onPointerLeave={handlePointerUpOrCancel}
@@ -85,9 +109,9 @@ export function HomeView({
             onBookMenuOpen(book, rect);
           }}
           aria-label={`Más opciones para ${book.title}`}
-          className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100"
+          className="absolute top-0.5 right-0.5 flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 active:bg-black/80 md:top-1.5 md:right-1.5 md:h-6 md:w-6 md:opacity-0 md:group-hover:opacity-100"
         >
-          <SimpleIcon name="toc" className="h-3.5 w-3.5" />
+          <SimpleIcon name="toc" className="h-4 w-4 md:h-3.5 md:w-3.5" />
         </button>
       )}
     </div>

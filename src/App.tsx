@@ -17,6 +17,7 @@ import {
   ReaderSearchPopover,
 } from './components/ReaderOverlays';
 import { SettingsView } from './components/SettingsView';
+import { SimpleIcon } from './components/Icons';
 import { ToastViewport, type ToastAction, type ToastMessage, type ToastTone } from './components/Toast';
 import {
   BUILT_IN_THEME_META,
@@ -97,8 +98,13 @@ import {
   normalizeShelfId,
 } from './sync/syncEngine';
 import { BrowserFsAdapter } from './sync/BrowserFsAdapter';
-import { hasNativeSyncBridge, NativeBridgeAdapter } from './sync/NativeBridgeAdapter';
+import {
+  hasNativeSyncBridge,
+  isSyncLinkLostError,
+  NativeBridgeAdapter,
+} from './sync/NativeBridgeAdapter';
 import type { SyncFileAdapter } from './sync/SyncFileAdapter';
+import { createEpubFolderAdapter } from './sync/epubFolder';
 import {
   applyMergedState,
   syncFromFile,
@@ -128,9 +134,19 @@ function createSyncAdapter(): SyncFileAdapter {
 }
 
 export function App() {
+  const isAndroid =
+    typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
   const [books, setBooks] = useState<BookRecord[]>(() => loadBooksFromStorage());
   const [covers, setCovers] = useState<Record<string, string>>({});
+  const booksRef = useRef<BookRecord[]>(books);
+  const coversRef = useRef<Record<string, string>>(covers);
+  useEffect(() => {
+    booksRef.current = books;
+  }, [books]);
+  useEffect(() => {
+    coversRef.current = covers;
+  }, [covers]);
   const [shelfRecords, setShelfRecords] = useState<ShelfRecord[]>(() =>
     loadShelfRecordsFromStorage()
   );
@@ -242,7 +258,11 @@ export function App() {
   }, []);
 
   const [syncAdapter] = useState<SyncFileAdapter>(() => createSyncAdapter());
+  const [epubFolderAdapter] = useState(() => createEpubFolderAdapter());
   const [syncLinked, setSyncLinked] = useState(false);
+  const [epubFolderLinked, setEpubFolderLinked] = useState(false);
+  const [epubFolderName, setEpubFolderName] = useState<string | null>(null);
+  const [epubFolderScanning, setEpubFolderScanning] = useState(false);
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const bgSyncTimerRef = useRef<number | null>(null);
   const syncBlockedRef = useRef(false);
@@ -281,6 +301,11 @@ export function App() {
 
   const queueSyncTask = useCallback((task: () => Promise<void>) => {
     syncQueueRef.current = syncQueueRef.current.then(task, task).catch((err) => {
+      if (isSyncLinkLostError(err)) {
+        // El URI/ruta SAF ya no existe: dejar de reintentar hasta volver a vincular.
+        setSyncLinked(false);
+        syncBlockedRef.current = true;
+      }
       reportSyncFailure(
         `No se pudo sincronizar en segundo plano: ${
           err instanceof Error ? err.message : 'error desconocido'
@@ -350,6 +375,7 @@ export function App() {
   const [readerSearchResults, setReaderSearchResults] = useState<ReaderSearchHit[]>([]);
   const [readerSearching, setReaderSearching] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [mobileReaderUiVisible, setMobileReaderUiVisible] = useState(false);
   const [importProgress, setImportProgress] = useState({
     active: false,
     current: 0,
@@ -399,7 +425,11 @@ export function App() {
   const [typography, setTypography] = useState<ReaderTypography>(() => {
     const saved = loadReaderTypographyFromStorage();
     const value: ReaderTypography = { ...DEFAULT_TYPOGRAPHY, ...saved };
-    value.horizontalMarginPx = Math.max(-20, Math.min(80, value.horizontalMarginPx));
+    value.horizontalMarginPx = Math.max(10, Math.min(50, value.horizontalMarginPx));
+    const verticalMargin = Number(value.verticalMarginPx);
+    value.verticalMarginPx = Number.isFinite(verticalMargin)
+      ? Math.max(0, Math.min(60, verticalMargin))
+      : 24;
     return value;
   });
 
@@ -430,7 +460,24 @@ export function App() {
 
   const handleToggleFocusMode = useCallback(() => {
     setFocusMode((v) => !v);
+    setMobileReaderUiVisible(false);
   }, []);
+
+  const handleStagePointerDown = useCallback(
+    (centerRatio: number) => {
+      closeReaderMenus();
+      if (isMobile && centerRatio >= 0.3 && centerRatio <= 0.7) {
+        setMobileReaderUiVisible((v) => !v);
+      }
+    },
+    [closeReaderMenus, isMobile]
+  );
+
+  useEffect(() => {
+    if (!mobileReaderUiVisible || showDesignPopover || showSearchPopover || showDrawer) return;
+    const timer = window.setTimeout(() => setMobileReaderUiVisible(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [mobileReaderUiVisible, showDesignPopover, showSearchPopover, showDrawer]);
 
   const handleReaderContextMenu = useCallback(
     ({
@@ -566,6 +613,10 @@ export function App() {
         }
       } catch (err) {
         if (cancelled) return;
+        if (isSyncLinkLostError(err)) {
+          setSyncLinked(false);
+          syncBlockedRef.current = true;
+        }
         pushToast(
           `No se pudo leer el archivo de sincronización al iniciar: ${
             err instanceof Error ? err.message : 'error desconocido'
@@ -579,6 +630,29 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncAdapter]);
+
+  const scanEpubFolderRef = useRef<(options?: { silent?: boolean }) => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const linked = await epubFolderAdapter.isLinked().catch(() => false);
+        if (cancelled) return;
+        setEpubFolderLinked(linked);
+        if (!linked) return;
+        const info = await epubFolderAdapter.describe().catch(() => null);
+        if (cancelled) return;
+        setEpubFolderName(info?.name ?? null);
+        await scanEpubFolderRef.current({ silent: true });
+      } catch (err) {
+        if (!cancelled) console.warn('No se pudo inicializar la carpeta de EPUBs', err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [epubFolderAdapter]);
 
   const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
 
@@ -657,6 +731,7 @@ export function App() {
     setReaderSearch('');
     setReaderSearchResults([]);
     setFocusMode(false);
+    setMobileReaderUiVisible(false);
     closeReaderMenus();
 
     if (syncLinked) {
@@ -691,6 +766,10 @@ export function App() {
       );
       closeReaderMenus();
       setLibraryContextMenu((m) => ({ ...m, open: false }));
+      // En pantalla pequeña el lector abre en enfoque; el toque en el centro
+      // muestra los controles flotantes.
+      setMobileReaderUiVisible(false);
+      setFocusMode(isMobile);
       setActiveBookId(book.id);
       setActiveEpubData(null);
       setReaderError(null);
@@ -721,8 +800,74 @@ export function App() {
         setLoadingEpub(false);
       }
     },
-    [closeReaderMenus, pushToast, uploadBookFile]
+    [closeReaderMenus, isMobile, pushToast, uploadBookFile]
   );
+
+  const androidBackHandlerRef = useRef<() => boolean>(() => false);
+
+  useEffect(() => {
+    androidBackHandlerRef.current = () => {
+      if (editingBook) {
+        setEditingBook(null);
+        return true;
+      }
+      if (infoBook) {
+        setInfoBook(null);
+        return true;
+      }
+      if (showCustomThemeModal) {
+        setShowCustomThemeModal(false);
+        return true;
+      }
+      if (libraryContextMenu.open) {
+        setLibraryContextMenu((m) => ({ ...m, open: false }));
+        return true;
+      }
+      if (contextMenu.open) {
+        setContextMenu((m) => ({ ...m, open: false }));
+        return true;
+      }
+      if (showSyncMenu) {
+        setShowSyncMenu(false);
+        return true;
+      }
+      if (showMoreMenu) {
+        setShowMoreMenu(false);
+        return true;
+      }
+      if (showDesignPopover || showSearchPopover || showDrawer) {
+        closeReaderMenus();
+        return true;
+      }
+      if (mobileReaderUiVisible) {
+        setMobileReaderUiVisible(false);
+        return true;
+      }
+      if (activeBookId) {
+        closeReader();
+        return true;
+      }
+      if (selectionMode) {
+        clearSelection();
+        return true;
+      }
+      if (tab !== 'home') {
+        setFavoritesOnly(false);
+        setCompletedOnly(false);
+        setTab('home');
+        return true;
+      }
+      return false;
+    };
+  });
+
+  useEffect(() => {
+    const onAndroidBack = (event: Event) => {
+      if (androidBackHandlerRef.current()) event.preventDefault();
+    };
+    window.addEventListener('crreader:android-back', onAndroidBack);
+    return () => window.removeEventListener('crreader:android-back', onAndroidBack);
+  }, []);
 
   useEffect(() => {
     if (didAutoOpenRef.current) return;
@@ -1151,6 +1296,95 @@ export function App() {
     clearSelection();
   };
 
+  const scanEpubFolder = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = Boolean(options?.silent);
+    if (!epubFolderAdapter.isSupported()) {
+      if (!silent) pushToast('La carpeta de EPUBs no está disponible en esta plataforma.', 'info');
+      return;
+    }
+    const linked = await epubFolderAdapter.isLinked().catch(() => false);
+    if (!linked) {
+      if (!silent) pushToast('No hay una carpeta de EPUBs vinculada.', 'info');
+      return;
+    }
+    setEpubFolderScanning(true);
+    try {
+      const files = await epubFolderAdapter.listEpubs();
+      if (!files.length) {
+        if (!silent) pushToast('No se encontraron EPUBs en la carpeta vinculada.', 'info');
+        return;
+      }
+      const result = await importEpubEntries(
+        files.map((file) => ({
+          name: file.name,
+          getData: async () => (await epubFolderAdapter.readEpub(file)).data,
+        }))
+      );
+      if (!silent) {
+        pushToast(
+          result.failed > 0
+            ? `Importación de carpeta completada: ${result.imported} importado(s), ${result.failed} con error.`
+            : `Importación de carpeta completada: ${result.imported} libro(s) procesado(s).`,
+          result.failed > 0 ? 'info' : 'success'
+        );
+      }
+    } catch (err) {
+      if (isSyncLinkLostError(err)) {
+        setEpubFolderLinked(false);
+        setEpubFolderName(null);
+      }
+      if (!silent) {
+        pushToast(
+          `No se pudo importar la carpeta de EPUBs: ${err instanceof Error ? err.message : 'error desconocido'}`,
+          'error'
+        );
+      } else {
+        console.warn('No se pudo escanear la carpeta de EPUBs al iniciar', err);
+      }
+    } finally {
+      setEpubFolderScanning(false);
+    }
+  }, [epubFolderAdapter, pushToast]);
+
+  useEffect(() => {
+    scanEpubFolderRef.current = scanEpubFolder;
+  }, [scanEpubFolder]);
+
+  const handlePickEpubFolder = useCallback(async () => {
+    if (!epubFolderAdapter.isSupported()) {
+      pushToast('La selección de carpeta no está disponible en esta plataforma.', 'info');
+      return;
+    }
+    try {
+      const picked = await epubFolderAdapter.pick();
+      if (!picked) return;
+      setEpubFolderLinked(true);
+      setEpubFolderName(picked.name);
+      pushToast(`Carpeta vinculada: ${picked.name}`, 'success');
+      await scanEpubFolder({ silent: false });
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return;
+      pushToast(
+        `No se pudo vincular la carpeta de EPUBs: ${err instanceof Error ? err.message : 'error desconocido'}`,
+        'error'
+      );
+    }
+  }, [epubFolderAdapter, pushToast, scanEpubFolder]);
+
+  const handleUnlinkEpubFolder = useCallback(async () => {
+    try {
+      await epubFolderAdapter.unlink();
+      setEpubFolderLinked(false);
+      setEpubFolderName(null);
+      pushToast('Carpeta de EPUBs desvinculada.', 'info');
+    } catch (err) {
+      pushToast(
+        `No se pudo desvincular la carpeta: ${err instanceof Error ? err.message : 'error desconocido'}`,
+        'error'
+      );
+    }
+  }, [epubFolderAdapter, pushToast]);
+
   const handleSyncLink = useCallback(
     async (create = false) => {
       try {
@@ -1350,10 +1584,12 @@ export function App() {
     setLibraryContextMenu({ open: true, x, y, bookId: book.id });
   }, []);
 
-  const handleLongPressBook = useCallback((book: BookRecord) => {
-    setSelectionMode(true);
-    setSelectedBookIds((prev) => (prev.includes(book.id) ? prev : [...prev, book.id]));
-  }, []);
+  const handleLongPressBook = useCallback(
+    (book: BookRecord, rect: DOMRect) => {
+      handleOpenBookMenu(book, rect);
+    },
+    [handleOpenBookMenu]
+  );
 
   const buildWebSearchUrl = (query: string) => {
     const encoded = encodeURIComponent(query.trim());
@@ -1404,56 +1640,60 @@ export function App() {
     setContextMenu((m) => ({ ...m, open: false }));
   };
 
-  const handleImportFiles = async (fileList: FileList | null) => {
-    if (!fileList?.length) return;
-    const files = Array.from(fileList);
-    const nextBooks = [...books];
-    const nextCovers = { ...covers };
+  async function importEpubEntries(
+    entries: Array<{ name: string; getData: () => Promise<ArrayBuffer> }>
+  ) {
+    if (!entries.length) return { imported: 0, failed: 0 };
+    const nextBooks = [...booksRef.current];
+    const nextCovers = { ...coversRef.current };
+    let imported = 0;
+    let failed = 0;
 
     setImportProgress({
       active: true,
       current: 0,
-      total: files.length,
+      total: entries.length,
       pct: 5,
-      label: files[0]?.name ?? 'EPUB',
+      label: entries[0]?.name ?? 'EPUB',
     });
 
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i]!;
-        const basePct = (i / files.length) * 100;
-        const stepSpan = 100 / files.length;
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]!;
+        const basePct = (i / entries.length) * 100;
+        const stepSpan = 100 / entries.length;
         setImportProgress({
           active: true,
           current: i + 1,
-          total: files.length,
+          total: entries.length,
           pct: Math.round(basePct + stepSpan * 0.15),
-          label: `${file.name} · leyendo archivo`,
+          label: `${entry.name} - leyendo archivo`,
         });
 
         try {
-          const buffer = await file.arrayBuffer();
+          const buffer = await entry.getData();
           const bookHash = await computeSha256Hex(buffer);
 
           setImportProgress({
             active: true,
             current: i + 1,
-            total: files.length,
+            total: entries.length,
             pct: Math.round(basePct + stepSpan * 0.45),
-            label: `${file.name} · guardando en IndexedDB`,
+            label: `${entry.name} - guardando en IndexedDB`,
           });
           await saveEpubBinary(bookHash, buffer);
 
           setImportProgress({
             active: true,
             current: i + 1,
-            total: files.length,
+            total: entries.length,
             pct: Math.round(basePct + stepSpan * 0.75),
-            label: `${file.name} · extrayendo metadatos y portada`,
+            label: `${entry.name} - extrayendo metadatos y portada`,
           });
           const { makeBook } = await import('./foliate-js/view.js');
+          const file = new File([buffer], entry.name, { type: 'application/epub+zip' });
           const foliateBook = await withTimeout(makeBook(file), 30000, null);
-          let title = file.name.replace(/\.epub$/i, '');
+          let title = entry.name.replace(/\.epub$/i, '');
           let author = 'Autor desconocido';
           let coverDataUrl: string | undefined;
 
@@ -1462,13 +1702,13 @@ export function App() {
             if (typeof meta?.title === 'string' && meta.title.trim()) {
               title = meta.title.trim();
             } else if (Array.isArray(meta?.title) && typeof meta.title[0] === 'string') {
-              title = meta.title[0].trim();
+              title = (meta.title[0] as string).trim();
             }
 
             if (typeof meta?.creator === 'string' && meta.creator.trim()) {
               author = meta.creator.trim();
             } else if (Array.isArray(meta?.creator) && typeof meta.creator[0] === 'string') {
-              author = meta.creator[0].trim();
+              author = (meta.creator[0] as string).trim();
             } else if (typeof meta?.author === 'string' && meta.author.trim()) {
               author = meta.author.trim();
             }
@@ -1516,20 +1756,27 @@ export function App() {
           };
           if (existsIdx >= 0) nextBooks[existsIdx] = record;
           else nextBooks.unshift(record);
+          imported += 1;
         } catch (err) {
+          failed += 1;
           pushToast(
-            `No se pudo importar "${file.name}": ${
-              err instanceof Error ? err.message : 'archivo no válido'
-            }`,
+            `No se pudo importar "${entry.name}": ${err instanceof Error ? err.message : 'archivo no válido'}`,
             'error'
           );
         }
       }
       setCovers(nextCovers);
       setBooks(nextBooks);
+      return { imported, failed };
     } finally {
       setImportProgress({ active: false, current: 0, total: 0, pct: 0, label: '' });
     }
+  };
+
+  const handleImportFiles = async (fileList: FileList | null) => {
+    if (!fileList?.length) return;
+    const files = Array.from(fileList);
+    await importEpubEntries(files.map((file) => ({ name: file.name, getData: () => file.arrayBuffer() })));
   };
 
   const removeBook = async (book: BookRecord) => {
@@ -1937,6 +2184,7 @@ export function App() {
           syncLinked={syncLinked}
           showSyncMenu={showSyncMenu}
           showMoreMenu={showMoreMenu}
+          isAndroid={isAndroid}
           searchBtnRef={searchBtnRef}
           designBtnRef={designBtnRef}
           drawerBtnRef={drawerBtnRef}
@@ -2108,7 +2356,7 @@ export function App() {
               />
 
               <ReaderDesignPopover
-                open={showDesignPopover && !focusMode}
+                open={showDesignPopover && (!focusMode || mobileReaderUiVisible)}
                 typography={typography}
                 themeOptions={themeOptions}
                 readerThemeId={readerThemeOption.id}
@@ -2122,7 +2370,7 @@ export function App() {
               />
 
               <ReaderSearchPopover
-                open={showSearchPopover && !focusMode}
+                open={showSearchPopover && (!focusMode || mobileReaderUiVisible)}
                 query={readerSearch}
                 searching={readerSearching}
                 hits={searchHits}
@@ -2140,7 +2388,7 @@ export function App() {
               />
 
               <ReaderDrawer
-                open={showDrawer && !focusMode}
+                open={showDrawer && (!focusMode || mobileReaderUiVisible)}
                 drawerTab={drawerTab}
                 namedChaptersToc={namedChaptersToc}
                 annotations={activeAnnotations}
@@ -2181,6 +2429,87 @@ export function App() {
                   if (a.cfi) void readerStageRef.current?.removeAnnotation(a.cfi);
                 }}
               />
+
+              {isMobile && focusMode && mobileReaderUiVisible && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center p-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)]">
+                  <div
+                    role="toolbar"
+                    aria-label="Controles del lector"
+                    className="pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--border)]/80 bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] p-1 shadow-2xl backdrop-blur-md"
+                  >
+                    <button
+                      type="button"
+                      onClick={closeReader}
+                      aria-label="Volver a la biblioteca"
+                      title="Biblioteca"
+                      className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15"
+                    >
+                      <SimpleIcon name="menu" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSearchPopover((v) => !v);
+                        setShowDesignPopover(false);
+                        setShowDrawer(false);
+                        setContextMenu((m) => ({ ...m, open: false }));
+                      }}
+                      aria-label="Buscar en el libro"
+                      title="Buscar en el libro"
+                      className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                        showSearchPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                      }`}
+                    >
+                      <SimpleIcon name="search" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDesignPopover((v) => !v);
+                        setShowSearchPopover(false);
+                        setShowDrawer(false);
+                        setContextMenu((m) => ({ ...m, open: false }));
+                      }}
+                      aria-label="Diseño del lector"
+                      title="Diseño del lector"
+                      className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                        showDesignPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                      }`}
+                    >
+                      <SimpleIcon name="Aa" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerTab('toc');
+                        setShowDrawer((v) => !v);
+                        setShowDesignPopover(false);
+                        setShowSearchPopover(false);
+                        setContextMenu((m) => ({ ...m, open: false }));
+                      }}
+                      aria-label="Índice y notas"
+                      title="Índice y notas"
+                      className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                        showDrawer ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                      }`}
+                    >
+                      <SimpleIcon name="toc" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileReaderUiVisible(false);
+                        setFocusMode(false);
+                      }}
+                      aria-label="Salir del modo enfoque"
+                      title="Salir del modo enfoque"
+                      className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15"
+                    >
+                      <SimpleIcon name="expand" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {loadingEpub ? (
                 <div className="p-8 text-base text-[var(--text-muted)]">Abriendo libro...</div>
@@ -2259,10 +2588,11 @@ export function App() {
                     themeBorder={readerCustom?.border ?? 'var(--border)'}
                     highlights={activeAnnotations}
                     focusMode={focusMode}
+                    mobileChromeVisible={isMobile && focusMode && mobileReaderUiVisible}
                     onToggleFocusMode={handleToggleFocusMode}
                     onReady={handleReaderReady}
-                    onStagePointerDown={closeReaderMenus}
-                    onReaderDocumentInteract={closeReaderMenus}
+                    onStagePointerDown={handleStagePointerDown}
+                    onReaderDocumentInteract={handleStagePointerDown}
                     onContextMenuRequest={handleReaderContextMenu}
                     onLocationChange={handleReaderLocationChange}
                     onError={(message) => {
@@ -2300,10 +2630,18 @@ export function App() {
               onRestoreBackupClick={() => backupInputRef.current?.click()}
               syncLinked={syncLinked}
               lastSyncAt={lastSyncAt}
+              isAndroid={isAndroid}
+              epubFolderSupported={epubFolderAdapter.isSupported()}
+              epubFolderLinked={epubFolderLinked}
+              epubFolderName={epubFolderName}
+              epubFolderScanning={epubFolderScanning}
               onSyncLink={() => void handleSyncLink(false)}
               onSyncCreate={() => void handleSyncLink(true)}
               onSyncUnlink={() => void handleSyncUnlink()}
               onSyncNow={() => void handleSyncNow()}
+              onPickEpubFolder={() => void handlePickEpubFolder()}
+              onUnlinkEpubFolder={() => void handleUnlinkEpubFolder()}
+              onScanEpubFolder={() => void scanEpubFolder()}
               onResetApp={handleResetApp}
             />
           ) : tab === 'home' ? (
@@ -2386,7 +2724,7 @@ export function App() {
                     setFavoritesOnly((v) => !v);
                     setCompletedOnly(false);
                   }}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
                     favoritesOnly
                       ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
                       : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -2400,7 +2738,7 @@ export function App() {
                     setCompletedOnly((v) => !v);
                     setFavoritesOnly(false);
                   }}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
                     completedOnly
                       ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
                       : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'

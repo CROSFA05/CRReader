@@ -88,7 +88,7 @@ export function ReaderContextMenu({
         <button
           type="button"
           onClick={onAddNote}
-          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
         >
           <span>Agregar nota</span>
           <span className="text-[11px] text-[var(--text-muted)]">Notas</span>
@@ -98,7 +98,7 @@ export function ReaderContextMenu({
           type="button"
           disabled={!quote}
           onClick={onWebSearch}
-          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:cursor-not-allowed disabled:opacity-45"
         >
           <span>Buscar en la web</span>
           <span className="text-[11px] text-[var(--accent)] uppercase">{searchEngine}</span>
@@ -108,7 +108,7 @@ export function ReaderContextMenu({
           type="button"
           disabled={!quote || !allowCopy}
           onClick={onCopy}
-          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:cursor-not-allowed disabled:opacity-45"
         >
           <span>Copiar texto</span>
           <span className="text-[11px] text-[var(--text-muted)]">Ctrl+C</span>
@@ -120,8 +120,8 @@ export function ReaderContextMenu({
 
 function SheetHandle() {
   return (
-    <div className="mb-2 flex justify-center md:hidden">
-      <div className="h-1 w-10 rounded-full bg-white/25" />
+    <div className="mb-1 flex h-7 items-center justify-center md:hidden">
+      <div className="h-1.5 w-12 rounded-full bg-white/30" />
     </div>
   );
 }
@@ -153,7 +153,7 @@ export function ReaderDesignPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} no-scrollbar fixed top-2 right-2 bottom-2 left-2 z-40 max-h-[72vh] overflow-y-auto rounded-2xl px-3 py-4 text-xs md:absolute md:top-3 md:right-4 md:bottom-auto md:left-auto md:max-h-[calc(100vh-6rem)] md:w-[300px] md:rounded-xl md:px-4 md:py-5`}
+      className={`${MENU_SURFACE_CLASS} mobile-sheet no-scrollbar fixed inset-x-2 bottom-2 top-auto z-40 max-h-[78vh] overflow-y-auto rounded-2xl px-3 py-4 text-xs md:absolute md:inset-auto md:top-3 md:right-4 md:max-h-[calc(100vh-6rem)] md:w-[300px] md:rounded-xl md:px-4 md:py-5`}
     >
       <SheetHandle />
       <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
@@ -181,7 +181,7 @@ export function ReaderDesignPopover({
               onChange={(e) =>
                 onTypographyChange((t) => ({ ...t, fontSizePx: Number(e.target.value) }))
               }
-              className="w-full accent-[var(--accent)]"
+              className="h-11 w-full accent-[var(--accent)] md:h-auto"
             />
           </div>
 
@@ -201,7 +201,7 @@ export function ReaderDesignPopover({
               onChange={(e) =>
                 onTypographyChange((t) => ({ ...t, lineHeight: Number(e.target.value) }))
               }
-              className="w-full accent-[var(--accent)]"
+              className="h-11 w-full accent-[var(--accent)] md:h-auto"
             />
           </div>
 
@@ -221,7 +221,7 @@ export function ReaderDesignPopover({
               onChange={(e) =>
                 onTypographyChange((t) => ({ ...t, paragraphGapPx: Number(e.target.value) }))
               }
-              className="w-full accent-[var(--accent)]"
+              className="h-11 w-full accent-[var(--accent)] md:h-auto"
             />
           </div>
 
@@ -234,17 +234,43 @@ export function ReaderDesignPopover({
             </div>
             <input
               type="range"
-              min={0}
-              max={60}
+              min={10}
+              max={50}
               step={1}
-              value={Math.max(0, Math.min(60, typography.horizontalMarginPx))}
+              value={Math.max(10, Math.min(50, typography.horizontalMarginPx))}
               onChange={(e) =>
                 onTypographyChange((t) => ({
                   ...t,
-                  horizontalMarginPx: Number(e.target.value),
+                  horizontalMarginPx: Math.max(10, Math.min(50, Number(e.target.value))),
                 }))
               }
-              className="w-full accent-[var(--accent)]"
+              className="h-11 w-full accent-[var(--accent)] md:h-auto"
+            />
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[var(--text-muted)]">Margen vertical</span>
+              <span className="font-mono font-semibold text-[var(--accent)]">
+                {Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={60}
+              step={1}
+              value={Math.max(
+                0,
+                Math.min(60, Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24)
+              )}
+              onChange={(e) =>
+                onTypographyChange((t) => ({
+                  ...t,
+                  verticalMarginPx: Math.max(0, Math.min(60, Number(e.target.value))),
+                }))
+              }
+              className="h-11 w-full accent-[var(--accent)] md:h-auto"
             />
           </div>
         </div>
@@ -259,7 +285,7 @@ export function ReaderDesignPopover({
                   key={o.label}
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, fontFamily: o.value }))}
-                  className={`rounded-lg border px-2 py-1 text-left transition ${
+                  className={`min-h-11 rounded-lg border px-3 py-2.5 text-left text-sm transition active:bg-white/10 md:min-h-0 md:py-1 md:text-xs ${
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent)]/15 font-semibold text-[var(--accent)]'
                       : 'border-[var(--border)] bg-[var(--bg-card)]/70 hover:bg-white/5'
@@ -283,7 +309,7 @@ export function ReaderDesignPopover({
                 type="button"
                 data-theme-swatch={t.id}
                 onClick={() => onSelectReaderTheme(t.id)}
-                className={`theme-swatch-card rounded-lg border px-2 py-1 text-left font-medium transition ${
+                className={`theme-swatch-card min-h-11 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition active:bg-white/10 md:min-h-0 md:py-1 md:text-xs ${
                   readerThemeId === t.id
                     ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
                     : 'border-[var(--border)] opacity-85 hover:opacity-100'
@@ -302,7 +328,7 @@ export function ReaderDesignPopover({
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
                     typography.columns === 1
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -313,7 +339,7 @@ export function ReaderDesignPopover({
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
                     typography.columns === 2
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -335,7 +361,7 @@ export function ReaderDesignPopover({
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
                     typography.flowMode === 'paginated'
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -346,7 +372,7 @@ export function ReaderDesignPopover({
                 <button
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
-                  className={`flex items-center justify-center gap-2 rounded-md py-1 text-[11px] font-medium transition ${
+                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
                     typography.flowMode === 'scroll'
                       ? 'bg-[var(--accent)] text-black'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -389,7 +415,7 @@ export function ReaderSearchPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} fixed right-2 bottom-2 left-2 z-40 max-h-[72vh] overflow-y-auto rounded-2xl p-3 text-xs md:absolute md:top-3 md:right-14 md:bottom-auto md:left-auto md:max-h-none md:w-80 md:overflow-visible md:rounded-xl md:p-3.5`}
+      className={`${MENU_SURFACE_CLASS} mobile-sheet fixed right-2 bottom-2 left-2 z-40 max-h-[72vh] overflow-y-auto rounded-2xl p-3 text-xs md:absolute md:top-3 md:right-14 md:bottom-auto md:left-auto md:max-h-none md:w-80 md:overflow-visible md:rounded-xl md:p-3.5`}
     >
       <SheetHandle />
       <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
@@ -474,7 +500,7 @@ export function ReaderDrawer({
     <aside
       ref={drawerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} fixed right-2 bottom-2 left-2 z-40 flex max-h-[78vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:right-4 md:bottom-auto md:left-auto md:max-h-[calc(100vh-6rem)] md:w-[350px] md:rounded-xl`}
+      className={`${MENU_SURFACE_CLASS} mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[78vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:right-4 md:bottom-auto md:left-auto md:max-h-[calc(100vh-6rem)] md:w-[350px] md:rounded-xl`}
     >
       <div className="px-3 pt-2 md:hidden">
         <SheetHandle />
@@ -491,7 +517,7 @@ export function ReaderDrawer({
               key={k}
               type="button"
               onClick={() => onTabChange(k)}
-              className={`rounded-md py-1.5 font-medium transition ${
+              className={`min-h-11 rounded-md py-2.5 font-medium transition active:bg-white/10 md:min-h-0 md:py-1.5 ${
                 drawerTab === k
                   ? 'bg-[var(--accent)] font-semibold text-black shadow-sm'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -517,7 +543,7 @@ export function ReaderDrawer({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigateToc(item.href)}
-                  className="block w-full rounded-lg px-3 py-2 text-left text-[13px] transition hover:bg-white/10"
+                  className="block min-h-11 w-full rounded-lg px-3 py-3 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-[13px]"
                 >
                   {item.label}
                 </button>
@@ -550,17 +576,23 @@ export function ReaderDrawer({
                       key={c}
                       type="button"
                       onClick={() => onNoteColorChange(c)}
-                      className={`h-4 w-4 rounded-full border border-black/40 transition ${
-                        noteColor === c ? 'scale-110 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: HIGHLIGHT_PALETTE[c].hex }}
-                    />
+                      aria-label={`Color ${HIGHLIGHT_PALETTE[c].label}`}
+                      aria-pressed={noteColor === c}
+                      className="flex h-11 w-11 items-center justify-center rounded-full transition active:bg-white/15 md:h-9 md:w-9"
+                    >
+                      <span
+                        className={`block h-5 w-5 rounded-full border border-black/40 transition ${
+                          noteColor === c ? 'scale-110 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: HIGHLIGHT_PALETTE[c].hex }}
+                      />
+                    </button>
                   ))}
                 </div>
                 <button
                   type="button"
                   onClick={onSaveNote}
-                  className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-black"
+                  className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-black active:opacity-80 md:min-h-0 md:py-1.5 md:text-xs"
                 >
                   Guardar
                 </button>
@@ -586,14 +618,14 @@ export function ReaderDrawer({
                   <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                     <button
                       type="button"
-                      className="hover:text-[var(--accent)]"
+                      className="min-h-11 px-3 py-2 hover:text-[var(--accent)] active:bg-white/10 md:min-h-0 md:py-1"
                       onClick={() => onJumpToAnnotation(a)}
                     >
                       Ir
                     </button>
                     <button
                       type="button"
-                      className="hover:text-red-400"
+                      className="min-h-11 px-3 py-2 hover:text-red-400 active:bg-white/10 md:min-h-0 md:py-1"
                       onClick={() => onDeleteAnnotation(a)}
                     >
                       Borrar

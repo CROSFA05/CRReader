@@ -213,45 +213,49 @@ export function LibrarySidebar({
       </aside>
 
       {/* ===== Barra inferior móvil (< md) ===== */}
-      <nav className="fixed right-0 bottom-0 left-0 z-30 flex h-16 items-stretch border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur-md md:hidden">
+      <nav aria-label="Navegación principal" className="mobile-bottom-nav fixed right-0 bottom-0 left-0 z-30 flex items-stretch border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur-md md:hidden">
         <button
           type="button"
           onClick={() => onSelectNav('home')}
-          className={`flex flex-1 flex-col items-center justify-center gap-1 transition ${
-            tab === 'home' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+          aria-current={tab === 'home' ? 'page' : undefined}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
+            tab === 'home' ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`}
         >
-          <SimpleIcon name="home" className="h-5 w-5" />
+          <SimpleIcon name="home" className="h-6 w-6" />
           <span className="text-[11px] font-medium">Inicio</span>
         </button>
         <button
           type="button"
           onClick={() => onSelectNav('all')}
-          className={`flex flex-1 flex-col items-center justify-center gap-1 transition ${
-            tab === 'all' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+          aria-current={tab === 'all' && !favoritesOnly ? 'page' : undefined}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
+            tab === 'all' ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`}
         >
-          <SimpleIcon name="books" className="h-5 w-5" />
+          <SimpleIcon name="books" className="h-6 w-6" />
           <span className="text-[11px] font-medium">Biblioteca</span>
         </button>
         <button
           type="button"
           onClick={() => onSelectNav('shelves')}
-          className={`flex flex-1 flex-col items-center justify-center gap-1 transition ${
-            tab === 'shelves' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+          aria-current={tab === 'shelves' ? 'page' : undefined}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
+            tab === 'shelves' ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`}
         >
-          <SimpleIcon name="shelves" className="h-5 w-5" />
+          <SimpleIcon name="shelves" className="h-6 w-6" />
           <span className="text-[11px] font-medium">Estanterías</span>
         </button>
         <button
           type="button"
           onClick={onSelectSettings}
-          className={`flex flex-1 flex-col items-center justify-center gap-1 transition ${
-            tab === 'settings' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+          aria-current={tab === 'settings' ? 'page' : undefined}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
+            tab === 'settings' ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`}
         >
-          <SimpleIcon name="settings" className="h-5 w-5" />
+          <SimpleIcon name="settings" className="h-6 w-6" />
           <span className="text-[11px] font-medium">Configuración</span>
         </button>
       </nav>

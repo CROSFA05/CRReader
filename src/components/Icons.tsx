@@ -221,13 +221,13 @@ export function ToggleRow({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-8 w-14 shrink-0 rounded-full transition md:h-7 md:w-12 ${
+        className={`relative flex h-11 w-16 shrink-0 items-center self-center rounded-full transition active:opacity-80 md:h-7 md:w-12 ${
           checked ? 'bg-[var(--accent)]' : 'bg-white/20'
         }`}
       >
         <span
           className={`block h-6 w-6 rounded-full bg-black transition md:h-5 md:w-5 ${
-            checked ? 'translate-x-7 md:translate-x-6' : 'translate-x-1'
+            checked ? 'translate-x-9 md:translate-x-6' : 'translate-x-1'
           }`}
         />
       </button>
@@ -247,7 +247,7 @@ export function MenuCloseButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="flex h-7 w-7 items-center justify-center rounded-md text-xs text-[var(--text-muted)] transition hover:bg-white/10 hover:text-[var(--text-primary)]"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xs text-[var(--text-muted)] transition hover:bg-white/10 active:bg-white/15 hover:text-[var(--text-primary)] md:h-7 md:w-7"
     >
       ✕
     </button>

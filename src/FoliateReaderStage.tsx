@@ -70,10 +70,11 @@ export interface FoliateReaderStageProps {
   themeBorder: string;
   highlights: AnnotationRecord[];
   focusMode: boolean;
+  mobileChromeVisible?: boolean;
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
-  onStagePointerDown?: () => void;
-  onReaderDocumentInteract?: () => void;
+  onStagePointerDown?: (centerRatio: number) => void;
+  onReaderDocumentInteract?: (centerRatio: number) => void;
   onContextMenuRequest: (payload: {
     clientX: number;
     clientY: number;
@@ -144,6 +145,12 @@ function getPaletteEntry(color?: HighlightColor | string) {
     fg: entry.fg,
     fillOpacity: entry.fillOpacity,
   };
+}
+
+function clampVerticalMarginPx(typography: ReaderTypography, overrideMargins: boolean): number {
+  if (!overrideMargins) return 0;
+  const value = Number(typography.verticalMarginPx);
+  return Number.isFinite(value) ? Math.max(0, Math.min(60, value)) : 24;
 }
 
 function resolveCssValue(value: string, fallback: string): string {
@@ -287,14 +294,17 @@ function applyReaderThemeToDoc(
           ? `margin-left: ${typography.horizontalMarginPx}px !important;
              margin-right: ${typography.horizontalMarginPx}px !important;
              width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
-             padding: 0 !important;`
+             padding: 0 !important;
+             padding-top: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;
+             padding-bottom: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;`
           : `margin: 0 !important;
-             padding: ${overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;`
+             padding: ${overrideMargins ? `${clampVerticalMarginPx(typography, overrideMargins)}px ${typography.horizontalMarginPx}px` : '0'} !important;`
       }
       box-sizing: border-box !important;
     }
     img, svg, video, canvas {
       max-width: 100% !important;
+      height: auto !important;
       max-height: 100% !important;
       object-fit: contain;
     }
@@ -327,11 +337,23 @@ function applyReaderThemeToDoc(
         'important'
       );
       doc.body.style.setProperty('padding', '0', 'important');
+      doc.body.style.setProperty(
+        'padding-top',
+        `${clampVerticalMarginPx(typography, overrideMargins)}px`,
+        'important'
+      );
+      doc.body.style.setProperty(
+        'padding-bottom',
+        `${clampVerticalMarginPx(typography, overrideMargins)}px`,
+        'important'
+      );
     } else {
       doc.body.style.setProperty('margin', '0', 'important');
       doc.body.style.setProperty(
         'padding',
-        overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0',
+        overrideMargins
+          ? `${clampVerticalMarginPx(typography, overrideMargins)}px ${typography.horizontalMarginPx}px`
+          : '0',
         'important'
       );
       doc.body.style.removeProperty('width');
@@ -404,6 +426,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       themeBorder,
       highlights,
       focusMode,
+      mobileChromeVisible,
       onToggleFocusMode,
       onReady,
       onStagePointerDown,
@@ -994,9 +1017,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                   ? `margin-left: ${typography.horizontalMarginPx}px !important;
                      margin-right: ${typography.horizontalMarginPx}px !important;
                      width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
-                     padding: 0 !important;`
+                     padding: 0 !important;
+                     padding-top: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;
+                     padding-bottom: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;`
                   : `margin: 0 !important;
-                     padding: ${overrideMargins ? `0 ${typography.horizontalMarginPx}px` : '0'} !important;`
+                     padding: ${overrideMargins ? `${clampVerticalMarginPx(typography, overrideMargins)}px ${typography.horizontalMarginPx}px` : '0'} !important;`
               }
               box-sizing: border-box !important;
             }
@@ -1019,6 +1044,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             }
             img, svg, video, canvas {
               max-width: 100% !important;
+              height: auto !important;
               max-height: 100% !important;
               object-fit: contain;
             }
@@ -1177,7 +1203,15 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 sectionIndex: secIdx,
               });
             };
-            const onPointerDown = () => onReaderDocumentInteractRef.current?.();
+            const onPointerDown = (ev: PointerEvent) => {
+              const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
+              const frameRect = frameEl?.getBoundingClientRect();
+              const stageRect = element.getBoundingClientRect();
+              const absoluteX = (frameRect?.left ?? stageRect.left) + ev.clientX;
+              const ratio =
+                stageRect.width > 0 ? (absoluteX - stageRect.left) / stageRect.width : 0.5;
+              onReaderDocumentInteractRef.current?.(ratio);
+            };
 
             let touchStartX = 0;
             let touchStartY = 0;
@@ -1321,7 +1355,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
     return (
       <div
-        onPointerDown={() => onStagePointerDown?.()}
+        onPointerDown={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onStagePointerDown?.(rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5);
+        }}
         style={{
           backgroundColor: themeBg || 'var(--bg-app)',
           color: themeFg || 'var(--text-primary)',
@@ -1369,6 +1406,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             themeBorder={themeBorder}
             highlights={highlights}
             focusMode={focusMode}
+            mobileChromeVisible={mobileChromeVisible}
             onToggleFocusMode={onToggleFocusMode}
             onReady={onReady}
             onLocationChange={onLocationChange}
@@ -1415,13 +1453,15 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
         {!isScrollMode &&
           (focusMode ? (
-            <button
-              type="button"
-              onClick={onToggleFocusMode}
-              className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
-            >
-              Salir de enfoque
-            </button>
+            mobileChromeVisible ? null : (
+              <button
+                type="button"
+                onClick={onToggleFocusMode}
+                className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
+              >
+                Salir de enfoque
+              </button>
+            )
           ) : settings.readerShowFooter ? (
             <footer
               style={{

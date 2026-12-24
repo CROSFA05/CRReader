@@ -1,5 +1,13 @@
 import type { SyncFileAdapter } from './SyncFileAdapter';
 
+export interface NativeEpubFolderFile {
+  name: string;
+  path?: string;
+  uri?: string;
+  lastModified?: number;
+  size?: number;
+}
+
 export interface NativeSyncBridge {
   pickSyncFile?: (options?: { create?: boolean }) => Promise<{ name?: string } | null>;
   readSyncFile?: () => Promise<string | null>;
@@ -7,12 +15,37 @@ export interface NativeSyncBridge {
   unlinkSyncFile?: () => Promise<void>;
   describeSyncFile?: () => Promise<{ name: string; lastModified?: number } | null>;
   backupSyncFile?: (content: string) => Promise<void>;
+  pickEpubFolder?: () => Promise<{ name?: string } | null>;
+  describeEpubFolder?: () => Promise<{ name?: string } | null>;
+  unlinkEpubFolder?: () => Promise<void>;
+  listEpubFolder?: () => Promise<NativeEpubFolderFile[]>;
+  readEpubFolderFile?: (fileRef: {
+    path?: string;
+    uri?: string;
+    name?: string;
+  }) => Promise<{ dataBase64: string; name: string } | null>;
+  openExternalUrl?: (url: string) => void | Promise<void>;
 }
 
 declare global {
   interface Window {
     CRReaderNative?: NativeSyncBridge;
   }
+}
+
+const SYNC_LINK_LOST_PATTERNS = [
+  /ya no existe/i,
+  /se movi[óo]/i,
+  /vuelve a vincular/i,
+  /could not be found/i,
+  /FileNotFound/i,
+  /no such file/i,
+];
+
+/** Error de SAF/Electron que indica que el URI/ruta vinculado ya no sirve. */
+export function isSyncLinkLostError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return SYNC_LINK_LOST_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 export function hasNativeSyncBridge(): boolean {
@@ -72,8 +105,13 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
 
   async read(): Promise<string | null> {
     if (!hasNativeSyncBridge()) return null;
-    const value = await this.bridge().readSyncFile?.();
-    return typeof value === 'string' ? value : null;
+    try {
+      const value = await this.bridge().readSyncFile?.();
+      return typeof value === 'string' ? value : null;
+    } catch (err) {
+      if (isSyncLinkLostError(err)) this.linked = false;
+      throw err;
+    }
   }
 
   async write(content: string): Promise<void> {
@@ -81,7 +119,12 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
     if (!bridge.writeSyncFile) {
       throw new Error('El puente nativo no permite escribir el archivo de sincronización.');
     }
-    await bridge.writeSyncFile(content);
+    try {
+      await bridge.writeSyncFile(content);
+    } catch (err) {
+      if (isSyncLinkLostError(err)) this.linked = false;
+      throw err;
+    }
   }
 
   async backup(content: string): Promise<void> {

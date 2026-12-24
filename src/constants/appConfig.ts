@@ -13,7 +13,8 @@ export type SettingsSection =
   | 'personalization'
   | 'backup'
   | 'cloud'
-  | 'experimental';
+  | 'experimental'
+  | 'about';
 
 export type ReaderDrawerTab = 'toc' | 'notes';
 export type NavKey = LibraryTab | 'favorites';
@@ -75,6 +76,7 @@ export const DEFAULT_TYPOGRAPHY: ReaderTypography = {
   fontSizePx: 20,
   lineHeight: 1.8,
   horizontalMarginPx: 20,
+  verticalMarginPx: 24,
   paragraphGapPx: 18,
   maxWidthPx: 820,
   textIndentPx: 0,

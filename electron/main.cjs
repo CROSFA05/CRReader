@@ -20,6 +20,34 @@ function backupPath() {
   return path.join(app.getPath('userData'), 'backups', 'crreader-sync.backup.json');
 }
 
+function epubFolderStatePath() {
+  return path.join(app.getPath('userData'), 'epub-folder.json');
+}
+
+function loadEpubFolderState() {
+  try {
+    const raw = fs.readFileSync(epubFolderStatePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.folderPath === 'string' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveEpubFolderState(state) {
+  try {
+    fs.mkdirSync(path.dirname(epubFolderStatePath()), { recursive: true });
+    fs.writeFileSync(epubFolderStatePath(), JSON.stringify(state, null, 2), 'utf8');
+  } catch (error) {
+    console.error('No se pudo guardar la carpeta de EPUBs', error);
+  }
+}
+
+function getEpubFolderPath() {
+  const state = loadEpubFolderState();
+  return typeof state.folderPath === 'string' && state.folderPath ? state.folderPath : null;
+}
+
 function loadState() {
   try {
     const raw = fs.readFileSync(statePath(), 'utf8');
@@ -59,6 +87,11 @@ function writeTextFile(filePath, content) {
       } catch {}
     }
   }
+}
+
+function isPathInside(parentDir, candidatePath) {
+  const relative = path.relative(parentDir, candidatePath);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
 function registerSyncIpc() {
@@ -127,6 +160,80 @@ function registerSyncIpc() {
     } catch (error) {
       console.warn('No se pudo guardar el respaldo de sincronización', error);
     }
+  });
+
+  ipcMain.handle('crreader:folder:pick', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Seleccionar carpeta de EPUBs',
+      properties: ['openDirectory'],
+    });
+    if (result.canceled) return null;
+    const folderPath = result.filePaths && result.filePaths[0];
+    if (!folderPath) return null;
+    saveEpubFolderState({ folderPath });
+    return { name: path.basename(folderPath), path: folderPath };
+  });
+
+  ipcMain.handle('crreader:folder:describe', async () => {
+    const folderPath = getEpubFolderPath();
+    if (!folderPath) return null;
+    try {
+      const stat = fs.statSync(folderPath);
+      if (!stat.isDirectory()) return null;
+      return { name: path.basename(folderPath), path: folderPath };
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('crreader:folder:unlink', async () => {
+    saveEpubFolderState({});
+    return true;
+  });
+
+  ipcMain.handle('crreader:folder:list', async () => {
+    const folderPath = getEpubFolderPath();
+    if (!folderPath) return [];
+    const entries = fs.readdirSync(folderPath, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      if (!entry.name.toLowerCase().endsWith('.epub')) continue;
+      const fullPath = path.join(folderPath, entry.name);
+      try {
+        const stat = fs.statSync(fullPath);
+        if (!stat.isFile()) continue;
+        files.push({
+          name: entry.name,
+          path: fullPath,
+          size: stat.size,
+          lastModified: stat.mtimeMs,
+        });
+      } catch {
+        // Ignorar archivos inaccesibles.
+      }
+    }
+    return files;
+  });
+
+  ipcMain.handle('crreader:folder:read', async (_event, fileRef) => {
+    const folderPath = getEpubFolderPath();
+    if (!folderPath) throw new Error('No hay una carpeta de EPUBs vinculada.');
+    const requested = typeof fileRef?.path === 'string' ? fileRef.path : '';
+    if (!requested) throw new Error('Archivo EPUB invalido.');
+    const resolved = path.resolve(requested);
+    if (!isPathInside(folderPath, resolved)) {
+      throw new Error('El archivo solicitado esta fuera de la carpeta vinculada.');
+    }
+    if (!resolved.toLowerCase().endsWith('.epub')) {
+      throw new Error('Solo se pueden importar archivos EPUB.');
+    }
+    const data = fs.readFileSync(resolved);
+    return {
+      name: path.basename(resolved),
+      path: resolved,
+      dataBase64: data.toString('base64'),
+    };
   });
 }
 

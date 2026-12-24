@@ -1,9 +1,9 @@
 {
-  "name": "crreader---foliate",
+  "name": "CRReader",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.1.1",
   "description": "Lector de EPUB local-first con biblioteca, progreso y sincronización opcional por archivo.",
-  "author": "CRReader",
+  "author": "CROsFa05",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -19,6 +19,13 @@
     "android:build": "npm run build && npx cap sync android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
     "dompurify": "^3.5.2",
     "jszip": "^3.10.2",
     "react": "^19.3.1",

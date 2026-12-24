@@ -7,4 +7,9 @@ contextBridge.exposeInMainWorld('CRReaderNative', {
   unlinkSyncFile: () => ipcRenderer.invoke('crreader:sync:unlink'),
   describeSyncFile: () => ipcRenderer.invoke('crreader:sync:describe'),
   backupSyncFile: (content) => ipcRenderer.invoke('crreader:sync:backup', content),
+  pickEpubFolder: () => ipcRenderer.invoke('crreader:folder:pick'),
+  describeEpubFolder: () => ipcRenderer.invoke('crreader:folder:describe'),
+  unlinkEpubFolder: () => ipcRenderer.invoke('crreader:folder:unlink'),
+  listEpubFolder: () => ipcRenderer.invoke('crreader:folder:list'),
+  readEpubFolderFile: (fileRef) => ipcRenderer.invoke('crreader:folder:read', fileRef),
 });

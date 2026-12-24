@@ -160,6 +160,44 @@
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
 }
 
+/* Android/móvil: controles precisos al tacto */
+@media (max-width: 767px) {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  /* Pulsación larga en portadas: sin menú de llamada ni arrastre de imagen de Android */
+  img,
+  button {
+    -webkit-touch-callout: none;
+  }
+
+  /* 16px evita el zoom automático de la WebView al enfocar campos */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .mobile-bottom-nav {
+    height: calc(4rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .mobile-sheet {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

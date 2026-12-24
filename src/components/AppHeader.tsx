@@ -45,7 +45,7 @@ function SortDirectionButton({ direction, onToggle, className = '' }: SortDirect
       onClick={onToggle}
       aria-label={`Orden ${currentLabel}. Cambiar a orden ${nextLabel}`}
       title={`Orden ${currentLabel} · clic para cambiar a ${nextLabel}`}
-      className={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 text-xs transition hover:border-[var(--accent)]/70 hover:text-[var(--accent)] ${className}`}
+      className={`flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 text-xs transition hover:border-[var(--accent)]/70 active:bg-white/15 hover:text-[var(--accent)] md:h-9 md:min-w-0 ${className}`}
     >
       <SimpleIcon name={isAscending ? 'sortAsc' : 'sortDesc'} className="h-3.5 w-3.5" />
       <span className="hidden sm:inline">{isAscending ? 'Asc' : 'Desc'}</span>
@@ -70,6 +70,7 @@ interface AppHeaderProps {
   syncLinked: boolean;
   showSyncMenu: boolean;
   showMoreMenu: boolean;
+  isAndroid: boolean;
   searchBtnRef: RefObject<HTMLButtonElement | null>;
   designBtnRef: RefObject<HTMLButtonElement | null>;
   drawerBtnRef: RefObject<HTMLButtonElement | null>;
@@ -116,6 +117,7 @@ export function AppHeader({
   syncLinked,
   showSyncMenu,
   showMoreMenu,
+  isAndroid,
   searchBtnRef,
   designBtnRef,
   drawerBtnRef,
@@ -151,7 +153,7 @@ export function AppHeader({
           <button
             type="button"
             onClick={onCloseReader}
-            className="flex items-center gap-2 rounded-md px-2.5 py-1.5 transition hover:bg-white/10"
+            className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 transition hover:bg-white/10 active:bg-white/15"
           >
             <SimpleIcon name="menu" />
             <span className="hidden sm:inline">Biblioteca</span>
@@ -161,7 +163,7 @@ export function AppHeader({
             <button
               type="button"
               onClick={onToggleRail}
-              className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9"
               title="Alternar menú"
             >
               <SimpleIcon name="menu" />
@@ -198,7 +200,7 @@ export function AppHeader({
               ref={searchBtnRef}
               type="button"
               onClick={onToggleReaderSearch}
-              className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
                 showSearchPopover ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
               }`}
               title="Buscar en el libro"
@@ -209,7 +211,7 @@ export function AppHeader({
               ref={designBtnRef}
               type="button"
               onClick={onToggleDesignPopover}
-              className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
                 showDesignPopover ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
               }`}
               title="Diseño del lector"
@@ -220,7 +222,7 @@ export function AppHeader({
               ref={drawerBtnRef}
               type="button"
               onClick={onToggleDrawer}
-              className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
                 showDrawer ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
               }`}
               title="Índice y notas"
@@ -230,7 +232,7 @@ export function AppHeader({
             <button
               type="button"
               onClick={onToggleFocusMode}
-              className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9"
               title="Modo enfoque"
             >
               <SimpleIcon name="expand" />
@@ -252,7 +254,7 @@ export function AppHeader({
               <button
                 type="button"
                 onClick={onToggleLibrarySearch}
-                className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9"
                 title="Buscar"
               >
                 <SimpleIcon name="search" />
@@ -260,7 +262,7 @@ export function AppHeader({
               <button
                 type="button"
                 onClick={onToggleSelectionMode}
-                className={`relative flex h-9 w-9 items-center justify-center rounded-md transition ${
+                className={`relative flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-md transition ${
                   selectionMode ? 'bg-[var(--accent)] text-black' : 'hover:bg-white/10'
                 }`}
                 title={
@@ -281,7 +283,7 @@ export function AppHeader({
                 value={coverSize}
                 onChange={(e) => onCoverSizeChange(e.target.value as CoverSize)}
                 title="Tamaño de carátulas"
-                className="mx-0.5 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
+                className="mx-0.5 h-9 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
               >
                 <option value="compact">Carátulas: S</option>
                 <option value="normal">Carátulas: M</option>
@@ -291,13 +293,13 @@ export function AppHeader({
               <SortSelect
                 value={sortBy}
                 onChange={onSortByChange}
-                className="mx-1 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
+                className="mx-1 h-9 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 py-1 text-xs"
               />
               <SortDirectionButton direction={sortDirection} onToggle={onSortDirectionToggle} />
               <button
                 type="button"
                 onClick={onImportClick}
-                className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9"
                 title="Importar EPUB"
               >
                 <SimpleIcon name="plus" />
@@ -309,7 +311,7 @@ export function AppHeader({
               <button
                 type="button"
                 onClick={onToggleLibrarySearch}
-                className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 md:hidden"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 md:hidden"
                 title="Cerrar búsqueda"
               >
                 <SimpleIcon name="trash" className="h-4 w-4" />
@@ -320,7 +322,7 @@ export function AppHeader({
                 <button
                   type="button"
                   onClick={onToggleLibrarySearch}
-                  className="flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 md:hidden"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 md:hidden"
                   title="Buscar"
                 >
                   <SimpleIcon name="search" />
@@ -328,7 +330,7 @@ export function AppHeader({
                 <SortSelect
                   value={sortBy}
                   onChange={onSortByChange}
-                  className="mx-0.5 max-w-28 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-1.5 py-1 text-xs md:hidden"
+                  className="mx-0.5 h-11 max-w-28 rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2 text-sm md:hidden"
                 />
                 <SortDirectionButton
                   direction={sortDirection}
@@ -349,7 +351,7 @@ export function AppHeader({
                   aria-label="Sincronización"
                   aria-haspopup="menu"
                   aria-expanded={showSyncMenu}
-                  className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
                     syncing
                       ? 'animate-pulse text-[var(--accent)]'
                       : showSyncMenu
@@ -365,7 +367,7 @@ export function AppHeader({
                     ref={syncMenuRef}
                     role="menu"
                     aria-label="Sincronización"
-                    className="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
+                    className="absolute top-full right-0 z-50 mt-1 w-[min(17rem,calc(100vw-1.5rem))] rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
                   >
                     <div className="mb-1 flex items-center gap-2 px-3 py-2">
                       <span
@@ -380,27 +382,31 @@ export function AppHeader({
                     <div className="my-1 border-t border-[var(--border)]/70" />
                     {!syncLinked ? (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onToggleSyncMenu();
-                            onSyncCreate();
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
-                        >
-                          <SimpleIcon name="plus" className="h-4 w-4 text-[var(--text-muted)]" />
-                          <span className="font-medium">Crear archivo nuevo</span>
-                        </button>
+                        {!isAndroid && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleSyncMenu();
+                              onSyncCreate();
+                            }}
+                            className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
+                          >
+                            <SimpleIcon name="plus" className="h-4 w-4 text-[var(--text-muted)]" />
+                            <span className="font-medium">Crear archivo nuevo</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
                             onToggleSyncMenu();
                             onSyncLink();
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
                         >
                           <SimpleIcon name="download" className="h-4 w-4 text-[var(--text-muted)]" />
-                          <span className="font-medium">Vincular archivo existente</span>
+                          <span className="font-medium">
+                            {isAndroid ? 'Vincular archivo de sincronización' : 'Vincular archivo existente'}
+                          </span>
                         </button>
                       </>
                     ) : (
@@ -412,7 +418,7 @@ export function AppHeader({
                             onToggleSyncMenu();
                             onSyncNow();
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10 disabled:opacity-50"
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:opacity-50"
                         >
                           <SimpleIcon name="cloud" className="h-4 w-4 text-[var(--text-muted)]" />
                           <span className="font-medium">
@@ -425,7 +431,7 @@ export function AppHeader({
                             onToggleSyncMenu();
                             onSyncUnlink();
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                          className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
                         >
                           <SimpleIcon name="trash" className="h-4 w-4 text-[var(--text-muted)]" />
                           <span>Desvincular</span>
@@ -439,7 +445,7 @@ export function AppHeader({
                         onToggleSyncMenu();
                         onGoToSyncSettings();
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
                     >
                       <SimpleIcon name="settings" className="h-4 w-4 text-[var(--text-muted)]" />
                       <span>Configuración de sincronización</span>
@@ -459,7 +465,7 @@ export function AppHeader({
                   aria-label="Más acciones"
                   aria-haspopup="menu"
                   aria-expanded={showMoreMenu}
-                  className={`flex h-9 w-9 items-center justify-center rounded-md transition hover:bg-white/10 ${
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
                     showMoreMenu ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
                   }`}
                   title="Más acciones"
@@ -471,7 +477,7 @@ export function AppHeader({
                     ref={moreMenuRef}
                     role="menu"
                     aria-label="Más acciones"
-                    className="absolute top-full right-0 z-50 mt-1 w-56 rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
+                    className="absolute top-full right-0 z-50 mt-1 w-[min(15rem,calc(100vw-1.5rem))] rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 p-1.5 text-xs shadow-2xl backdrop-blur-md"
                   >
                     <button
                       type="button"
@@ -479,7 +485,7 @@ export function AppHeader({
                         onToggleMoreMenu();
                         onToggleSelectionMode();
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
                     >
                       <SimpleIcon name="select" className="h-4 w-4 text-[var(--text-muted)]" />
                       <span className="font-medium">Selección múltiple</span>
@@ -490,7 +496,7 @@ export function AppHeader({
                         onToggleMoreMenu();
                         onImportClick();
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition hover:bg-white/10"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
                     >
                       <SimpleIcon name="plus" className="h-4 w-4 text-[var(--text-muted)]" />
                       <span className="font-medium">Importar EPUB</span>

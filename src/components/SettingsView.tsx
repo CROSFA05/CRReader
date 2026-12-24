@@ -1,4 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
+import logoUrl from '../assets/logo.png';
 import {
   DEFAULT_CUSTOM_THEME_DRAFT,
   type CoverSize,
@@ -13,7 +14,7 @@ import type {
   SearchEngineId,
   ThemeId,
 } from '../types';
-import { ToggleRow } from './Icons';
+import { SimpleIcon, ToggleRow } from './Icons';
 
 interface SettingsViewProps {
   settingsSection: SettingsSection;
@@ -38,10 +39,18 @@ interface SettingsViewProps {
   onRestoreBackupClick: () => void;
   syncLinked: boolean;
   lastSyncAt: string | null;
+  isAndroid: boolean;
+  epubFolderSupported: boolean;
+  epubFolderLinked: boolean;
+  epubFolderName: string | null;
+  epubFolderScanning: boolean;
   onSyncLink: () => void;
   onSyncCreate: () => void;
   onSyncUnlink: () => void;
   onSyncNow: () => void;
+  onPickEpubFolder: () => void;
+  onUnlinkEpubFolder: () => void;
+  onScanEpubFolder: () => void;
   onResetApp: () => void;
 }
 
@@ -52,6 +61,7 @@ const SECTIONS: Array<[SettingsSection, string]> = [
   ['personalization', 'Personalización'],
   ['backup', 'Respaldo y restauración'],
   ['experimental', 'Experimental'],
+  ['about', 'Acerca de'],
 ];
 
 export function SettingsView({
@@ -77,10 +87,18 @@ export function SettingsView({
   onRestoreBackupClick,
   syncLinked,
   lastSyncAt,
+  isAndroid,
+  epubFolderSupported,
+  epubFolderLinked,
+  epubFolderName,
+  epubFolderScanning,
   onSyncLink,
   onSyncCreate,
   onSyncUnlink,
   onSyncNow,
+  onPickEpubFolder,
+  onUnlinkEpubFolder,
+  onScanEpubFolder,
   onResetApp,
 }: SettingsViewProps) {
   const [mobileShowContent, setMobileShowContent] = useState(false);
@@ -102,7 +120,7 @@ export function SettingsView({
               onSelectSection(key);
               setMobileShowContent(true);
             }}
-            className={`mb-1 flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus:outline-none focus-visible:outline-none active:bg-transparent md:hover:bg-white/5 ${
+            className={`mb-1 flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-3 text-left outline-none transition-colors focus:outline-none focus-visible:outline-none active:bg-white/10 md:min-h-0 md:py-2.5 md:hover:bg-white/5 ${
   settingsSection === key
     ? 'md:bg-white/10 md:font-semibold md:text-[var(--text-primary)]'
     : 'text-[var(--text-muted)]'
@@ -124,7 +142,7 @@ export function SettingsView({
         <button
           type="button"
           onClick={() => setMobileShowContent(false)}
-          className="mb-3 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--text-muted)] transition hover:bg-white/5 hover:text-[var(--text-primary)] md:hidden"
+          className="mb-3 flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm text-[var(--text-muted)] transition hover:bg-white/5 active:bg-white/10 hover:text-[var(--text-primary)] md:hidden"
         >
           <span aria-hidden="true">←</span>
           <span>Configuración</span>
@@ -339,19 +357,21 @@ export function SettingsView({
               <div className="flex flex-wrap gap-2">
                 {!syncLinked ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={onSyncCreate}
-                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-                    >
-                      Crear archivo nuevo
-                    </button>
+                    {!isAndroid && (
+                      <button
+                        type="button"
+                        onClick={onSyncCreate}
+                        className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                      >
+                        Crear archivo nuevo
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={onSyncLink}
-                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
                     >
-                      Vincular archivo existente
+                      {isAndroid ? 'Vincular archivo de sincronización' : 'Vincular archivo existente'}
                     </button>
                   </>
                 ) : (
@@ -377,20 +397,67 @@ export function SettingsView({
             </div>
 
             <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
-              <div className="mb-2 text-base font-semibold">Carpeta de origen de EPUBs</div>
+              <div className="mb-2 text-base font-semibold">Carpeta de EPUBs</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
-                Etiqueta visual para recordar de dónde vienen tus libros (por ejemplo, tu carpeta
-                sincronizada de Google Drive, OneDrive, Dropbox o una carpeta local). No afecta a la
-                sincronización.
+                Vincula una carpeta para importar autom?ticamente los EPUBs que tenga dentro al abrir
+                la app. Los libros ya importados se detectan y no se duplican.
               </p>
-              <input
-                type="text"
-                value={settings.syncFolderLabel}
-                onChange={(e) =>
-                  onUpdateSettings((s) => ({ ...s, syncFolderLabel: e.target.value }))
-                }
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm"
-              />
+
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                <span
+                  className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                    epubFolderLinked ? 'bg-green-400' : 'bg-[var(--text-muted)]'
+                  }`}
+                />
+                <span className="text-[var(--text-muted)]">
+                  {epubFolderLinked
+                    ? `Vinculada: ${epubFolderName ?? 'Carpeta seleccionada'}`
+                    : 'No vinculada'}
+                </span>
+              </div>
+
+              {!epubFolderSupported ? (
+                <div className="rounded-lg border border-dashed border-[var(--border)]/70 bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-muted)]">
+                  Esta plataforma no soporta vincular una carpeta autom?ticamente. Puedes importar EPUBs manualmente.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {!epubFolderLinked ? (
+                    <button
+                      type="button"
+                      onClick={onPickEpubFolder}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                    >
+                      Seleccionar carpeta
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={epubFolderScanning}
+                        onClick={onScanEpubFolder}
+                        className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
+                      >
+                        {epubFolderScanning ? 'Importando...' : 'Importar ahora'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onPickEpubFolder}
+                        className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                      >
+                        Cambiar carpeta
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onUnlinkEpubFolder}
+                        className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                      >
+                        Desvincular
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
@@ -609,6 +676,85 @@ export function SettingsView({
               checked={settings.hyphenation}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, hyphenation: v }))}
             />
+          </>
+        )}
+        {settingsSection === 'about' && (
+          <>
+            <h1 className="mb-4 text-xl font-semibold">Acerca de</h1>
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5 md:p-6">
+              <div className="flex items-center gap-4">
+                <img
+                  src={logoUrl}
+                  alt="CRReader"
+                  className="h-16 w-16 rounded-2xl object-cover shadow-lg"
+                />
+                <div>
+                  <div className="text-lg font-semibold">CRReader</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 0.1.2</div>
+                </div>
+              </div>
+
+              <p className="mt-4 text-sm leading-6 text-[var(--text-muted)]">
+                Lector de EPUB local-first para leer tu biblioteca sin cuentas ni backend. Tus libros,
+                progreso, notas y preferencias se guardan en tu dispositivo.
+              </p>
+
+              <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+                <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
+                  <div className="font-medium">Plataforma</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    {isAndroid ? 'Android (app nativa)' : 'Escritorio/Web'}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
+                  <div className="font-medium">Sincronización</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    Opcional, por archivo JSON en una carpeta elegida por ti.
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
+                  <div className="font-medium">Privacidad</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    Sin cuentas, sin servidores y sin seguimiento.
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
+                  <div className="font-medium">Formato</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">EPUB (importación local).</div>
+                </div>
+                <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
+                  <div className="font-medium">Autor</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)]">@CROsFa05</div>
+                </div>
+                <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
+                  <div className="font-medium">Repositorio</div>
+                  <div className="mt-1 break-all text-xs text-[var(--text-muted)]">
+                    github.com/CROSFA05/CRReader
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const url = 'https://github.com/CROSFA05/CRReader';
+                  const openExternal = (
+                    window as unknown as {
+                      CRReaderNative?: { openExternalUrl?: (u: string) => void | Promise<void> };
+                    }
+                  ).CRReaderNative?.openExternalUrl;
+                  if (openExternal) {
+                    void openExternal(url);
+                  } else {
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                  }
+                }}
+                className="mt-4 flex min-h-11 items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-black transition active:opacity-80"
+              >
+                <SimpleIcon name="download" className="h-4 w-4" />
+                Ver el repositorio en GitHub
+              </button>
+            </div>
           </>
         )}
       </section>

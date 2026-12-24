@@ -32,23 +32,48 @@ export function BookGrid({
   onBookMenuOpen,
 }: BookGridProps) {
   const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef<string | null>(null);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    longPressStartRef.current = null;
+  };
+
+  const consumeLongPress = (bookId: string) => {
+    if (longPressFiredRef.current !== bookId) return false;
+    longPressFiredRef.current = null;
+    return true;
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>, book: BookRecord) => {
     if (selectionMode) return;
     if (e.pointerType === 'mouse') return; // en escritorio, el long-press no aplica
     clearLongPress();
+    longPressStartRef.current = { x: e.clientX, y: e.clientY };
+    const rect = e.currentTarget.getBoundingClientRect();
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
-      onEnableSelectionMode();
-      onToggleSelection(book.id);
+      longPressFiredRef.current = book.id;
+      // Pulsación larga = menú del libro (en Android). Sin menú, selección múltiple.
+      if (onBookMenuOpen) {
+        onBookMenuOpen(book, rect);
+      } else {
+        onEnableSelectionMode();
+        onToggleSelection(book.id);
+      }
     }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const start = longPressStartRef.current;
+    if (!start) return;
+    if (Math.abs(e.clientX - start.x) > 12 || Math.abs(e.clientY - start.y) > 12) {
+      clearLongPress();
+    }
   };
 
   const handlePointerUpOrCancel = () => {
@@ -64,6 +89,7 @@ export function BookGrid({
           <div
             key={book.id}
             onPointerDown={(e) => handlePointerDown(e, book)}
+            onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
             onPointerLeave={handlePointerUpOrCancel}
@@ -82,6 +108,7 @@ export function BookGrid({
             <button
               type="button"
               onClick={(e) => {
+                if (consumeLongPress(book.id)) return;
                 if (selectionMode || e.ctrlKey || e.metaKey) {
                   e.preventDefault();
                   onEnableSelectionMode();
@@ -105,7 +132,7 @@ export function BookGrid({
                 type="button"
                 onClick={() => onToggleSelection(book.id)}
                 aria-label={`Seleccionar ${book.title}`}
-                className={`absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold transition ${
+                className={`absolute top-1 left-1 flex h-11 w-11 items-center justify-center rounded-md border text-base font-bold transition active:opacity-80 md:top-2 md:left-2 md:h-6 md:w-6 md:text-xs ${
                   isSelected
                     ? 'border-[var(--accent)] bg-[var(--accent)] text-black'
                     : 'border-white/40 bg-black/65 text-white'
@@ -125,16 +152,20 @@ export function BookGrid({
                   onBookMenuOpen(book, rect);
                 }}
                 aria-label={`Más opciones para ${book.title}`}
-                className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100"
+                className="absolute top-0.5 right-0.5 flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 active:bg-black/80 md:top-1.5 md:right-1.5 md:h-6 md:w-6 md:opacity-0 md:group-hover:opacity-100"
               >
-                <SimpleIcon name="toc" className="h-3.5 w-3.5" />
+                <SimpleIcon name="toc" className="h-4 w-4 md:h-3.5 md:w-3.5" />
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => (selectionMode ? onToggleSelection(book.id) : onOpenBook(book))}
-              className="mt-2 line-clamp-2 w-full text-left text-[13px] leading-snug hover:text-[var(--accent)]"
+              onClick={() => {
+                if (consumeLongPress(book.id)) return;
+                if (selectionMode) onToggleSelection(book.id);
+                else onOpenBook(book);
+              }}
+              className="mt-1 min-h-11 line-clamp-2 w-full py-1.5 text-left text-[13px] leading-snug hover:text-[var(--accent)] active:text-[var(--accent)] md:min-h-0 md:py-0"
             >
               {book.title}
             </button>

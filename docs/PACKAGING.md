@@ -70,7 +70,7 @@ Notas:
    }
    ```
 
-4. Expón el puente JS antes de montar React (por ejemplo en `src/nativeBridge.ts` importado desde `src/main.tsx` antes de `createRoot`):
+4. El puente JS ya está en `src/nativeBridge.ts` (importado desde `src/main.tsx` antes de `createRoot`): expone `window.CRReaderNative` solo en plataforma nativa (en Electron no sobrescribe el preload), abre enlaces externos con `@capacitor/browser` y traduce el botón atrás de Android al evento `crreader:android-back` (la app cierra menús/lector o vuelve a Inicio; si nadie lo maneja, la app se cierra). Requiere `@capacitor/app` y `@capacitor/browser` instalados. Equivalente manual:
 
    ```ts
    import { registerPlugin } from '@capacitor/core';
@@ -82,6 +82,11 @@ Notas:
      unlinkSyncFile(): Promise<void>;
      describeSyncFile(): Promise<{ name?: string; lastModified?: number }>;
      backupSyncFile(o: { content: string }): Promise<void>;
+     pickEpubFolder(): Promise<{ name?: string } | null>;
+     describeEpubFolder(): Promise<{ name?: string }>;
+     unlinkEpubFolder(): Promise<void>;
+     listEpubFolder(): Promise<{ files: Array<{ name: string; uri: string; lastModified?: number; size?: number }> }>;
+     readEpubFolderFile(o: { uri: string; name?: string }): Promise<{ name: string; dataBase64: string }>;
    }>('SyncFile');
 
    (window as unknown as { CRReaderNative: unknown }).CRReaderNative = {
@@ -97,10 +102,21 @@ Notas:
        return info && info.name ? info : null;
      },
      backupSyncFile: (content: string) => SyncFile.backupSyncFile({ content }),
+     pickEpubFolder: async () => {
+       const picked = await SyncFile.pickEpubFolder();
+       return picked && picked.name ? { name: picked.name } : null;
+     },
+     describeEpubFolder: async () => {
+       const info = await SyncFile.describeEpubFolder();
+       return info && info.name ? { name: info.name } : null;
+     },
+     unlinkEpubFolder: () => SyncFile.unlinkEpubFolder(),
+     listEpubFolder: async () => (await SyncFile.listEpubFolder()).files ?? [],
+     readEpubFolderFile: (file) => SyncFile.readEpubFolderFile({ uri: file.uri ?? '', name: file.name }),
    };
    ```
 
-   Instala `@capacitor/core` como dependencia de la app. El código solo debe ejecutarse en entorno Android; en la web se deja que `BrowserFsAdapter` actúe.
+   Instala `@capacitor/core`, `@capacitor/app` y `@capacitor/browser` como dependencias de la app. El código solo debe ejecutarse en entorno Android; en la web se deja que `BrowserFsAdapter` actúe.
 
 5. Sincroniza y compila:
 
@@ -115,6 +131,7 @@ Notas:
    Para release: `gradlew.bat assembleRelease` o `bundleRelease` con tu keystore configurada en `android/app/build.gradle` / `android/gradle.properties` (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`). No subas la keystore ni contraseñas al repositorio.
 
 - El plugin usa `ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT` y guarda el URI con permiso persistente, así funciona con archivos locales y con proveedores de nube que expongan SAF (Drive, OneDrive, Dropbox, etc.).
+- Si el URI SAF caduca o el archivo/carpeta se mueve o borra en el proveedor, Android devuelve *FileNotFound* («A requested file or directory could not be found…»). El plugin limpia el URI guardado, `describeSyncFile` deja de anunciar el vínculo y la app pide volver a vincular en **Configuración > Sincronización** en vez de reintentar en bucle. Tras actualizar el plugin hay que recompilar y volver a vincular el archivo y la carpeta.
 - Si el proveedor de nube no actualiza el archivo en segundo plano, la app sincroniza al abrir, al cerrar un libro, con debounce tras cambios y al ocultar/cerrar la app (`pagehide`, `beforeunload`, `visibilitychange`).
 
 ## Verificación previa
