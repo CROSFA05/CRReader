@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { BookCover } from '../BookCover';
 import { COVER_GRID_CLASS, type CoverSize } from '../constants/appConfig';
 import type { BookRecord } from '../types';
@@ -34,6 +34,28 @@ export function BookGrid({
   const longPressTimerRef = useRef<number | null>(null);
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressFiredRef = useRef<string | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const [visibleCount, setVisibleCount] = useState(60);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [books.length, coverSize]);
+
+  useEffect(() => {
+    if (visibleCount >= books.length) return;
+    const el = sentinelRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((c) => Math.min(books.length, c + 60));
+        }
+      },
+      { rootMargin: '600px 0px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visibleCount, books.length]);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -80,9 +102,12 @@ export function BookGrid({
     clearLongPress();
   };
 
+  const visibleBooks = books.slice(0, visibleCount);
+
   return (
+    <>
     <div className={`grid ${COVER_GRID_CLASS[coverSize]}`}>
-      {books.map((book) => {
+      {visibleBooks.map((book) => {
         const isSelected = selectedBookIds.includes(book.id);
         const pct = Math.max(0, Math.min(100, Math.round(book.progress ?? 0)));
         return (
@@ -191,5 +216,7 @@ export function BookGrid({
         );
       })}
     </div>
+    {visibleCount < books.length ? <div ref={sentinelRef} className="h-1 w-full" aria-hidden="true" /> : null}
+    </>
   );
 }

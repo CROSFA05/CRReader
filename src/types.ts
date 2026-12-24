@@ -108,7 +108,7 @@ export interface ReaderTypography {
   paragraphGapPx: number;
   maxWidthPx: number;
   textIndentPx: number;
-  textAlign: 'left' | 'justify';
+  textAlign: 'left' | 'right' | 'justify';
   flowMode: FlowMode;
   columns: 1 | 2;
   allowCopy: boolean;

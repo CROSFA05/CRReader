@@ -18,7 +18,7 @@ import {
 } from './components/ReaderOverlays';
 import { SettingsView } from './components/SettingsView';
 import { SimpleIcon } from './components/Icons';
-import { ToastViewport, type ToastAction, type ToastMessage, type ToastTone } from './components/Toast';
+import { ToastViewport } from './components/Toast';
 import {
   BUILT_IN_THEME_META,
   COVER_GRID_CLASS,
@@ -43,6 +43,7 @@ import type {
   TocEntry,
 } from './FoliateReaderStage';
 import { useDismissOutside } from './hooks/useDismissOutside';
+import { useToasts } from './hooks/useToasts';
 import {
   computeSha256Hex,
   deleteCoverImage,
@@ -223,42 +224,7 @@ export function App() {
 
   const [syncing, setSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(() => loadLastSyncAtFromStorage());
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const toastTimersRef = useRef<Map<string, number>>(new Map());
-  const toastSeqRef = useRef(0);
-
-  const dismissToast = useCallback((id: string) => {
-    const timer = toastTimersRef.current.get(id);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      toastTimersRef.current.delete(id);
-    }
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  const pushToast = useCallback(
-    (message: string, tone: ToastTone = 'info', action?: ToastAction, durationMs = 6000) => {
-      const id = `toast-${++toastSeqRef.current}`;
-      setToasts((prev) => [...prev.slice(-3), { id, message, tone, action }]);
-      if (durationMs > 0) {
-        const timer = window.setTimeout(() => {
-          toastTimersRef.current.delete(id);
-          setToasts((prev) => prev.filter((t) => t.id !== id));
-        }, durationMs);
-        toastTimersRef.current.set(id, timer);
-      }
-      return id;
-    },
-    []
-  );
-
-  useEffect(() => {
-    const timers = toastTimersRef.current;
-    return () => {
-      for (const timer of timers.values()) window.clearTimeout(timer);
-      timers.clear();
-    };
-  }, []);
+  const { toasts, pushToast, dismissToast } = useToasts();
 
   const [syncAdapter] = useState<SyncFileAdapter>(() => createSyncAdapter());
   const [epubFolderAdapter] = useState(() => createEpubFolderAdapter());
@@ -456,6 +422,8 @@ export function App() {
   const drawerAsideRef = useRef<HTMLElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const libraryContextMenuRef = useRef<HTMLDivElement | null>(null);
+  const lastReaderTapRef = useRef(0);
+  const openBookRequestRef = useRef(0);
 
   const closeReaderMenus = useCallback(() => {
     setShowDesignPopover(false);
@@ -481,6 +449,12 @@ export function App() {
 
   const handleStagePointerDown = useCallback(
     (centerRatio: number) => {
+      const now = Date.now();
+      if (now - lastReaderTapRef.current < 350) return;
+      lastReaderTapRef.current = now;
+      // No cerrar/alternar si hay selección de texto activa (el usuario está seleccionando).
+      const sel = window.getSelection?.();
+      if (sel && !sel.isCollapsed && sel.toString().trim()) return;
       closeReaderMenus();
       // En móvil (o cuando el lector está en modo enfoque) el toque central
       // muestra/oculta los controles flotantes.
@@ -817,6 +791,7 @@ export function App() {
 
   const openBook = useCallback(
     async (book: BookRecord) => {
+      const req = ++openBookRequestRef.current;
       try {
         localStorage.setItem(LAST_BOOK_KEY, book.id);
       } catch {}
@@ -839,6 +814,7 @@ export function App() {
       setLoadingEpub(true);
       try {
         const bin = await withTimeout(getEpubBinary(book.bookHash).catch(() => null), 8000, null);
+        if (openBookRequestRef.current !== req) return;
         if (!bin || bin.byteLength === 0) {
           // El libro puede venir de otro dispositivo vía sync: se mantiene abierto
           // el estado vacío con la acción para subir el EPUB local.
@@ -852,13 +828,14 @@ export function App() {
         }
         setActiveEpubData(bin);
       } catch (err) {
+        if (openBookRequestRef.current !== req) return;
         const message = `No se pudo abrir "${book.title}": ${
           err instanceof Error ? err.message : 'error desconocido'
         }`;
         setReaderError(message);
         pushToast(message, 'error');
       } finally {
-        setLoadingEpub(false);
+        if (openBookRequestRef.current === req) setLoadingEpub(false);
       }
     },
     [closeReaderMenus, isMobile, pushToast, uploadBookFile]
@@ -960,16 +937,17 @@ export function App() {
     if (!missingHashes.length) return;
 
     void (async () => {
+      const results = await Promise.all(
+        missingHashes.map(async (h) => ({ h, saved: await getCoverImage(h).catch(() => null) }))
+      );
+      if (cancelled) return;
       const next: Record<string, string> = {};
-      for (const h of missingHashes) {
-        const saved = await getCoverImage(h).catch(() => null);
-        if (cancelled) return;
-        if (!saved) continue;
-        if (!activeHashes.has(h)) continue;
-        next[h] = saved;
+      for (const { h, saved } of results) {
         loadedCoverHashesRef.current.add(h);
+        if (!saved || !activeHashes.has(h)) continue;
+        next[h] = saved;
       }
-      if (!cancelled && Object.keys(next).length > 0) {
+      if (Object.keys(next).length > 0) {
         setCovers((prev) => ({ ...prev, ...next }));
       }
     })();

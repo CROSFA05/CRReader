@@ -299,6 +299,33 @@ export function ReaderDesignPopover({
         </div>
 
         <div>
+          <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">Alineación</div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              { id: 'left', label: 'Izquierda' },
+              { id: 'justify', label: 'Justificado' },
+              { id: 'right', label: 'Derecha' },
+            ] as const).map((o) => {
+              const active = (typography.textAlign ?? 'justify') === o.id;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => onTypographyChange((t) => ({ ...t, textAlign: o.id }))}
+                  className={`min-h-11 rounded-lg border px-2 py-2.5 text-center text-sm transition active:bg-white/10 md:min-h-0 md:py-1 md:text-xs ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 font-semibold text-[var(--accent)]'
+                      : 'border-[var(--border)] bg-[var(--bg-card)]/70 hover:bg-white/5'
+                  }`}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
           <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">
             Temas de página
           </div>

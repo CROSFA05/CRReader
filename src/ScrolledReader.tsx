@@ -381,10 +381,11 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const loadBlob = bookLike.loadBlob;
           const resolveHref = (bookLike as any).resolveHref?.bind(bookLike);
           const imgs = Array.from(doc.querySelectorAll('img, image'));
-          // Resolver imágenes en paralelo (con tope por imagen) para no bloquear
-          // el cambio de capítulo esperando una por una.
-          await Promise.allSettled(
-            imgs.map(async (el) => {
+          // Resolver imágenes en lotes pequeños (no bloquea y no satura WebView).
+          for (let i = 0; i < imgs.length; i += 4) {
+            const batch = imgs.slice(i, i + 4);
+            await Promise.allSettled(
+              batch.map(async (el) => {
               const isSvgImage = el.tagName.toLowerCase() === 'image';
               const attr = isSvgImage ? 'xlink:href' : 'src';
               const raw =
@@ -429,7 +430,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 console.warn('No se pudo cargar imagen', absHref, err);
               }
             })
-          );
+            );
+          }
           // Incrustar hojas de estilo enlazadas (best-effort) para conservar el layout.
           const links = Array.from(
             doc.querySelectorAll('link[rel~="stylesheet"][href], link[rel="stylesheet"][href]')
@@ -683,15 +685,30 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         });
       };
 
-      const onPointerUp = () => {
-        window.setTimeout(handleSelection, 50);
+      let selectionTimer: number | null = null;
+      const schedule = () => {
+        if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+        selectionTimer = window.setTimeout(() => {
+          selectionTimer = null;
+          handleSelection();
+        }, 450);
       };
-
-      content.addEventListener('pointerup', onPointerUp);
-      content.addEventListener('touchend', onPointerUp);
+      const onSelectionChange = () => {
+        const sel = window.getSelection();
+        const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+        if (!quote) {
+          if (selectionTimer !== null) { window.clearTimeout(selectionTimer); selectionTimer = null; }
+          return;
+        }
+        // Solo reaccionar si la selección está dentro de este capítulo.
+        const range = sel!.rangeCount ? sel!.getRangeAt(0) : null;
+        if (range && !content.contains(range.commonAncestorContainer)) return;
+        schedule();
+      };
+      document.addEventListener('selectionchange', onSelectionChange);
       return () => {
-        content.removeEventListener('pointerup', onPointerUp);
-        content.removeEventListener('touchend', onPointerUp);
+        if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+        document.removeEventListener('selectionchange', onSelectionChange);
       };
     }, [htmlByIndex, visibleIndex, onContextMenuRequest, sections]);
 
@@ -916,7 +933,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section p {
             margin: 0 0 ${typography.paragraphGapPx}px 0 !important;
             text-indent: ${typography.textIndentPx}px !important;
-            text-align: ${settings.overrideAlignment ? typography.textAlign : 'start'};
+            text-align: ${typography.textAlign ?? 'justify'} !important;
           }
           .scrolled-section h1,.scrolled-section h2,.scrolled-section h3,.scrolled-section h4,.scrolled-section h5,.scrolled-section h6{
             font-weight: 700 !important;

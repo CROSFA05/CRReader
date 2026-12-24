@@ -1008,7 +1008,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             body {
               color: ${resolvedFg} !important;
               background: ${resolvedBg} !important;
-              text-align: ${overrideAlignment ? typography.textAlign : 'start'} !important;
+              text-align: ${typography.textAlign ?? 'justify'} !important;
               overflow-wrap: break-word !important;
               word-break: normal !important;
               hyphens: ${hyphenation ? 'auto' : 'none'} !important;
@@ -1187,24 +1187,16 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
             const secIdx = item.index ?? chapterIndexRef.current;
             const onContextMenu = (ev: MouseEvent) => {
-              const sel = doc.getSelection();
-              const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-              const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
-              const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
-              const rect = frameEl?.getBoundingClientRect();
-              const clientX = (rect?.left ?? 0) + ev.clientX;
-              const clientY = (rect?.top ?? 0) + ev.clientY;
+              // En móvil/selección táctil el menú se abre por selectionchange (con debounce)
+              // para no interrumpir la selección. El clic derecho de escritorio igual funciona.
               ev.preventDefault();
-              onContextMenuRequestRef.current({
-                clientX,
-                clientY,
-                quote,
-                cfi: exactCfi,
-                sectionIndex: secIdx,
-              });
+              scheduleSelectionMenu();
             };
-            const onSelectionEnd = () => {
-              window.setTimeout(() => {
+            let selectionTimer: number | null = null;
+            const scheduleSelectionMenu = () => {
+              if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+              selectionTimer = window.setTimeout(() => {
+                selectionTimer = null;
                 const sel = doc.getSelection();
                 const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
                 if (!quote) return;
@@ -1222,7 +1214,16 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                   cfi: exactCfi,
                   sectionIndex: secIdx,
                 });
-              }, 120);
+              }, 450);
+            };
+            const onSelectionChange = () => {
+              const sel = doc.getSelection();
+              const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+              if (!quote) {
+                if (selectionTimer !== null) { window.clearTimeout(selectionTimer); selectionTimer = null; }
+                return;
+              }
+              scheduleSelectionMenu();
             };
             const onPointerDown = (ev: PointerEvent) => {
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
@@ -1258,15 +1259,14 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             doc.addEventListener('pointerdown', onPointerDown, true);
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
             doc.addEventListener('touchend', onTouchEnd, { passive: true });
-            doc.addEventListener('pointerup', onSelectionEnd);
-            doc.addEventListener('touchend', onSelectionEnd);
+            doc.addEventListener('selectionchange', onSelectionChange);
             docCleanupsRef.current.push(() => {
+              if (selectionTimer !== null) window.clearTimeout(selectionTimer);
               doc.removeEventListener('contextmenu', onContextMenu, true);
               doc.removeEventListener('pointerdown', onPointerDown, true);
               doc.removeEventListener('touchstart', onTouchStart);
               doc.removeEventListener('touchend', onTouchEnd);
-              doc.removeEventListener('pointerup', onSelectionEnd);
-              doc.removeEventListener('touchend', onSelectionEnd);
+              doc.removeEventListener('selectionchange', onSelectionChange);
             });
           }
         }
