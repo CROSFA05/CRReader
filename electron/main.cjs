@@ -154,7 +154,7 @@ function registerSyncIpc() {
   });
 
   ipcMain.handle('crreader:open-external', async (_event, url) => {
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+    if (typeof url === 'string' && /^(https?:|mailto:|tel:)/i.test(url)) {
       await shell.openExternal(url);
     }
     return true;
@@ -265,7 +265,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
+    if (/^(https?:|mailto:|tel:)/i.test(url)) {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
@@ -276,7 +276,7 @@ function createWindow() {
     if (devUrl && url.startsWith(devUrl)) return;
     if (isAppFileUrl(url)) return;
     event.preventDefault();
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    if (/^(https?:|mailto:|tel:)/i.test(url)) void shell.openExternal(url);
   });
 
   mainWindow.webContents.on('did-finish-load', () => {

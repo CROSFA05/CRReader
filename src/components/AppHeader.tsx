@@ -166,14 +166,16 @@ export function AppHeader({
           </button>
         ) : (
           <>
-            <button
-              type="button"
-              onClick={onToggleRail}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9"
-              title="Alternar menú"
-            >
-              <SimpleIcon name="menu" />
-            </button>
+            {!isAndroid && (
+              <button
+                type="button"
+                onClick={onToggleRail}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9"
+                title="Alternar menú"
+              >
+                <SimpleIcon name="menu" />
+              </button>
+            )}
             <img
               src={logoUrl}
               alt=""

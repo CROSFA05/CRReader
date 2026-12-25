@@ -137,6 +137,33 @@ function createSyncAdapter(): SyncFileAdapter {
   return hasNativeSyncBridge() ? new NativeBridgeAdapter() : new BrowserFsAdapter();
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // En WebView/contextos sin permiso de portapapeles se intenta el fallback.
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const isAndroid =
     typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
@@ -379,6 +406,9 @@ export function App() {
   const [noteTargetCfi, setNoteTargetCfi] = useState('');
   const [noteTargetOffsetStart, setNoteTargetOffsetStart] = useState<number | undefined>(undefined);
   const [noteTargetOffsetEnd, setNoteTargetOffsetEnd] = useState<number | undefined>(undefined);
+  const [noteTargetSectionIndex, setNoteTargetSectionIndex] = useState<number | undefined>(
+    undefined
+  );
   const [noteColor, setNoteColor] = useState<HighlightColor>('amber');
 
   const [contextMenu, setContextMenu] = useState({
@@ -425,12 +455,33 @@ export function App() {
   const lastReaderTapRef = useRef(0);
   const openBookRequestRef = useRef(0);
 
+  const clearReaderSearch = useCallback(() => {
+    setShowSearchPopover(false);
+    setReaderSearch('');
+    setReaderSearchResults([]);
+    setReaderSearching(false);
+    try {
+      readerStageRef.current?.clearSearch();
+    } catch {}
+  }, []);
+
   const closeReaderMenus = useCallback(() => {
     setShowDesignPopover(false);
-    setShowSearchPopover(false);
+    clearReaderSearch();
     setShowDrawer(false);
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
-  }, []);
+  }, [clearReaderSearch]);
+
+  const toggleReaderSearch = useCallback(() => {
+    setShowDesignPopover(false);
+    setShowDrawer(false);
+    setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+    if (showSearchPopover) {
+      clearReaderSearch();
+    } else {
+      setShowSearchPopover(true);
+    }
+  }, [clearReaderSearch, showSearchPopover]);
 
   const handleReaderReady = useCallback(({ toc }: { toc: TocEntry[]; sectionsCount: number }) => {
     setReaderToc(toc);
@@ -509,7 +560,7 @@ export function App() {
   const handleReaderLocationChange = useCallback(
     (ch: number, pct: number, cfi: string) => {
       if (!activeBookId) return;
-      const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+      const safePct = Math.max(0, Math.min(100, Math.floor(pct)));
       activeLocationRef.current = {
         bookId: activeBookId,
         chapterIndex: ch,
@@ -550,7 +601,7 @@ export function App() {
   }, [activeBookId, annotations, books, deviceId, shelfRecords]);
 
   useDismissOutside(showDesignPopover, () => setShowDesignPopover(false), designPanelRef, designBtnRef);
-  useDismissOutside(showSearchPopover, () => setShowSearchPopover(false), searchPanelRef, searchBtnRef);
+  useDismissOutside(showSearchPopover, clearReaderSearch, searchPanelRef, searchBtnRef);
   useDismissOutside(showDrawer, () => setShowDrawer(false), drawerAsideRef, drawerBtnRef);
   useDismissOutside(contextMenu.open, () => setContextMenu((m) => ({ ...m, open: false })), contextMenuRef);
   useDismissOutside(
@@ -756,6 +807,10 @@ export function App() {
       setBooks(updatedBooks);
     }
     activeLocationRef.current = null;
+    // Cancelar cualquier apertura en curso para que no escriba estado después
+    // de cerrar el lector.
+    openBookRequestRef.current += 1;
+    setLoadingEpub(false);
     try {
       readerStageRef.current?.clearSearch();
     } catch {}
@@ -765,6 +820,7 @@ export function App() {
     setReaderToc([]);
     setReaderSearch('');
     setReaderSearchResults([]);
+    setReaderSearching(false);
     setFocusMode(false);
     setMobileReaderUiVisible(false);
     closeReaderMenus();
@@ -810,7 +866,9 @@ export function App() {
       setActiveEpubData(null);
       setReaderError(null);
       setReaderToc([]);
+      setReaderSearch('');
       setReaderSearchResults([]);
+      setReaderSearching(false);
       setLoadingEpub(true);
       try {
         const bin = await withTimeout(getEpubBinary(book.bookHash).catch(() => null), 8000, null);
@@ -840,6 +898,11 @@ export function App() {
     },
     [closeReaderMenus, isMobile, pushToast, uploadBookFile]
   );
+
+  const clearSelection = () => {
+    setSelectedBookIds([]);
+    setSelectionMode(false);
+  };
 
   const androidBackHandlerRef = useRef<() => boolean>(() => false);
 
@@ -1064,54 +1127,56 @@ export function App() {
     setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
   }, []);
 
-  const visibleBooks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = activeBooks.filter((b) => {
+  const matchesLibraryFilters = useCallback(
+    (b: BookRecord, q: string) => {
       if (favoritesOnly && !b.favorite) return false;
-      if (settings.hideCompletedBooks && tab !== 'completed' && !completedOnly && b.completed) return false;
-      if (tab === 'all' && completedOnly && !b.completed) return false;
-      if (tab === 'completed' && !b.completed) return false;
-      if (tab === 'shelves' && selectedShelf !== 'Todas' && !b.shelves.includes(selectedShelf)) {
+      if (tab === 'completed' || completedOnly) {
+        if (!b.completed) return false;
+      } else if (settings.hideCompletedBooks && b.completed) {
         return false;
       }
-      if (q) {
-        return (
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          b.shelves.some((s) => s.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-    return sortBookList(list);
-  }, [activeBooks, tab, selectedShelf, searchQuery, favoritesOnly, completedOnly, sortBookList, settings.hideCompletedBooks]);
-
-  const groupedShelves = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const matchesSearch = (b: BookRecord) => {
-      if (b.completed) return false;
-      if (favoritesOnly && !b.favorite) return false;
       if (!q) return true;
       return (
         b.title.toLowerCase().includes(q) ||
         b.author.toLowerCase().includes(q) ||
         b.shelves.some((s) => s.toLowerCase().includes(q))
       );
-    };
+    },
+    [favoritesOnly, completedOnly, settings.hideCompletedBooks, tab]
+  );
 
+  const visibleBooks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = activeBooks.filter((b) => {
+      if (!matchesLibraryFilters(b, q)) return false;
+      if (tab === 'shelves' && selectedShelf !== 'Todas' && !b.shelves.includes(selectedShelf)) {
+        return false;
+      }
+      return true;
+    });
+    return sortBookList(list);
+  }, [activeBooks, tab, selectedShelf, searchQuery, sortBookList, matchesLibraryFilters]);
+
+  const groupedShelves = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const groups: Array<{ name: string; books: BookRecord[] }> = allShelves.map((shelf) => ({
       name: shelf,
-      books: sortBookList(activeBooks.filter((b) => b.shelves.includes(shelf) && matchesSearch(b))),
+      books: sortBookList(
+        activeBooks.filter((b) => b.shelves.includes(shelf) && matchesLibraryFilters(b, q))
+      ),
     }));
 
     const unassigned = sortBookList(
-      activeBooks.filter((b) => (!b.shelves || b.shelves.length === 0) && matchesSearch(b))
+      activeBooks.filter(
+        (b) =>
+          (!b.shelves || b.shelves.length === 0) && matchesLibraryFilters(b, q)
+      )
     );
     if (unassigned.length > 0) {
       groups.push({ name: 'Sin estantería', books: unassigned });
     }
     return groups;
-  }, [activeBooks, allShelves, searchQuery, favoritesOnly, sortBookList]);
+  }, [activeBooks, allShelves, searchQuery, sortBookList, matchesLibraryFilters]);
 
   const activeAnnotations = useMemo(
     () =>
@@ -1178,6 +1243,7 @@ export function App() {
     setReaderSearch(value);
     if (value.trim().length < 2) {
       setReaderSearchResults([]);
+      setReaderSearching(false);
       readerStageRef.current?.clearSearch();
     }
   };
@@ -1247,11 +1313,6 @@ export function App() {
     setSelectedBookIds((prev) =>
       prev.includes(bookId) ? prev.filter((id) => id !== bookId) : [...prev, bookId]
     );
-  };
-
-  const clearSelection = () => {
-    setSelectedBookIds([]);
-    setSelectionMode(false);
   };
 
   const applyBulkShelf = (shelf: string, mode: 'add' | 'remove' = 'add') => {
@@ -1732,12 +1793,13 @@ export function App() {
       setContextMenu((m) => ({ ...m, open: false }));
       return;
     }
+    const sectionIndex = contextMenu.sectionIndex ?? activeBook.chapterIndex ?? 0;
     const ann: AnnotationRecord = {
       id: `ann-${Date.now()}`,
       bookHash: activeBook.bookHash,
-      chapterIndex: contextMenu.sectionIndex ?? activeBook.chapterIndex,
+      chapterIndex: sectionIndex,
       cfi,
-      quote: quote || `Selección (Cap. ${activeBook.chapterIndex + 1})`,
+      quote: quote || `Selección (Cap. ${sectionIndex + 1})`,
       note: '',
       color,
       kind: 'highlight',
@@ -1749,6 +1811,7 @@ export function App() {
     setAnnotations((prev) => [ann, ...prev]);
     void readerStageRef.current?.addAnnotation({
       value: cfi,
+      annotationId: ann.id,
       color,
       note: '',
       offsetStart: contextMenu.offsetStart,
@@ -2192,12 +2255,17 @@ export function App() {
     if (!activeBook || (!quoteDraft.trim() && !noteDraft.trim())) return;
     const now = new Date().toISOString();
     const cfi = noteTargetCfi.trim();
+    const chapterIndex =
+      noteTargetSectionIndex ??
+      activeLocationRef.current?.chapterIndex ??
+      activeBook.chapterIndex ??
+      0;
     const ann: AnnotationRecord = {
       id: `ann-${Date.now()}`,
       bookHash: activeBook.bookHash,
-      chapterIndex: activeBook.chapterIndex,
+      chapterIndex,
       cfi,
-      quote: quoteDraft.trim() || `Sección ${activeBook.chapterIndex + 1}`,
+      quote: quoteDraft.trim() || `Sección ${chapterIndex + 1}`,
       note: noteDraft.trim(),
       color: noteColor,
       kind: 'note',
@@ -2207,23 +2275,15 @@ export function App() {
       offsetEnd: noteTargetOffsetEnd,
     };
     setAnnotations((prev) => [ann, ...prev]);
-    if (cfi.startsWith('epubcfi(') && cfi.includes(',')) {
+    if ((cfi.startsWith('epubcfi(') && cfi.includes(',')) || typeof noteTargetOffsetStart === 'number') {
       void readerStageRef.current?.addAnnotation({
         value: cfi,
+        annotationId: ann.id,
         color: noteColor,
         note: ann.note,
         offsetStart: noteTargetOffsetStart,
         offsetEnd: noteTargetOffsetEnd,
-        chapterIndex: activeBook.chapterIndex,
-      });
-    } else if (typeof noteTargetOffsetStart === 'number') {
-      void readerStageRef.current?.addAnnotation({
-        value: cfi,
-        color: noteColor,
-        note: ann.note,
-        offsetStart: noteTargetOffsetStart,
-        offsetEnd: noteTargetOffsetEnd,
-        chapterIndex: activeBook.chapterIndex,
+        chapterIndex,
       });
     }
     setQuoteDraft('');
@@ -2231,6 +2291,7 @@ export function App() {
     setNoteTargetCfi('');
     setNoteTargetOffsetStart(undefined);
     setNoteTargetOffsetEnd(undefined);
+    setNoteTargetSectionIndex(undefined);
   };
 
   const selectNav = (key: NavKey) => {
@@ -2271,6 +2332,86 @@ export function App() {
   const libraryContextBook = libraryContextMenu.open
     ? activeBooks.find((b) => b.id === libraryContextMenu.bookId) ?? null
     : null;
+
+  const toggleFavoritesFilter = () => {
+    setFavoritesOnly((v) => !v);
+    setCompletedOnly(false);
+  };
+
+  const toggleCompletedFilter = () => {
+    setCompletedOnly((v) => !v);
+    setFavoritesOnly(false);
+  };
+
+  const renderMobileLibraryFilters = (showShelfSelector = false) => (
+    <div className="mb-4 space-y-3 md:hidden">
+      {showShelfSelector && (
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          <button
+            type="button"
+            onClick={() => setSelectedShelf('Todas')}
+            className={`min-h-11 shrink-0 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
+              selectedShelf === 'Todas'
+                ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Todas
+          </button>
+          {allShelves.map((shelf) => (
+            <button
+              key={shelf}
+              type="button"
+              onClick={() => setSelectedShelf(shelf)}
+              className={`min-h-11 shrink-0 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
+                selectedShelf === shelf
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+                  : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {shelf}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleFavoritesFilter}
+          className={`min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
+            favoritesOnly
+              ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+              : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          ♥ Favoritos
+        </button>
+        <button
+          type="button"
+          onClick={toggleCompletedFilter}
+          className={`min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
+            completedOnly
+              ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
+              : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          ✓ Completados
+        </button>
+        {(favoritesOnly || completedOnly) && (
+          <button
+            type="button"
+            onClick={() => {
+              setFavoritesOnly(false);
+              setCompletedOnly(false);
+            }}
+            className="rounded-full px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          >
+            Limpiar filtros
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   const renderGrid = (list: BookRecord[]) => (
     <BookGrid
@@ -2385,15 +2526,10 @@ export function App() {
           moreMenuRef={moreMenuRef}
           onCloseReader={closeReader}
           onToggleRail={() => setRailExpanded((v) => !v)}
-          onToggleReaderSearch={() => {
-            setShowSearchPopover((v) => !v);
-            setShowDesignPopover(false);
-            setShowDrawer(false);
-            setContextMenu((m) => ({ ...m, open: false }));
-          }}
+          onToggleReaderSearch={toggleReaderSearch}
           onToggleDesignPopover={() => {
             setShowDesignPopover((v) => !v);
-            setShowSearchPopover(false);
+            clearReaderSearch();
             setShowDrawer(false);
             setContextMenu((m) => ({ ...m, open: false }));
           }}
@@ -2401,7 +2537,7 @@ export function App() {
             setDrawerTab('toc');
             setShowDrawer((v) => !v);
             setShowDesignPopover(false);
-            setShowSearchPopover(false);
+            clearReaderSearch();
             setContextMenu((m) => ({ ...m, open: false }));
           }}
           onToggleFocusMode={() => {
@@ -2487,6 +2623,7 @@ export function App() {
             allShelves={allShelves}
             activeBooks={activeBooks}
             completedCount={completedBooks.length}
+            hideCompletedBooks={settings.hideCompletedBooks}
             newShelfName={newShelfName}
             onToggleShelvesExpanded={() => setShelvesExpanded((v) => !v)}
             onSelectNav={selectNav}
@@ -2531,6 +2668,7 @@ export function App() {
                   setNoteTargetCfi(contextMenu.cfi);
                   setNoteTargetOffsetStart(contextMenu.offsetStart);
                   setNoteTargetOffsetEnd(contextMenu.offsetEnd);
+                  setNoteTargetSectionIndex(contextMenu.sectionIndex);
                   setDrawerTab('notes');
                   setShowDrawer(true);
                   setContextMenu((m) => ({ ...m, open: false }));
@@ -2542,7 +2680,7 @@ export function App() {
                 }}
                 onCopy={() => {
                   if (!contextMenu.quote || !typography.allowCopy) return;
-                  void navigator.clipboard?.writeText(contextMenu.quote).catch(() => undefined);
+                  void copyTextToClipboard(contextMenu.quote);
                   setContextMenu((m) => ({ ...m, open: false }));
                 }}
               />
@@ -2567,15 +2705,17 @@ export function App() {
                 searching={readerSearching}
                 hits={searchHits}
                 panelRef={searchPanelRef}
-                onClose={() => setShowSearchPopover(false)}
+                onClose={clearReaderSearch}
                 onQueryChange={handleReaderSearchChange}
                 onSelectHit={async (h) => {
-                  if (h.cfi) {
-                    await readerStageRef.current?.goTo(h.cfi);
-                  } else if (typeof h.sectionIndex === 'number') {
-                    await readerStageRef.current?.goTo(h.sectionIndex);
+                  const targetCfi = h.cfi;
+                  const targetSection = h.sectionIndex;
+                  clearReaderSearch();
+                  if (targetCfi) {
+                    await readerStageRef.current?.goTo(targetCfi);
+                  } else if (typeof targetSection === 'number') {
+                    await readerStageRef.current?.goTo(targetSection);
                   }
-                  setShowSearchPopover(false);
                 }}
               />
 
@@ -2595,6 +2735,7 @@ export function App() {
                     setNoteTargetCfi('');
                     setNoteTargetOffsetStart(undefined);
                     setNoteTargetOffsetEnd(undefined);
+                    setNoteTargetSectionIndex(undefined);
                     setQuoteDraft('');
                     setNoteDraft('');
                   }
@@ -2618,7 +2759,7 @@ export function App() {
                       x.id === a.id ? { ...x, deletedAt: now, updatedAt: now } : x
                     )
                   );
-                  if (a.cfi) void readerStageRef.current?.removeAnnotation(a.cfi);
+                  void readerStageRef.current?.removeAnnotation(a.cfi || '', a.id);
                 }}
               />
 
@@ -2640,12 +2781,7 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setShowSearchPopover((v) => !v);
-                        setShowDesignPopover(false);
-                        setShowDrawer(false);
-                        setContextMenu((m) => ({ ...m, open: false }));
-                      }}
+                      onClick={toggleReaderSearch}
                       aria-label="Buscar en el libro"
                       title="Buscar en el libro"
                       className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
@@ -2658,7 +2794,7 @@ export function App() {
                       type="button"
                       onClick={() => {
                         setShowDesignPopover((v) => !v);
-                        setShowSearchPopover(false);
+                        clearReaderSearch();
                         setShowDrawer(false);
                         setContextMenu((m) => ({ ...m, open: false }));
                       }}
@@ -2676,7 +2812,7 @@ export function App() {
                         setDrawerTab('toc');
                         setShowDrawer((v) => !v);
                         setShowDesignPopover(false);
-                        setShowSearchPopover(false);
+                        clearReaderSearch();
                         setContextMenu((m) => ({ ...m, open: false }));
                       }}
                       aria-label="Índice y notas"
@@ -2777,6 +2913,7 @@ export function App() {
                     themeBorder={readerCustom?.border ?? 'var(--border)'}
                     highlights={activeAnnotations}
                     focusMode={focusMode}
+                    hideProgressBar={isAndroid}
                     mobileChromeVisible={isMobile && focusMode && mobileReaderUiVisible}
                     onToggleFocusMode={handleToggleFocusMode}
                     onReady={handleReaderReady}
@@ -2874,6 +3011,7 @@ export function App() {
             </main>
           ) : tab === 'shelves' ? (
             <main className="p-6 pb-28 md:pb-6">
+              {renderMobileLibraryFilters(true)}
               {selectedShelf === 'Todas' ? (
                 <div className="space-y-8">
                   {groupedShelves.length === 0 ? (
@@ -2906,48 +3044,7 @@ export function App() {
             </main>
           ) : (
             <main className="p-6 pb-28 md:pb-6">
-              <div className="mb-4 flex flex-wrap items-center gap-2 md:hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFavoritesOnly((v) => !v);
-                    setCompletedOnly(false);
-                  }}
-                  className={`min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
-                    favoritesOnly
-                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
-                      : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  ♥ Favoritos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCompletedOnly((v) => !v);
-                    setFavoritesOnly(false);
-                  }}
-                  className={`min-h-11 rounded-full border px-4 py-2.5 text-sm font-medium transition active:bg-white/15 ${
-                    completedOnly
-                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]'
-                      : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  ✓ Completados
-                </button>
-                {(favoritesOnly || completedOnly) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFavoritesOnly(false);
-                      setCompletedOnly(false);
-                    }}
-                    className="rounded-full px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    Limpiar filtros
-                  </button>
-                )}
-              </div>
+              {renderMobileLibraryFilters()}
               {visibleBooks.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
                   {activeBooks.length === 0 ? (

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import type {
 } from './types';
 import type { TocEntry } from './FoliateReaderStage';
 import { HIGHLIGHT_PALETTE } from './readerHighlightStyles';
+import { openExternalLink } from './externalLinks';
 
 export interface ScrolledReaderHandle {
   goTo: (target: string | number) => Promise<void>;
@@ -30,13 +32,14 @@ export interface ScrolledReaderHandle {
   clearSelection: () => void;
   addAnnotation: (ann: {
     value: string;
+    annotationId?: string;
     color?: HighlightColor;
     note?: string;
     offsetStart?: number;
     offsetEnd?: number;
     chapterIndex?: number;
   }) => Promise<void>;
-  removeAnnotation: (value: string) => Promise<void>;
+  removeAnnotation: (value: string, annotationId?: string) => Promise<void>;
   prev: () => Promise<void>;
   next: () => Promise<void>;
 }
@@ -44,6 +47,7 @@ export interface ScrolledReaderHandle {
 export interface ScrolledReaderProps {
   book: unknown | null;
   initialChapterIndex: number;
+  initialLocation?: string;
   initialProgress: number;
   isMobile: boolean;
   typography: ReaderTypography;
@@ -56,6 +60,7 @@ export interface ScrolledReaderProps {
   themeBorder: string;
   highlights: AnnotationRecord[];
   focusMode: boolean;
+  hideProgressBar?: boolean;
   mobileChromeVisible?: boolean;
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
@@ -77,6 +82,8 @@ interface SectionMeta {
   id?: string;
   href?: string;
   cfi?: string;
+  label?: string;
+  resolveHref?: (href: string) => string;
   createDocument?: () => Promise<Document>;
 }
 
@@ -91,6 +98,7 @@ interface BookLike {
   toc?: TocEntry[];
   loadBlob?: (href: string) => Promise<Blob>;
   loadText?: (href: string) => Promise<string>;
+  resolveHref?: (href: string) => { index?: number; anchor?: unknown } | null;
   resources?: {
     manifest?: Array<{ href?: string; mediaType?: string; id?: string }>;
   };
@@ -118,7 +126,7 @@ function sanitizeHtml(html: string): string {
     FORBID_ATTR: ['srcdoc'],
     // blob: necesario para imágenes resueltas desde el EPUB; data: para imágenes inline.
     ALLOWED_URI_REGEXP:
-      /^(?:(?:https?|mailto|tel|blob|data):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+      /^(?:(?:https?|mailto|tel|blob|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
   });
 }
 
@@ -148,41 +156,106 @@ function resolveUrl(url: string, baseHref: string): string {
   }
 }
 
-function getRangeTextOffset(doc: Document, range: Range): { start: number; end: number } | null {
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  let offset = 0;
-  let start = -1;
-  let end = -1;
-  let node = walker.nextNode();
-  while (node) {
-    const len = node.nodeValue?.length ?? 0;
-    if (start < 0 && node === range.startContainer) {
-      start = offset + range.startOffset;
-    }
-    if (end < 0 && node === range.endContainer) {
-      end = offset + range.endOffset;
-    }
-    offset += len;
-    if (start >= 0 && end >= 0) break;
-    node = walker.nextNode();
-  }
-  if (start < 0 || end < 0) return null;
-  return { start, end };
+const NON_TEXT_SELECTOR = 'style, script, noscript, template';
+
+function isRenderableTextNode(node: Node): boolean {
+  if (!node.nodeValue) return false;
+  const parent = node.parentElement;
+  if (!parent) return true;
+  return !parent.closest(NON_TEXT_SELECTOR);
 }
 
-function cfiToOffset(cfi: string, doc: Document): { start: number; end: number } | null {
+/**
+ * Recorre solo texto visible. El HTML del capítulo incluye `<style>` incrustado
+ * al inicio; si se contara su contenido los offsets no coincidirían con el
+ * documento original del EPUB ni con el texto seleccionado.
+ */
+function createContentTextWalker(root: Node): TreeWalker {
+  const doc = root.ownerDocument ?? document;
+  return doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      return isRenderableTextNode(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+}
+
+function countRenderableText(root: Node): number {
+  const walker = createContentTextWalker(root);
+  let total = 0;
+  let node = walker.nextNode();
+  while (node) {
+    total += node.nodeValue?.length ?? 0;
+    node = walker.nextNode();
+  }
+  return total;
+}
+
+function getBoundaryTextOffset(root: Element, container: Node, offset: number): number | null {
+  if (container !== root && !root.contains(container)) return null;
   try {
-    const parsed = CFI.parse(cfi);
-    const range = CFI.toRange(doc, parsed);
-    if (!range || typeof range === 'number') return null;
-    return getRangeTextOffset(doc, range as Range);
+    const doc = root.ownerDocument ?? document;
+    const prefix = doc.createRange();
+    prefix.setStart(root, 0);
+    prefix.setEnd(container, offset);
+    if (prefix.collapsed) return 0;
+    return countRenderableText(prefix.cloneContents());
   } catch {
     return null;
   }
 }
 
-function getTextOffsetRange(doc: Document, start: number, end: number): Range | null {
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+/**
+ * Calcula el offset de texto dentro de `root` (el DOM visible del capítulo en
+ * modo scroll). El range pertenece a ese mismo DOM; no debe mezclarse con el
+ * documento original de Foliate.
+ */
+function getRangeTextOffset(
+  root: Element,
+  range: Range
+): { start: number; end: number } | null {
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
+  const start = getBoundaryTextOffset(root, range.startContainer, range.startOffset);
+  const end = getBoundaryTextOffset(root, range.endContainer, range.endOffset);
+  if (start === null || end === null) return null;
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
+function getDocTextRoot(doc: Document): Element | null {
+  return doc.body ?? doc.documentElement ?? null;
+}
+
+function cfiToOffset(cfi: string, doc: Document): { start: number; end: number } | null {
+  try {
+    // El CFI completo incluye la ruta del spine antes de `!`
+    // (p. ej. /6/4[chap01]!/4/2). `CFI.toRange` espera solo la parte
+    // interna al documento, igual que hace `Resources.resolveCFI`.
+    const parsed = CFI.parse(cfi) as
+      | unknown[]
+      | { parent?: unknown[]; start?: unknown[]; end?: unknown[] };
+    let rangeParts: unknown;
+    if (Array.isArray(parsed)) {
+      rangeParts = parsed.length > 1 ? parsed.slice(1) : parsed;
+    } else if (parsed && typeof parsed === 'object') {
+      const parent = Array.isArray(parsed.parent) ? parsed.parent.slice() : [];
+      if (parent.length > 1) parent.shift();
+      rangeParts = { ...parsed, parent };
+    } else {
+      return null;
+    }
+    const range = CFI.toRange(doc, rangeParts);
+    if (!range || typeof range === 'number') return null;
+    const root = getDocTextRoot(doc);
+    if (!root) return null;
+    return getRangeTextOffset(root, range as Range);
+  } catch {
+    return null;
+  }
+}
+
+function getTextOffsetRangeInRoot(root: Element, start: number, end: number): Range | null {
+  if (end < start) return null;
+  const doc = root.ownerDocument ?? document;
+  const walker = createContentTextWalker(root);
   let offset = 0;
   let startNode: Text | null = null;
   let startOffset = 0;
@@ -191,23 +264,41 @@ function getTextOffsetRange(doc: Document, start: number, end: number): Range | 
   let node = walker.nextNode() as Text | null;
   while (node) {
     const len = node.nodeValue?.length ?? 0;
-    if (!startNode && offset + len >= start) {
-      startNode = node;
-      startOffset = start - offset;
+    if (len > 0) {
+      if (!startNode && offset + len >= start) {
+        startNode = node;
+        startOffset = Math.max(0, start - offset);
+      }
+      if (!endNode && offset + len >= end) {
+        endNode = node;
+        endOffset = Math.max(0, end - offset);
+        break;
+      }
+      offset += len;
     }
-    if (!endNode && offset + len >= end) {
-      endNode = node;
-      endOffset = end - offset;
-      break;
-    }
-    offset += len;
     node = walker.nextNode() as Text | null;
   }
-  if (!startNode || !endNode) return null;
+  if (!startNode || !endNode) {
+    // Un CFI puede apuntar al final exacto del texto del capítulo.
+    if (startNode && end >= offset) {
+      const range = doc.createRange();
+      const nodeLength = startNode.nodeValue?.length ?? 0;
+      range.setStart(startNode, Math.max(0, Math.min(startOffset, nodeLength)));
+      range.setEnd(startNode, nodeLength);
+      return range;
+    }
+    return null;
+  }
   const range = doc.createRange();
   range.setStart(startNode, Math.max(0, Math.min(startOffset, startNode.nodeValue!.length)));
   range.setEnd(endNode, Math.max(0, Math.min(endOffset, endNode.nodeValue!.length)));
   return range;
+}
+
+function getTextOffsetRange(doc: Document, start: number, end: number): Range | null {
+  const root = getDocTextRoot(doc);
+  if (!root) return null;
+  return getTextOffsetRangeInRoot(root, start, end);
 }
 
 function offsetToCfi(
@@ -227,15 +318,238 @@ function offsetToCfi(
   }
 }
 
+function sectionIndexFromCfi(cfi: string): number | null {
+  try {
+    const parsed = CFI.parse(cfi) as unknown;
+    if (!parsed) return null;
+    const paths = Array.isArray(parsed)
+      ? parsed
+      : (parsed as { parent?: unknown }).parent;
+    if (!Array.isArray(paths) || paths.length === 0) return null;
+    const first = paths[0];
+    if (!Array.isArray(first) || first.length === 0) return null;
+    const last = first[first.length - 1] as { index?: unknown } | undefined;
+    if (!last || typeof last.index !== 'number' || last.index < 2 || last.index % 2 !== 0) {
+      return null;
+    }
+    const idx = last.index / 2 - 1;
+    return idx >= 0 ? idx : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeDecodeURI(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function normalizeSectionPath(value: string): string {
+  return safeDecodeURI(value)
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '')
+    .replace(/^\/+/, '')
+    .toLowerCase();
+}
+
+function splitHrefTarget(href: string): { pathPart: string; fragment: string } {
+  const hashIndex = href.indexOf('#');
+  if (hashIndex < 0) return { pathPart: href, fragment: '' };
+  return { pathPart: href.slice(0, hashIndex), fragment: href.slice(hashIndex + 1) };
+}
+
+function findSectionIndex(sections: SectionMeta[], pathPart: string): number {
+  const target = normalizeSectionPath(pathPart);
+  if (!target) return -1;
+  return sections.findIndex((section) => {
+    const raw = section?.href ?? section?.id ?? '';
+    if (!raw) return false;
+    const candidate = normalizeSectionPath(splitHrefTarget(raw).pathPart);
+    if (!candidate) return false;
+    return (
+      candidate === target ||
+      candidate.endsWith(`/${target}`) ||
+      target.endsWith(`/${candidate}`)
+    );
+  });
+}
+
+function findAnchorElement(content: HTMLElement, fragment: string): HTMLElement | null {
+  const decoded = safeDecodeURI(fragment).trim();
+  if (!decoded) return null;
+  const candidates = decoded === fragment ? [decoded] : [decoded, fragment];
+  const nodes = Array.from(content.querySelectorAll<HTMLElement>('[id], a[name]'));
+  for (const candidate of candidates) {
+    const exact = nodes.find(
+      (el) =>
+        el.id === candidate ||
+        (el.tagName === 'A' && el.getAttribute('name') === candidate)
+    );
+    if (exact) return exact;
+  }
+  const lowerCandidates = candidates.map((c) => c.toLowerCase());
+  return (
+    nodes.find((el) => {
+      const id = el.id || (el.tagName === 'A' ? el.getAttribute('name') ?? '' : '');
+      return Boolean(id) && lowerCandidates.includes(id.toLowerCase());
+    }) ?? null
+  );
+}
+
+function getTextRangeAtOffset(root: Element, offset: number): Range | null {
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const doc = root.ownerDocument ?? document;
+  const walker = createContentTextWalker(root);
+  let consumed = 0;
+  let last: Text | null = null;
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    const len = node.nodeValue?.length ?? 0;
+    if (len > 0) {
+      last = node;
+      if (consumed + len > safeOffset) {
+        const local = Math.max(0, Math.min(len - 1, safeOffset - consumed));
+        const range = doc.createRange();
+        range.setStart(node, local);
+        range.setEnd(node, local + 1);
+        return range;
+      }
+      consumed += len;
+    }
+    node = walker.nextNode() as Text | null;
+  }
+  if (last) {
+    const len = last.nodeValue?.length ?? 0;
+    const range = doc.createRange();
+    if (len > 0) {
+      range.setStart(last, len - 1);
+      range.setEnd(last, len);
+    } else {
+      range.setStart(last, 0);
+      range.setEnd(last, 0);
+    }
+    return range;
+  }
+  return null;
+}
+
+function getTopVisibleTextOffset(container: HTMLElement, content: HTMLElement): number | null {
+  const containerRect = container.getBoundingClientRect();
+  if (containerRect.width <= 0 || containerRect.height <= 0) return null;
+  const contentRect = content.getBoundingClientRect();
+  const left = Math.max(contentRect.left, containerRect.left);
+  const right = Math.min(contentRect.right, containerRect.right);
+  const x =
+    right > left
+      ? Math.min(right - 1, left + 16)
+      : containerRect.left + containerRect.width / 2;
+  const y = Math.min(
+    containerRect.bottom - 1,
+    Math.max(containerRect.top + 1, containerRect.top + 12)
+  );
+  const doc = content.ownerDocument ?? document;
+  let range: Range | null = null;
+  const caretDoc = doc as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  try {
+    if (typeof caretDoc.caretRangeFromPoint === 'function') {
+      range = caretDoc.caretRangeFromPoint(x, y);
+    } else if (typeof caretDoc.caretPositionFromPoint === 'function') {
+      const pos = caretDoc.caretPositionFromPoint(x, y);
+      if (pos) {
+        range = doc.createRange();
+        range.setStart(pos.offsetNode, pos.offset);
+        range.collapse(true);
+      }
+    }
+  } catch {
+    range = null;
+  }
+  if (range && content.contains(range.startContainer)) {
+    const off = getRangeTextOffset(content, range);
+    if (off) return off.start;
+  }
+
+  const walker = createContentTextWalker(content);
+  let node = walker.nextNode() as Text | null;
+  const topLimit = containerRect.top + 2;
+  const bottomLimit = containerRect.bottom - 2;
+  while (node) {
+    const len = node.nodeValue?.length ?? 0;
+    if (len > 0) {
+      const nodeRange = doc.createRange();
+      nodeRange.selectNodeContents(node);
+      const rects = nodeRange.getClientRects();
+      let visible = false;
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i]!;
+        if (r.width > 0 && r.height > 0 && r.bottom > topLimit && r.top < bottomLimit) {
+          visible = true;
+          break;
+        }
+      }
+      if (visible) {
+        const off = getBoundaryTextOffset(content, node, 0);
+        if (off !== null) return off;
+      }
+    }
+    node = walker.nextNode() as Text | null;
+  }
+  return null;
+}
+
+function positionOffsetToCfi(offset: number, doc: Document, sectionCfi: string): string | null {
+  try {
+    const root = getDocTextRoot(doc);
+    if (!root) return null;
+    const total = countRenderableText(root);
+    if (total <= 0) return null;
+    const start = Math.max(0, Math.min(total - 1, Math.floor(offset)));
+    const end = Math.min(total, start + 1);
+    return offsetToCfi(start, end, doc, sectionCfi);
+  } catch {
+    return null;
+  }
+}
+
+function isInteractiveOrHorizontallyScrollable(
+  target: EventTarget | null,
+  boundary: HTMLElement
+): boolean {
+  if (!(target instanceof Element)) return false;
+  const interactive = target.closest(
+    'a, button, input, select, textarea, label, [role="button"], [contenteditable="true"]'
+  );
+  if (interactive && boundary.contains(interactive)) return true;
+  let el: Element | null = target;
+  while (el && el !== boundary) {
+    if (el.matches('pre, table, code')) return true;
+    const htmlEl = el as HTMLElement;
+    if (htmlEl.scrollWidth > htmlEl.clientWidth + 4) {
+      const overflowX = window.getComputedStyle(htmlEl).overflowX;
+      if (overflowX === 'auto' || overflowX === 'scroll') return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
 function wrapRangeWithMark(
   container: HTMLElement,
   start: number,
   end: number,
   color: string,
-  id: string
+  id: string,
+  cfi?: string
 ): void {
   if (end <= start) return;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const ownerDoc = container.ownerDocument ?? document;
+  const walker = createContentTextWalker(container);
   let offset = 0;
   const nodes: Array<{ node: Text; start: number; end: number }> = [];
   let node = walker.nextNode() as Text | null;
@@ -253,16 +567,17 @@ function wrapRangeWithMark(
     const before = textNode.nodeValue!.slice(0, localStart);
     const middle = textNode.nodeValue!.slice(localStart, localEnd);
     const after = textNode.nodeValue!.slice(localEnd);
-    const frag = document.createDocumentFragment();
-    if (before) frag.appendChild(document.createTextNode(before));
-    const mark = document.createElement('mark');
+    const frag = ownerDoc.createDocumentFragment();
+    if (before) frag.appendChild(ownerDoc.createTextNode(before));
+    const mark = ownerDoc.createElement('mark');
     mark.setAttribute('data-cr-highlight', 'true');
     mark.setAttribute('data-cr-annotation-id', id);
+    if (cfi) mark.setAttribute('data-cr-cfi', cfi);
     mark.style.backgroundColor = color;
     mark.style.color = 'inherit';
     mark.textContent = middle;
     frag.appendChild(mark);
-    if (after) frag.appendChild(document.createTextNode(after));
+    if (after) frag.appendChild(ownerDoc.createTextNode(after));
     textNode.parentNode?.replaceChild(frag, textNode);
   }
 }
@@ -273,6 +588,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       book,
       isMobile,
       initialChapterIndex,
+      initialLocation = '',
       initialProgress,
       typography,
       settings,
@@ -283,28 +599,102 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       themeBorder,
       highlights,
       focusMode,
+      hideProgressBar = false,
       mobileChromeVisible,
       onToggleFocusMode,
       onReady,
       onLocationChange,
       onContextMenuRequest,
       onStagePointerDown,
+      onReaderDocumentInteract,
     },
     ref
   ) {
-    const [visibleIndex, setVisibleIndex] = useState(initialChapterIndex);
+    const [visibleIndex, setVisibleIndex] = useState(() =>
+      Math.max(0, Math.trunc(Number(initialChapterIndex)) || 0)
+    );
     const [htmlByIndex, setHtmlByIndex] = useState<Record<number, string>>({});
     const [failedIndexes, setFailedIndexes] = useState<ReadonlySet<number>>(new Set());
     const [overallProgress, setOverallProgress] = useState(initialProgress);
+    const [chapterTransition, setChapterTransition] = useState('');
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const sectionContentRef = useRef<HTMLDivElement | null>(null);
     const docRef = useRef<Document | null>(null);
     const visibleIndexRef = useRef(visibleIndex);
+    const transitionTimerRef = useRef<number | null>(null);
+    const transitionRafRef = useRef<number | null>(null);
+    const pendingTransitionRef = useRef<1 | -1 | null>(null);
+    const pendingCfiRef = useRef('');
+    const pendingAnchorRef = useRef<{ fragment: string; index: number } | null>(null);
+    const initialTargetRef = useRef((initialLocation ?? '').trim());
+    const initialTargetAppliedRef = useRef(false);
+    const bookGenerationRef = useRef(0);
+    const searchRunIdRef = useRef(0);
+    const currentCfiRef = useRef('');
+    const lastReportRef = useRef<{ chapter: number; pct: number; cfi: string } | null>(null);
+    const scrollRafRef = useRef<number | null>(null);
+    const scrollIdleTimerRef = useRef<number | null>(null);
+    const initialBookReportedRef = useRef<unknown>(null);
+    const pointerStartRef = useRef<{
+      id: number;
+      x: number;
+      y: number;
+      t: number;
+      ratio: number;
+    } | null>(null);
+    const previousVisibleIndexRef = useRef(visibleIndex);
+    const interactionHandler = onReaderDocumentInteract ?? onStagePointerDown;
 
     useEffect(() => {
       visibleIndexRef.current = visibleIndex;
     }, [visibleIndex]);
+
+    const triggerChapterTransition = useCallback(
+      (direction: 1 | -1) => {
+        if (transitionRafRef.current !== null) {
+          window.cancelAnimationFrame(transitionRafRef.current);
+          transitionRafRef.current = null;
+        }
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+          transitionTimerRef.current = null;
+        }
+        // En modo scroll siempre hay una transición breve; si el usuario
+        // configuró slide/fade se respeta ese estilo.
+        const mode = settings.pageTransition === 'slide' ? 'slide' : 'fade';
+        const nextClass =
+          mode === 'slide'
+            ? direction > 0
+              ? 'chapter-transition-slide-next'
+              : 'chapter-transition-slide-prev'
+            : 'chapter-transition-fade';
+        setChapterTransition('');
+        transitionRafRef.current = window.requestAnimationFrame(() => {
+          transitionRafRef.current = null;
+          setChapterTransition(nextClass);
+          transitionTimerRef.current = window.setTimeout(() => {
+            transitionTimerRef.current = null;
+            setChapterTransition('');
+          }, 260);
+        });
+      },
+      [settings.pageTransition]
+    );
+
+    useEffect(
+      () => () => {
+        if (transitionRafRef.current !== null) {
+          window.cancelAnimationFrame(transitionRafRef.current);
+          transitionRafRef.current = null;
+        }
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+          transitionTimerRef.current = null;
+        }
+      },
+      []
+    );
 
     const bookLike = book as BookLike | null;
     const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
@@ -349,17 +739,27 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const pending = inflight.get(index);
         if (pending) return pending;
 
+        // Mientras el libro termina de abrirse no marcamos error: el capítulo
+        // se solicitará de nuevo cuando lleguen las secciones.
+        if (!bookLike || sections.length === 0) return Promise.resolve(null);
+
         const sec = sections[index];
         const createDocument = sec?.createDocument;
-        if (!bookLike || !createDocument) {
+        if (!createDocument) {
           setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
           return Promise.resolve(null);
         }
+        const generation = bookGenerationRef.current;
+        const isStale = () => generation !== bookGenerationRef.current;
+        const releaseBlobUrls = (urls: string[]) => {
+          urls.forEach((url) => URL.revokeObjectURL(url));
+        };
 
-        const runTask = async (): Promise<LoadedSectionEntry> => {
+        const runTask = async (): Promise<LoadedSectionEntry | null> => {
           let doc: Document | null = null;
           let lastError: unknown = null;
           for (let attempt = 0; attempt < 2 && !doc; attempt++) {
+            if (isStale()) return null;
             try {
               doc = await Promise.race([
                 Promise.resolve().then(() => createDocument()),
@@ -374,15 +774,36 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
               }
             }
           }
+          if (isStale()) return null;
           if (!doc) throw lastError ?? new Error('No se pudo crear el documento');
           const blobUrls: string[] = [];
           const baseHref = sec.href ?? sec.id ?? '';
           const manifest = bookLike.resources?.manifest ?? [];
           const loadBlob = bookLike.loadBlob;
-          const resolveHref = (bookLike as any).resolveHref?.bind(bookLike);
+          const bookResolveHref = bookLike.resolveHref;
+          const sectionResolveHref = sec.resolveHref;
+          const resolveContentHref = (raw: string): string => {
+            try {
+              if (sectionResolveHref) {
+                const result = sectionResolveHref(raw);
+                if (result) return String(result);
+              }
+              if (bookResolveHref) {
+                const result = bookResolveHref(raw);
+                if (typeof result === 'string') return result;
+              }
+            } catch {
+              // Se usa la resolución básica de abajo.
+            }
+            return resolveUrl(raw, baseHref);
+          };
           const imgs = Array.from(doc.querySelectorAll('img, image'));
           // Resolver imágenes en lotes pequeños (no bloquea y no satura WebView).
           for (let i = 0; i < imgs.length; i += 4) {
+            if (isStale()) {
+              releaseBlobUrls(blobUrls);
+              return null;
+            }
             const batch = imgs.slice(i, i + 4);
             await Promise.allSettled(
               batch.map(async (el) => {
@@ -394,10 +815,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 el.getAttribute('src') ??
                 '';
               if (!raw || /^(data:|blob:|https?:|mailto:)/i.test(raw)) return;
-              const absHref =
-                typeof resolveHref === 'function'
-                  ? resolveHref(raw, baseHref)
-                  : resolveUrl(raw, baseHref);
+              const absHref = resolveContentHref(raw);
               const item =
                 manifest.find((m) => m.href === absHref) ??
                 manifest.find((m) => {
@@ -413,6 +831,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                     window.setTimeout(() => reject(new Error('Tiempo agotado cargando imagen')), 4000)
                   ),
                 ]);
+                if (isStale()) return;
                 const resolvedBlob =
                   blob instanceof Blob
                     ? blob
@@ -432,15 +851,22 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             })
             );
           }
+          if (isStale()) {
+            releaseBlobUrls(blobUrls);
+            return null;
+          }
           // Incrustar hojas de estilo enlazadas (best-effort) para conservar el layout.
           const links = Array.from(
             doc.querySelectorAll('link[rel~="stylesheet"][href], link[rel="stylesheet"][href]')
           ) as HTMLLinkElement[];
           for (const link of links) {
+            if (isStale()) {
+              releaseBlobUrls(blobUrls);
+              return null;
+            }
             const raw = (link.getAttribute('href') || '').trim();
             if (!raw) continue;
-            const absHref =
-              typeof resolveHref === 'function' ? resolveHref(raw, baseHref) : resolveUrl(raw, baseHref);
+            const absHref = resolveContentHref(raw);
             try {
               let cssText = '';
               if (bookLike.loadText) {
@@ -465,6 +891,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             }
           }
 
+          if (isStale()) {
+            releaseBlobUrls(blobUrls);
+            return null;
+          }
           const html = sanitizeHtml(extractBodyHtml(doc));
           const entry: LoadedSectionEntry = { html, doc, blobUrls };
           cache.set(index, entry);
@@ -479,14 +909,19 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           return entry;
         };
 
-        const promise = runTask()
+        let promise: Promise<LoadedSectionEntry | null>;
+        promise = runTask()
           .catch((err) => {
-            console.warn('No se pudo cargar la sección', index, err);
-            setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
+            if (!isStale()) {
+              console.warn('No se pudo cargar la sección', index, err);
+              setFailedIndexes((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
+            }
             return null;
           })
           .finally(() => {
-            sectionInflightRef.current.delete(index);
+            if (sectionInflightRef.current.get(index) === promise) {
+              sectionInflightRef.current.delete(index);
+            }
           });
 
         inflight.set(index, promise);
@@ -497,12 +932,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     const pump = useCallback(() => {
       if (pumpingRef.current) return;
+      // No reintentar en bucle dentro de la misma pasada si un capítulo falla
+      // o el libro aún no termina de abrirse.
+      const attempted = new Set<number>();
       const runNext = () => {
         const wanted = wantedOrderRef.current;
         const next = wanted.find(
           (idx) =>
             idx >= 0 &&
             idx < sectionsCount &&
+            !attempted.has(idx) &&
             !sectionCacheRef.current.has(idx) &&
             !sectionInflightRef.current.has(idx)
         );
@@ -510,6 +949,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           pumpingRef.current = false;
           return;
         }
+        attempted.add(next);
         pumpingRef.current = true;
         void startLoad(next).finally(() => {
           pumpingRef.current = false;
@@ -542,15 +982,210 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [pump]
     );
 
-    // Al cambiar de libro se suelta la caché anterior (URLs de imágenes incluidas).
+    const scrollToAnchor = useCallback((index: number, fragment: string) => {
+      if (index !== visibleIndexRef.current) return;
+      const container = containerRef.current;
+      const content = sectionContentRef.current;
+      if (!container || !content) return;
+      if (!fragment) {
+        container.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      const anchor = findAnchorElement(content, fragment);
+      if (!anchor) {
+        container.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      const rect = anchor.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      const top = container.scrollTop + (rect.top - containerRect.top) - 16;
+      container.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+    }, []);
+
+    const scrollToContentOffset = useCallback((offsetStart: number) => {
+      const container = containerRef.current;
+      const content = sectionContentRef.current;
+      if (!container || !content) return;
+      let range = getTextOffsetRangeInRoot(content, offsetStart, offsetStart + 1);
+      if (!range || range.collapsed) {
+        range = getTextRangeAtOffset(content, offsetStart);
+      }
+      if (!range) return;
+      const measure = (candidate: Range): DOMRect | null => {
+        const box = candidate.getBoundingClientRect();
+        if (box.width > 0 || box.height > 0) return box;
+        const rects = candidate.getClientRects();
+        if (rects.length > 0) return rects[0]!;
+        return null;
+      };
+      let rect = measure(range);
+      if (!rect) {
+        const fallback = getTextRangeAtOffset(content, Math.max(0, offsetStart - 1));
+        if (fallback) rect = measure(fallback);
+      }
+      if (!rect) return;
+      const containerRect = container.getBoundingClientRect();
+      const top =
+        container.scrollTop + (rect.top - containerRect.top) - container.clientHeight * 0.2;
+      container.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+    }, []);
+
+    const scrollToCfi = useCallback(
+      (cfi: string, index: number) => {
+        const doc = sectionCacheRef.current.get(index)?.doc;
+        if (!doc) return;
+        const offset = cfiToOffset(cfi, doc);
+        if (!offset) return;
+        window.requestAnimationFrame(() => scrollToContentOffset(offset.start));
+      },
+      [scrollToContentOffset]
+    );
+
+    const computeCurrentCfi = useCallback(
+      (index: number = visibleIndexRef.current) => {
+        const sec = sections[index];
+        const fallback = sec?.cfi ?? CFI.fake.fromIndex(index);
+        const container = containerRef.current;
+        const content = sectionContentRef.current;
+        const doc = sectionCacheRef.current.get(index)?.doc;
+        if (!container || !content || !doc) return fallback;
+        try {
+          const offset = getTopVisibleTextOffset(container, content);
+          if (offset === null) return fallback;
+          return positionOffsetToCfi(offset, doc, fallback) ?? fallback;
+        } catch {
+          return fallback;
+        }
+      },
+      [sections]
+    );
+
+    const goToSection = useCallback(
+      (index: number, options?: { reset?: boolean }) => {
+        const clamped = Math.max(0, Math.min(sectionsCount - 1, index));
+        if (clamped === visibleIndex) {
+          if (options?.reset !== false && containerRef.current) {
+            containerRef.current.scrollTop = 0;
+          }
+          return;
+        }
+        pendingCfiRef.current = '';
+        pendingAnchorRef.current = null;
+        // Empezar a cargar ya (anterior, actual y siguiente), sin esperar al render.
+        preloadWindow(clamped);
+        pendingTransitionRef.current = clamped > visibleIndex ? 1 : -1;
+        setVisibleIndex(clamped);
+      },
+      [visibleIndex, sectionsCount, preloadWindow]
+    );
+
+    const navigateToHref = useCallback(
+      (rawHref: string): boolean => {
+        const raw = rawHref.trim();
+        if (!raw) return false;
+        const { pathPart, fragment } = splitHrefTarget(raw);
+        if (raw.startsWith('#')) {
+          scrollToAnchor(visibleIndex, fragment);
+          return true;
+        }
+        let idx: number | null = null;
+        try {
+          const resolved = bookLike?.resolveHref?.(raw);
+          if (
+            resolved &&
+            typeof resolved.index === 'number' &&
+            resolved.index >= 0 &&
+            resolved.index < sections.length
+          ) {
+            idx = resolved.index;
+          }
+        } catch {
+          idx = null;
+        }
+        if (idx === null && pathPart) {
+          const found = findSectionIndex(sections, pathPart);
+          if (found >= 0) idx = found;
+        }
+        if (idx === null || idx < 0 || idx >= sections.length) return false;
+        if (idx === visibleIndex) {
+          pendingCfiRef.current = '';
+          if (fragment) {
+            if (htmlByIndex[visibleIndex] === undefined) {
+              pendingAnchorRef.current = { fragment, index: idx };
+            } else {
+              pendingAnchorRef.current = null;
+              window.requestAnimationFrame(() => scrollToAnchor(idx!, fragment));
+            }
+          } else if (containerRef.current) {
+            containerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+          }
+          return true;
+        }
+        pendingCfiRef.current = '';
+        pendingAnchorRef.current = fragment ? { fragment, index: idx } : null;
+        preloadWindow(idx);
+        pendingTransitionRef.current = idx > visibleIndex ? 1 : -1;
+        setVisibleIndex(idx);
+        return true;
+      },
+      [bookLike, sections, visibleIndex, htmlByIndex, preloadWindow, scrollToAnchor]
+    );
+
+    // La transición se lanza cuando el HTML del nuevo capítulo ya está pintado.
     useEffect(() => {
+      const direction = pendingTransitionRef.current;
+      if (!direction) return;
+      if (htmlByIndex[visibleIndex] === undefined) return;
+      pendingTransitionRef.current = null;
+      triggerChapterTransition(direction);
+    }, [htmlByIndex, visibleIndex, triggerChapterTransition]);
+
+    // Si venimos de una nota/búsqueda con CFI, desplazarse hasta el texto exacto.
+    useEffect(() => {
+      const pending = pendingCfiRef.current;
+      if (!pending) return;
+      const idx = sectionIndexFromCfi(pending);
+      if (idx !== null && idx !== visibleIndex) return;
+      if (htmlByIndex[visibleIndex] === undefined) return;
+      pendingCfiRef.current = '';
+      const raf = window.requestAnimationFrame(() => scrollToCfi(pending, visibleIndex));
+      return () => window.cancelAnimationFrame(raf);
+    }, [htmlByIndex, visibleIndex, scrollToCfi]);
+
+    useEffect(() => {
+      const pending = pendingAnchorRef.current;
+      if (!pending || pending.index !== visibleIndex) return;
+      if (htmlByIndex[visibleIndex] === undefined) return;
+      pendingAnchorRef.current = null;
+      const raf = window.requestAnimationFrame(() =>
+        scrollToAnchor(visibleIndex, pending.fragment)
+      );
+      return () => window.cancelAnimationFrame(raf);
+    }, [htmlByIndex, visibleIndex, scrollToAnchor]);
+
+    // Al cambiar de libro se suelta la caché anterior (URLs de imágenes incluidas)
+    // y se invalidan cargas asíncronas que sigan en curso.
+    useEffect(() => {
+      const generation = ++bookGenerationRef.current;
+      searchRunIdRef.current += 1;
+      for (const entry of sectionCacheRef.current.values()) {
+        entry.blobUrls.forEach((url) => URL.revokeObjectURL(url));
+      }
       sectionCacheRef.current.clear();
       sectionInflightRef.current.clear();
       wantedOrderRef.current = [];
       pumpingRef.current = false;
+      pendingCfiRef.current = '';
+      pendingAnchorRef.current = null;
+      pendingTransitionRef.current = null;
+      lastReportRef.current = null;
+      currentCfiRef.current = '';
+      initialBookReportedRef.current = null;
       setHtmlByIndex({});
       setFailedIndexes(new Set());
       return () => {
+        if (bookGenerationRef.current === generation) bookGenerationRef.current += 1;
+        searchRunIdRef.current += 1;
         for (const entry of sectionCacheRef.current.values()) {
           entry.blobUrls.forEach((url) => URL.revokeObjectURL(url));
         }
@@ -564,58 +1199,222 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     }, [visibleIndex, preloadWindow]);
 
     useEffect(() => {
-      const entry = sectionCacheRef.current.get(visibleIndex);
-      if (entry) docRef.current = entry.doc;
-    }, [visibleIndex, htmlByIndex]);
+      if (sections.length === 0) return;
+      if (visibleIndex > sections.length - 1) {
+        pendingCfiRef.current = '';
+        pendingAnchorRef.current = null;
+        setVisibleIndex(sections.length - 1);
+      }
+    }, [sections.length, visibleIndex]);
+
+    // Restaurar la ubicación inicial (CFI exacto o href#ancla) cuando el libro
+    // ya tiene secciones disponibles.
+    useEffect(() => {
+      if (!bookLike || sections.length === 0 || initialTargetAppliedRef.current) return;
+      initialTargetAppliedRef.current = true;
+      const raw = initialTargetRef.current;
+      if (!raw) return;
+      const currentIdx = Math.max(0, Math.min(sections.length - 1, visibleIndexRef.current));
+
+      if (raw.startsWith('epubcfi(')) {
+        const idx = sectionIndexFromCfi(raw);
+        if (idx === null || idx < 0 || idx >= sections.length) return;
+        pendingAnchorRef.current = null;
+        pendingCfiRef.current = raw;
+        if (idx !== currentIdx) {
+          preloadWindow(idx);
+          pendingTransitionRef.current = idx > currentIdx ? 1 : -1;
+          setVisibleIndex(idx);
+        } else if (sectionCacheRef.current.has(idx)) {
+          pendingCfiRef.current = '';
+          const raf = window.requestAnimationFrame(() => scrollToCfi(raw, idx));
+          return () => window.cancelAnimationFrame(raf);
+        }
+        return;
+      }
+
+      if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^epubcfi\(/i.test(raw)) return;
+      const { pathPart, fragment } = splitHrefTarget(raw);
+      let idx: number | null = null;
+      try {
+        const resolved = bookLike.resolveHref?.(raw);
+        if (
+          resolved &&
+          typeof resolved.index === 'number' &&
+          resolved.index >= 0 &&
+          resolved.index < sections.length
+        ) {
+          idx = resolved.index;
+        }
+      } catch {
+        idx = null;
+      }
+      if (idx === null) {
+        if (pathPart) {
+          const found = findSectionIndex(sections, pathPart);
+          if (found >= 0) idx = found;
+        } else {
+          idx = currentIdx;
+        }
+      }
+      if (idx === null || idx < 0 || idx >= sections.length) return;
+      pendingCfiRef.current = '';
+      if (fragment) pendingAnchorRef.current = { fragment, index: idx };
+      if (idx !== currentIdx) {
+        preloadWindow(idx);
+        pendingTransitionRef.current = idx > currentIdx ? 1 : -1;
+        setVisibleIndex(idx);
+      } else if (fragment && sectionCacheRef.current.has(idx)) {
+        pendingAnchorRef.current = null;
+        const raf = window.requestAnimationFrame(() => scrollToAnchor(idx!, fragment));
+        return () => window.cancelAnimationFrame(raf);
+      }
+    }, [bookLike, sections, preloadWindow, scrollToAnchor, scrollToCfi]);
 
     useEffect(() => {
+      const entry = sectionCacheRef.current.get(visibleIndex);
+      docRef.current = entry?.doc ?? null;
+    }, [visibleIndex, htmlByIndex]);
+
+    useLayoutEffect(() => {
       const el = containerRef.current;
       if (!el) return;
-      // Scroll suave al cambiar de capítulo (menos brusco que el salto).
-      el.scrollTo({ top: 0, behavior: 'auto' });
+      // Reiniciar el scroll antes de pintar el nuevo capítulo.
+      el.scrollTop = 0;
     }, [visibleIndex]);
+
+    const reportBookLocation = useCallback(
+      (chapterIdx: number, withinChapterPct: number, cfiOverride?: string) => {
+        const total = Math.max(1, sectionsCount);
+        const chapter = Math.max(0, Math.min(total - 1, Math.floor(chapterIdx) || 0));
+        const within = Math.max(
+          0,
+          Math.min(100, Number.isFinite(withinChapterPct) ? withinChapterPct : 0)
+        );
+        // Se redondea hacia abajo para no marcar como completado un libro
+        // antes de llegar realmente al final.
+        const pct = Math.max(0, Math.min(100, Math.floor(((chapter + within / 100) / total) * 100)));
+        const cfi = cfiOverride ?? computeCurrentCfi(chapter);
+        currentCfiRef.current = cfi;
+        const prev = lastReportRef.current;
+        if (prev && prev.chapter === chapter && prev.pct === pct && prev.cfi === cfi) {
+          setOverallProgress(pct);
+          return;
+        }
+        lastReportRef.current = { chapter, pct, cfi };
+        setOverallProgress(pct);
+        onLocationChange(chapter, pct, cfi);
+      },
+      [sectionsCount, onLocationChange, computeCurrentCfi]
+    );
 
     useEffect(() => {
       const container = containerRef.current;
       if (!container) return;
       const onScroll = () => {
-        const { scrollTop, scrollHeight, clientHeight } = container;
-        const max = Math.max(1, scrollHeight - clientHeight);
-        const pct = Math.max(0, Math.min(100, Math.round((scrollTop / max) * 100)));
-        setOverallProgress(pct);
-        onLocationChange(visibleIndex, pct, '');
+        if (scrollRafRef.current !== null) return;
+        scrollRafRef.current = window.requestAnimationFrame(() => {
+          scrollRafRef.current = null;
+          const { scrollTop, scrollHeight, clientHeight } = container;
+          const max = Math.max(1, scrollHeight - clientHeight);
+          const within = Math.max(0, Math.min(100, (scrollTop / max) * 100));
+          const idx = visibleIndexRef.current;
+          const total = Math.max(1, sectionsCount);
+          const pct = Math.max(
+            0,
+            Math.min(100, Math.floor(((idx + within / 100) / total) * 100))
+          );
+          const prev = lastReportRef.current;
+          const sameChapter = prev?.chapter === idx;
+          if (!sameChapter || prev.pct !== pct) {
+            reportBookLocation(
+              idx,
+              within,
+              sameChapter ? currentCfiRef.current || undefined : undefined
+            );
+          }
+          if (scrollIdleTimerRef.current !== null) {
+            window.clearTimeout(scrollIdleTimerRef.current);
+          }
+          scrollIdleTimerRef.current = window.setTimeout(() => {
+            scrollIdleTimerRef.current = null;
+            reportBookLocation(visibleIndexRef.current, within, computeCurrentCfi(visibleIndexRef.current));
+          }, 140);
+        });
       };
       container.addEventListener('scroll', onScroll, { passive: true });
-      return () => container.removeEventListener('scroll', onScroll);
-    }, [visibleIndex, onLocationChange]);
+      return () => {
+        container.removeEventListener('scroll', onScroll);
+        if (scrollRafRef.current !== null) {
+          window.cancelAnimationFrame(scrollRafRef.current);
+          scrollRafRef.current = null;
+        }
+        if (scrollIdleTimerRef.current !== null) {
+          window.clearTimeout(scrollIdleTimerRef.current);
+          scrollIdleTimerRef.current = null;
+        }
+      };
+    }, [reportBookLocation, computeCurrentCfi, sectionsCount]);
+
+    // Asegura que el capítulo activo se comunique aunque el scroll reinicie a 0
+    // y el navegador no emita un evento `scroll` adicional.
+    useEffect(() => {
+      if (previousVisibleIndexRef.current === visibleIndex) return;
+      previousVisibleIndexRef.current = visibleIndex;
+      reportBookLocation(visibleIndex, 0);
+    }, [visibleIndex, reportBookLocation]);
+
+    useEffect(() => {
+      if (!bookLike || sections.length === 0) return;
+      if (initialBookReportedRef.current === bookLike) return;
+      initialBookReportedRef.current = bookLike;
+      reportBookLocation(
+        Math.max(0, Math.min(sections.length - 1, visibleIndexRef.current)),
+        0
+      );
+    }, [bookLike, sections.length, reportBookLocation]);
 
     useEffect(() => {
       const container = containerRef.current;
       if (!container) return;
       let startX = 0;
       let startY = 0;
+      let hadMultiTouch = false;
+      let blockedByTarget = false;
       const onTouchStart = (ev: TouchEvent) => {
-        if (ev.touches.length !== 1) return;
+        blockedByTarget = isInteractiveOrHorizontallyScrollable(ev.target, container);
+        if (ev.touches.length !== 1) {
+          hadMultiTouch = true;
+          return;
+        }
+        hadMultiTouch = false;
         startX = ev.touches[0]!.clientX;
         startY = ev.touches[0]!.clientY;
       };
       const onTouchEnd = (ev: TouchEvent) => {
-        if (ev.changedTouches.length !== 1) return;
+        if (blockedByTarget || hadMultiTouch || ev.changedTouches.length !== 1) return;
+        const sel = window.getSelection?.();
+        if (sel && !sel.isCollapsed && sel.toString().trim()) return;
         const dx = ev.changedTouches[0]!.clientX - startX;
         const dy = ev.changedTouches[0]!.clientY - startY;
         if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)) return;
-        const nextIdx = visibleIndex + (dx < 0 ? 1 : -1);
-        if (nextIdx >= 0 && nextIdx < sectionsCount) {
-          setVisibleIndex(nextIdx);
-        }
+        const nextIndex = visibleIndex + (dx < 0 ? 1 : -1);
+        if (nextIndex < 0 || nextIndex >= sectionsCount) return;
+        goToSection(nextIndex, { reset: false });
+      };
+      const onTouchCancel = () => {
+        hadMultiTouch = false;
+        blockedByTarget = false;
       };
       container.addEventListener('touchstart', onTouchStart, { passive: true });
       container.addEventListener('touchend', onTouchEnd, { passive: true });
+      container.addEventListener('touchcancel', onTouchCancel, { passive: true });
       return () => {
         container.removeEventListener('touchstart', onTouchStart);
         container.removeEventListener('touchend', onTouchEnd);
+        container.removeEventListener('touchcancel', onTouchCancel);
       };
-    }, [visibleIndex, sectionsCount]);
+    }, [visibleIndex, sectionsCount, goToSection]);
 
     useEffect(() => {
       const content = sectionContentRef.current;
@@ -630,7 +1429,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       const sectionHighlights = highlights.filter(
         (a) => !a.deletedAt && a.chapterIndex === visibleIndex
       );
-      const doc = docRef.current;
+      const doc = sectionCacheRef.current.get(visibleIndex)?.doc ?? docRef.current;
       for (const ann of sectionHighlights) {
         let offset: { start: number; end: number } | null = null;
         if (typeof ann.offsetStart === 'number' && typeof ann.offsetEnd === 'number') {
@@ -640,7 +1439,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
         if (!offset) continue;
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
-        wrapRangeWithMark(content, offset.start, offset.end, palette.hex, ann.id);
+        wrapRangeWithMark(content, offset.start, offset.end, palette.hex, ann.id, ann.cfi);
       }
     }, [htmlByIndex, highlights, visibleIndex]);
 
@@ -656,16 +1455,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const quote = sel.toString().trim();
         if (!quote) return;
 
-        const doc = docRef.current;
+        const doc = sectionCacheRef.current.get(visibleIndex)?.doc ?? docRef.current;
         const sec = sections[visibleIndex];
         let offsetStart: number | undefined;
         let offsetEnd: number | undefined;
         let cfi = '';
-        if (doc) {
-          const off = getRangeTextOffset(doc, range);
-          if (off) {
-            offsetStart = off.start;
-            offsetEnd = off.end;
+        const off = getRangeTextOffset(content, range);
+        if (off) {
+          offsetStart = off.start;
+          offsetEnd = off.end;
+          if (doc) {
             const secCfi = sec?.cfi ?? CFI.fake.fromIndex(visibleIndex);
             cfi = offsetToCfi(off.start, off.end, doc, secCfi) ?? '';
           }
@@ -697,7 +1496,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const sel = window.getSelection();
         const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
         if (!quote) {
-          if (selectionTimer !== null) { window.clearTimeout(selectionTimer); selectionTimer = null; }
+          if (selectionTimer !== null) {
+            window.clearTimeout(selectionTimer);
+            selectionTimer = null;
+          }
           return;
         }
         // Solo reaccionar si la selección está dentro de este capítulo.
@@ -705,26 +1507,22 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         if (range && !content.contains(range.commonAncestorContainer)) return;
         schedule();
       };
+      const onContextMenu = (ev: MouseEvent) => {
+        ev.preventDefault();
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.rangeCount) {
+          const range = sel.getRangeAt(0);
+          if (content.contains(range.commonAncestorContainer)) schedule();
+        }
+      };
       document.addEventListener('selectionchange', onSelectionChange);
+      content.addEventListener('contextmenu', onContextMenu);
       return () => {
         if (selectionTimer !== null) window.clearTimeout(selectionTimer);
         document.removeEventListener('selectionchange', onSelectionChange);
+        content.removeEventListener('contextmenu', onContextMenu);
       };
     }, [htmlByIndex, visibleIndex, onContextMenuRequest, sections]);
-
-    const goToSection = useCallback(
-      (index: number) => {
-        const clamped = Math.max(0, Math.min(sectionsCount - 1, index));
-        // Empezar a cargar ya (anterior, actual y siguiente), sin esperar al render.
-        preloadWindow(clamped);
-        if (clamped !== visibleIndex) {
-          setVisibleIndex(clamped);
-        } else if (containerRef.current) {
-          containerRef.current.scrollTop = 0;
-        }
-      },
-      [visibleIndex, sectionsCount, preloadWindow]
-    );
 
     useImperativeHandle(
       ref,
@@ -736,22 +1534,113 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           }
           const clean = target.trim();
           if (!clean) return;
-          const idx = sections.findIndex((s) => {
-            const href = s?.id ?? s?.href ?? '';
-            return (
-              href.toLowerCase() === clean.toLowerCase() ||
-              href.toLowerCase().endsWith(clean.toLowerCase())
-            );
-          });
-          if (idx >= 0) goToSection(idx);
+          if (clean.startsWith('epubcfi(')) {
+            const cfiIndex = sectionIndexFromCfi(clean);
+            if (cfiIndex === null || cfiIndex < 0 || cfiIndex >= sectionsCount) return;
+            pendingAnchorRef.current = null;
+            if (cfiIndex !== visibleIndex) {
+              preloadWindow(cfiIndex);
+              pendingTransitionRef.current = cfiIndex > visibleIndex ? 1 : -1;
+              pendingCfiRef.current = clean;
+              setVisibleIndex(cfiIndex);
+            } else {
+              pendingCfiRef.current = clean;
+              if (htmlByIndex[cfiIndex] !== undefined) {
+                pendingCfiRef.current = '';
+                window.requestAnimationFrame(() => scrollToCfi(clean, cfiIndex));
+              }
+            }
+            return;
+          }
+          if (/^[a-z][a-z0-9+.-]*:/i.test(clean)) return;
+          navigateToHref(clean);
         },
-        getCurrentCfi: () => '',
-        search: async () => [],
-        clearSearch: () => {},
+        getCurrentCfi: () => {
+          const idx = visibleIndexRef.current;
+          const sec = sections[idx];
+          const fallback = sec?.cfi ?? CFI.fake.fromIndex(idx);
+          const cfi = computeCurrentCfi(idx) || currentCfiRef.current || fallback;
+          currentCfiRef.current = cfi;
+          return cfi;
+        },
+        search: async (query) => {
+          const q = query.trim();
+          if (q.length < 2) return [];
+          const runId = ++searchRunIdRef.current;
+          const hits: Array<{ cfi: string; excerpt: string; sectionIndex: number; offset: number }> =
+            [];
+          const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          let matcher: RegExp;
+          try {
+            matcher = new RegExp(escaped, 'gi');
+          } catch {
+            matcher = new RegExp(escaped, 'gi');
+          }
+          for (let index = 0; index < sections.length && hits.length < 40; index++) {
+            if (runId !== searchRunIdRef.current) return [];
+            const sec = sections[index];
+            let doc: Document | null =
+              sectionCacheRef.current.get(index)?.doc ?? null;
+            if (!doc) {
+              const createDocument = sec?.createDocument;
+              if (!createDocument) continue;
+              try {
+                doc = await Promise.race([
+                  Promise.resolve().then(() => createDocument()),
+                  new Promise<never>((_, reject) =>
+                    window.setTimeout(() => reject(new Error('Tiempo agotado buscando')), 6000)
+                  ),
+                ]);
+              } catch {
+                continue;
+              }
+            }
+            if (runId !== searchRunIdRef.current) return [];
+            const root = getDocTextRoot(doc);
+            if (!root) continue;
+            const walker = createContentTextWalker(root);
+            let text = '';
+            let node = walker.nextNode();
+            while (node) {
+              text += node.nodeValue ?? '';
+              node = walker.nextNode();
+            }
+            if (!text) continue;
+            matcher.lastIndex = 0;
+            const sectionCfi = sec?.cfi ?? CFI.fake.fromIndex(index);
+            while (hits.length < 40) {
+              const match = matcher.exec(text);
+              if (!match) break;
+              if (match[0].length === 0) {
+                matcher.lastIndex += 1;
+                continue;
+              }
+              const start = match.index;
+              const end = start + match[0].length;
+              const cfi = offsetToCfi(start, end, doc, sectionCfi) ?? '';
+              const excerpt = text
+                .slice(Math.max(0, start - 42), Math.min(text.length, end + 42))
+                .replace(/\s+/g, ' ')
+                .trim();
+              hits.push({ cfi, excerpt, sectionIndex: index, offset: start });
+            }
+          }
+          return runId === searchRunIdRef.current ? hits : [];
+        },
+        clearSearch: () => {
+          searchRunIdRef.current += 1;
+        },
         clearSelection: () => {
           window.getSelection()?.removeAllRanges();
         },
-        addAnnotation: async ({ value, color, offsetStart, offsetEnd, chapterIndex }) => {
+        addAnnotation: async ({
+          value,
+          annotationId,
+          color,
+          offsetStart,
+          offsetEnd,
+          chapterIndex,
+        }) => {
           const content = sectionContentRef.current;
           if (!content) return;
           const idx = chapterIndex ?? visibleIndex;
@@ -760,30 +1649,57 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           if (typeof offsetStart === 'number' && typeof offsetEnd === 'number') {
             offset = { start: offsetStart, end: offsetEnd };
           } else if (value) {
-            const doc = docRef.current;
+            const doc = sectionCacheRef.current.get(idx)?.doc ?? docRef.current;
             if (doc) offset = cfiToOffset(value, doc);
           }
           if (!offset) return;
           const palette = HIGHLIGHT_PALETTE[color ?? 'amber'] ?? HIGHLIGHT_PALETTE.amber;
-          wrapRangeWithMark(content, offset.start, offset.end, palette.hex, value || `ann-${Date.now()}`);
+          const isCfi = value.startsWith('epubcfi(');
+          const markId = annotationId || (isCfi ? `ann-${Date.now()}` : value || `ann-${Date.now()}`);
+          wrapRangeWithMark(
+            content,
+            offset.start,
+            offset.end,
+            palette.hex,
+            markId,
+            isCfi ? value : undefined
+          );
         },
-        removeAnnotation: async (value) => {
+        removeAnnotation: async (value, annotationId) => {
           const content = sectionContentRef.current;
           if (!content) return;
-          content
-            .querySelectorAll(`mark[data-cr-annotation-id="${CSS.escape(value)}"]`)
-            .forEach((m) => {
-              const parent = m.parentNode;
-              if (!parent) return;
-              while (m.firstChild) parent.insertBefore(m.firstChild, m);
-              parent.removeChild(m);
-              parent.normalize();
-            });
+          content.querySelectorAll('mark[data-cr-highlight="true"]').forEach((node) => {
+            const m = node as HTMLElement;
+            const id = m.getAttribute('data-cr-annotation-id');
+            const cfi = m.getAttribute('data-cr-cfi');
+            if (id !== value && id !== annotationId && cfi !== value) return;
+            const parent = m.parentNode;
+            if (!parent) return;
+            while (m.firstChild) parent.insertBefore(m.firstChild, m);
+            parent.removeChild(m);
+            parent.normalize();
+          });
         },
-        prev: async () => goToSection(visibleIndex - 1),
-        next: async () => goToSection(visibleIndex + 1),
+        prev: async () => {
+          if (visibleIndex <= 0) return;
+          goToSection(visibleIndex - 1, { reset: false });
+        },
+        next: async () => {
+          if (visibleIndex >= sectionsCount - 1) return;
+          goToSection(visibleIndex + 1, { reset: false });
+        },
       }),
-      [goToSection, visibleIndex, sections]
+      [
+        goToSection,
+        visibleIndex,
+        sections,
+        sectionsCount,
+        htmlByIndex,
+        preloadWindow,
+        scrollToCfi,
+        navigateToHref,
+        computeCurrentCfi,
+      ]
     );
 
     const currentHtml = htmlByIndex[visibleIndex];
@@ -809,16 +1725,71 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     return (
       <div
+        data-scroll-reader="true"
+        onClick={(e) => {
+          const clicked = e.target as Element | null;
+          const anchor = clicked?.closest('a[href]') as HTMLAnchorElement | null;
+          if (!anchor) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const raw = (anchor.getAttribute('href') || '').trim();
+          if (!raw) return;
+          if (/^(https?:|mailto:|tel:)/i.test(raw) || raw.startsWith('//')) {
+            openExternalLink(raw);
+            return;
+          }
+          // Bloquear esquemas desconocidos (javascript:, data:, etc.) y resolver
+          // enlaces internos sin sacar al usuario de la app.
+          if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return;
+          let resolvedTarget = raw;
+          if (!raw.startsWith('#')) {
+            const sectionResolve = sections[visibleIndex]?.resolveHref;
+            if (sectionResolve) {
+              try {
+                const resolved = sectionResolve(raw);
+                if (resolved) resolvedTarget = String(resolved);
+              } catch {
+                // Se intenta resolver con el href original.
+              }
+            }
+          }
+          navigateToHref(resolvedTarget);
+        }}
         onPointerDown={(e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          const target = e.target as Element | null;
+          if (
+            target?.closest(
+              'button, a, input, select, textarea, label, [role="button"], [role="slider"]'
+            )
+          ) {
+            pointerStartRef.current = null;
+            return;
+          }
           const rect = e.currentTarget.getBoundingClientRect();
-          (e.currentTarget as any).__tapStart = { x: e.clientX, y: e.clientY, ratio: rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5 };
+          pointerStartRef.current = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            t: Date.now(),
+            ratio:
+              rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5,
+          };
         }}
         onPointerUp={(e) => {
-          const s = (e.currentTarget as any).__tapStart;
-          if (!s) return;
+          const s = pointerStartRef.current;
+          if (!s || s.id !== e.pointerId) return;
+          pointerStartRef.current = null;
           const moved = Math.abs(e.clientX - s.x) + Math.abs(e.clientY - s.y);
-          if (moved < 14) onStagePointerDown?.(s.ratio);
+          if (moved >= 14) return;
+          const sel = window.getSelection?.();
+          if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+          interactionHandler?.(s.ratio);
         }}
+        onPointerCancel={() => {
+          pointerStartRef.current = null;
+        }}
+        onContextMenu={(e) => e.preventDefault()}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         style={{
           backgroundColor: themeBg || 'var(--bg-app)',
@@ -848,7 +1819,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
               currentHtml ? (
                 <div
                   ref={sectionContentRef}
-                  className="scrolled-section"
+                  className={`scrolled-section ${chapterTransition}`.trim()}
                   dangerouslySetInnerHTML={{ __html: currentHtml }}
                 />
               ) : (
@@ -882,11 +1853,36 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           </div>
         </div>
 
-        {!focusMode && settings.readerShowProgressBar && (
+        {!hideProgressBar && !focusMode && settings.readerShowProgressBar && (
           <div
             aria-label="Progreso del libro"
+            role="slider"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={overallProgress}
+            tabIndex={0}
             className="relative h-3 shrink-0 cursor-pointer bg-black/20"
-            title={`Progreso: ${overallProgress}%`}
+            title={`Progreso: ${overallProgress}% · Clic para saltar`}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const ratio = Math.max(
+                0,
+                Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))
+              );
+              const targetSection = Math.floor(ratio * sectionsCount);
+              goToSection(Math.max(0, Math.min(sectionsCount - 1, targetSection)));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                if (visibleIndex > 0) goToSection(visibleIndex - 1, { reset: false });
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                if (visibleIndex < sectionsCount - 1) {
+                  goToSection(visibleIndex + 1, { reset: false });
+                }
+              }
+            }}
           >
             <div
               className="h-full transition-[width] duration-150"
@@ -928,8 +1924,45 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             box-sizing: border-box;
             overflow-wrap: break-word;
             word-break: break-word;
+            -webkit-touch-callout: none;
+            -webkit-user-select: text;
+            user-select: text;
+          }
+          .scrolled-section.chapter-transition-fade {
+            animation: cr-scrolled-fade 220ms ease-out both;
+          }
+          .scrolled-section.chapter-transition-slide-next {
+            animation: cr-scrolled-slide-next 220ms ease-out both;
+          }
+          .scrolled-section.chapter-transition-slide-prev {
+            animation: cr-scrolled-slide-prev 220ms ease-out both;
+          }
+          @keyframes cr-scrolled-fade {
+            from { opacity: 0.25; }
+            to { opacity: 1; }
+          }
+          @keyframes cr-scrolled-slide-next {
+            from { opacity: 0.35; transform: translateX(18px); }
+            to { opacity: 1; transform: translateX(0); }
+          }
+          @keyframes cr-scrolled-slide-prev {
+            from { opacity: 0.35; transform: translateX(-18px); }
+            to { opacity: 1; transform: translateX(0); }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .scrolled-section.chapter-transition-fade,
+            .scrolled-section.chapter-transition-slide-next,
+            .scrolled-section.chapter-transition-slide-prev {
+              animation: none;
+            }
           }
           .scrolled-section > * + * { margin-top: 0.75em; }
+          .scrolled-section > :not(style):first-child,
+          .scrolled-section > :not(style):first-child > :first-child,
+          .scrolled-section > style + :not(style),
+          .scrolled-section > style + :not(style) > :first-child {
+            margin-top: 0 !important;
+          }
           .scrolled-section p {
             margin: 0 0 ${typography.paragraphGapPx}px 0 !important;
             text-indent: ${typography.textIndentPx}px !important;
@@ -938,8 +1971,25 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section h1,.scrolled-section h2,.scrolled-section h3,.scrolled-section h4,.scrolled-section h5,.scrolled-section h6{
             font-weight: 700 !important;
             line-height: 1.25 !important;
-            margin: 1.1em 0 0.55em !important;
+            margin: 1.35em 0 0.75em !important;
+            padding-bottom: 0.18em !important;
             text-indent: 0 !important;
+            scroll-margin-top: 1rem;
+          }
+          .scrolled-section > h1:first-child,
+          .scrolled-section > h2:first-child,
+          .scrolled-section > h3:first-child,
+          .scrolled-section > h4:first-child,
+          .scrolled-section > h5:first-child,
+          .scrolled-section > h6:first-child,
+          .scrolled-section > style + :not(style) > :is(h1,h2,h3,h4,h5,h6):first-child {
+            margin-top: 0 !important;
+          }
+          .scrolled-section :is(h1,h2,h3,h4,h5,h6) + :is(p,div,ul,ol,blockquote,figure,table,pre) {
+            margin-top: 0.75em !important;
+          }
+          .scrolled-section :is(p,div,ul,ol,blockquote,figure,table,pre) + :is(h1,h2,h3,h4,h5,h6) {
+            margin-top: 1.6em !important;
           }
           .scrolled-section h1 { font-size: 1.9em !important; }
           .scrolled-section h2 { font-size: 1.55em !important; }

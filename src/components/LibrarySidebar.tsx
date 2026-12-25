@@ -18,6 +18,7 @@ interface LibrarySidebarProps {
   allShelves: string[];
   activeBooks: BookRecord[];
   completedCount: number;
+  hideCompletedBooks: boolean;
   newShelfName: string;
   onToggleShelvesExpanded: () => void;
   onSelectNav: (key: NavKey) => void;
@@ -38,6 +39,7 @@ export function LibrarySidebar({
   allShelves,
   activeBooks,
   completedCount,
+  hideCompletedBooks,
   newShelfName,
   onToggleShelvesExpanded,
   onSelectNav,
@@ -106,12 +108,18 @@ export function LibrarySidebar({
                         }`}
                       >
                         <span>Todas</span>
-                        <span>{activeBooks.filter((b) => !b.completed).length}</span>
+                        <span>
+                          {
+                            activeBooks.filter((b) => !hideCompletedBooks || !b.completed)
+                              .length
+                          }
+                        </span>
                       </button>
 
                       {allShelves.map((shelf) => {
                         const count = activeBooks.filter(
-                          (b) => !b.completed && b.shelves.includes(shelf)
+                          (b) =>
+                            (!hideCompletedBooks || !b.completed) && b.shelves.includes(shelf)
                         ).length;
                         return (
                           <div
@@ -230,11 +238,13 @@ export function LibrarySidebar({
           onClick={() => onSelectNav('all')}
           aria-current={tab === 'all' && !favoritesOnly ? 'page' : undefined}
           className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
-            tab === 'all' ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]' : 'text-[var(--text-muted)]'
+            tab === 'all' && !favoritesOnly
+              ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]'
+              : 'text-[var(--text-muted)]'
           }`}
         >
           <SimpleIcon name="books" className="h-6 w-6" />
-          <span className="text-[11px] font-medium">Biblioteca</span>
+          <span className="text-[10px] font-medium sm:text-[11px]">Biblioteca</span>
         </button>
         <button
           type="button"
@@ -245,7 +255,20 @@ export function LibrarySidebar({
           }`}
         >
           <SimpleIcon name="shelves" className="h-6 w-6" />
-          <span className="text-[11px] font-medium">Estanterías</span>
+          <span className="text-[10px] font-medium sm:text-[11px]">Estanterías</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectNav('favorites')}
+          aria-current={tab === 'all' && favoritesOnly ? 'page' : undefined}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
+            tab === 'all' && favoritesOnly
+              ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]'
+              : 'text-[var(--text-muted)]'
+          }`}
+        >
+          <SimpleIcon name="heart" className="h-6 w-6" />
+          <span className="text-[10px] font-medium sm:text-[11px]">Favoritos</span>
         </button>
         <button
           type="button"
@@ -256,7 +279,7 @@ export function LibrarySidebar({
           }`}
         >
           <SimpleIcon name="settings" className="h-6 w-6" />
-          <span className="text-[11px] font-medium">Configuración</span>
+          <span className="text-[10px] font-medium sm:text-[11px]">Configuración</span>
         </button>
       </nav>
     </>
