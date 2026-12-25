@@ -70,6 +70,8 @@ export interface BookRecord {
   bookHash: string;
   title: string;
   author: string;
+  description?: string;
+  subjects?: string[];
   shelves: string[];
   favorite: boolean;
   progress: number;

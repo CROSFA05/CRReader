@@ -330,6 +330,18 @@ export function BookInfoModal({
           <div>
             <strong className="text-[var(--text-primary)]">Autor:</strong> {book.author}
           </div>
+          {book.description?.trim() ? (
+            <div>
+              <strong className="text-[var(--text-primary)]">Descripción:</strong>
+              <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{book.description.trim()}</p>
+            </div>
+          ) : null}
+          {book.subjects && book.subjects.length > 0 ? (
+            <div>
+              <strong className="text-[var(--text-primary)]">Géneros / temas:</strong>{' '}
+              {book.subjects.join(', ')}
+            </div>
+          ) : null}
           <div>
             <strong className="text-[var(--text-primary)]">Estado:</strong>{' '}
             {book.completed ? 'Completado' : 'En progreso'}

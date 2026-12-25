@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 
 import { BookCover } from '../BookCover';
 import { COVER_GRID_CLASS, type CoverSize } from '../constants/appConfig';
 import type { BookRecord } from '../types';
-import { SimpleIcon } from './Icons';
 
 interface BookGridProps {
   books: BookRecord[];
@@ -167,27 +166,7 @@ export function BookGrid({
               </button>
             )}
 
-            {/* Botón de tres puntos (menú del libro) - visible en móvil, y en hover en escritorio */}
-            {!selectionMode && onBookMenuOpen && (
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  // Evita que el long-press de la tarjeta interfiera con el toque del botón.
-                  e.stopPropagation();
-                }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  clearLongPress();
-                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  onBookMenuOpen(book, rect);
-                }}
-                aria-label={`Más opciones para ${book.title}`}
-                className="absolute top-0.5 right-0.5 z-10 flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 active:bg-black/80 md:top-1.5 md:right-1.5 md:h-6 md:w-6 md:opacity-0 md:group-hover:opacity-100"
-              >
-                <SimpleIcon name="toc" className="h-4 w-4 md:h-3.5 md:w-3.5" />
-              </button>
-            )}
+
 
             <button
               type="button"

@@ -164,6 +164,41 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
+function pickMetadataText(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const text = pickMetadataText(item);
+      if (text) return text;
+    }
+    return '';
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    // Contribuyentes de foliate-js: { name: string | { lang: string }, ... }
+    const named = pickMetadataText(obj.name);
+    if (named) return named;
+    // Mapas de idioma: { en: "Title", es: "Título", und: "..." }
+    for (const key of ['und', 'en', 'es', 'es-MX', 'es-ES']) {
+      const text = pickMetadataText(obj[key]);
+      if (text) return text;
+    }
+    for (const v of Object.values(obj)) {
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+  }
+  return '';
+}
+
+function pickMetadataList(value: unknown): string {
+  if (Array.isArray(value)) {
+    const names = value.map((item) => pickMetadataText(item)).filter(Boolean);
+    if (names.length > 0) return names.join(', ');
+    return '';
+  }
+  return pickMetadataText(value);
+}
+
 export function App() {
   const isAndroid =
     typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
@@ -731,32 +766,70 @@ export function App() {
           const buffer = await file.arrayBuffer();
           if (!buffer.byteLength) throw new Error('El archivo está vacío.');
           await saveEpubBinary(book.bookHash, buffer);
-          // Extraer también la portada: en libros que llegaron por
-          // sincronización el registro no trae imagen en este dispositivo.
+          // Extraer portada y, si faltan, metadatos. Útil para libros que llegaron
+          // por sincronización sin archivo local o con autor desconocido.
+          let extractedAuthor = '';
+          let extractedTitle = '';
+          let extractedDescription = '';
+          let extractedSubjects: string[] = [];
           try {
-            const { makeBook: makeBookForCover } = await import('./foliate-js/view.js');
-            const foliateCoverBook = await withTimeout(makeBookForCover(file), 30000, null);
-            const coverBlob = await foliateCoverBook?.getCover?.().catch(() => undefined);
-            foliateCoverBook?.destroy?.();
-            if (coverBlob instanceof Blob && coverBlob.size > 0) {
-              const coverDataUrl = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(reader.result as string);
-                reader.onerror = reject;
-                reader.readAsDataURL(coverBlob);
-              });
-              await saveCoverImage(book.bookHash, coverDataUrl).catch(() => undefined);
-              loadedCoverHashesRef.current.add(book.bookHash);
-              setCovers((prev) =>
-                prev[book.bookHash] === coverDataUrl ? prev : { ...prev, [book.bookHash]: coverDataUrl }
-              );
+            const { makeBook } = await import('./foliate-js/view.js');
+            const foliateBook = await withTimeout(makeBook(file), 30000, null);
+            if (foliateBook) {
+              const meta = foliateBook.metadata as Record<string, unknown> | undefined;
+              extractedTitle = pickMetadataText(meta?.title) || pickMetadataText(meta?.subtitle);
+              extractedAuthor =
+                pickMetadataList(meta?.author) ||
+                pickMetadataList(meta?.creator) ||
+                pickMetadataList(meta?.authors) ||
+                pickMetadataList(meta?.contributor);
+              extractedDescription = pickMetadataText(meta?.description);
+              const rawSubjects = Array.isArray(meta?.subject)
+                ? meta.subject
+                : meta?.subject
+                  ? [meta.subject]
+                  : [];
+              extractedSubjects = rawSubjects
+                .map((item) => pickMetadataText(item))
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .filter((s, i, arr) => arr.indexOf(s) === i);
+
+              const coverBlob = await foliateBook.getCover?.().catch(() => undefined);
+              if (coverBlob instanceof Blob && coverBlob.size > 0) {
+                const coverDataUrl = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(reader.result as string);
+                  reader.onerror = reject;
+                  reader.readAsDataURL(coverBlob);
+                });
+                await saveCoverImage(book.bookHash, coverDataUrl).catch(() => undefined);
+                loadedCoverHashesRef.current.add(book.bookHash);
+                setCovers((prev) =>
+                  prev[book.bookHash] === coverDataUrl ? prev : { ...prev, [book.bookHash]: coverDataUrl }
+                );
+              }
+              foliateBook.destroy?.();
             }
           } catch {
-            // Sin portada en el archivo se continúa con la generativa.
+            // Sin metadatos/portada utilizables se continúa con los datos actuales.
           }
           const now = new Date().toISOString();
           setBooks((prev) =>
-            prev.map((b) => (b.id === book.id ? { ...b, updatedAt: now } : b))
+            prev.map((b) => {
+              if (b.id !== book.id) return b;
+              const nextAuthor =
+                (!b.author?.trim() || b.author.trim().toLowerCase() === 'autor desconocido') && extractedAuthor
+                  ? extractedAuthor
+                  : b.author;
+              const nextTitle = !b.title?.trim() && extractedTitle ? extractedTitle : b.title;
+              const nextDescription = !b.description?.trim() && extractedDescription ? extractedDescription : b.description;
+              const nextSubjects =
+                (!b.subjects || b.subjects.length === 0) && extractedSubjects.length > 0
+                  ? extractedSubjects
+                  : b.subjects;
+              return { ...b, title: nextTitle, author: nextAuthor, description: nextDescription, subjects: nextSubjects, updatedAt: now };
+            })
           );
           if (activeBookId === book.id) {
             setReaderError(null);
@@ -1933,23 +2006,37 @@ export function App() {
           const foliateBook = await withTimeout(makeBook(file), 30000, null);
           let title = entry.name.replace(/\.epub$/i, '');
           let author = 'Autor desconocido';
+          let description = '';
+          let subjects: string[] = [];
           let coverDataUrl: string | undefined;
+
+          // metadatos extraídos abajo con pickMetadataText/pickMetadataList
 
           if (foliateBook) {
             const meta = foliateBook.metadata as Record<string, unknown> | undefined;
-            if (typeof meta?.title === 'string' && meta.title.trim()) {
-              title = meta.title.trim();
-            } else if (Array.isArray(meta?.title) && typeof meta.title[0] === 'string') {
-              title = (meta.title[0] as string).trim();
-            }
+            const metaTitle = pickMetadataText(meta?.title) || pickMetadataText(meta?.subtitle);
+            if (metaTitle) title = metaTitle;
 
-            if (typeof meta?.creator === 'string' && meta.creator.trim()) {
-              author = meta.creator.trim();
-            } else if (Array.isArray(meta?.creator) && typeof meta.creator[0] === 'string') {
-              author = (meta.creator[0] as string).trim();
-            } else if (typeof meta?.author === 'string' && meta.author.trim()) {
-              author = meta.author.trim();
-            }
+            const metaAuthor =
+              pickMetadataList(meta?.author) ||
+              pickMetadataList(meta?.creator) ||
+              pickMetadataList(meta?.authors) ||
+              pickMetadataList(meta?.contributor);
+            if (metaAuthor) author = metaAuthor;
+
+            const metaDescription = pickMetadataText(meta?.description);
+            if (metaDescription) description = metaDescription;
+
+            const rawSubjects = Array.isArray(meta?.subject)
+              ? meta.subject
+              : meta?.subject
+                ? [meta.subject]
+                : [];
+            subjects = rawSubjects
+              .map((item) => pickMetadataText(item))
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .filter((s, i, arr) => arr.indexOf(s) === i);
 
             try {
               const coverBlob = await foliateBook.getCover?.();
@@ -1985,6 +2072,13 @@ export function App() {
             // solo aporta el binario y la portada que faltaban.
             title: existing?.title?.trim() ? existing.title : title,
             author: existing?.author?.trim() ? existing.author : author,
+            description: existing?.description?.trim() ? existing.description : description || undefined,
+            subjects:
+              existing?.subjects && existing.subjects.length > 0
+                ? existing.subjects
+                : subjects.length > 0
+                  ? subjects
+                  : undefined,
             shelves: existing ? existing.shelves : [],
             favorite: existing ? existing.favorite : false,
             progress: existing ? existing.progress : 0,
@@ -2763,66 +2857,65 @@ export function App() {
                 }}
               />
 
-              {isMobile && focusMode && mobileReaderUiVisible && (
-                <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex justify-center p-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)]">
+              {isMobile && focusMode && (
+                <div
+                  className={`pointer-events-none absolute inset-x-0 top-0 z-40 transition-all duration-200 ease-out ${
+                    mobileReaderUiVisible ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+                  }`}
+                >
                   <div
                     role="toolbar"
                     aria-label="Controles del lector"
-                    className="pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--border)]/80 bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] p-1 shadow-2xl backdrop-blur-md"
+                    className={`flex w-full items-center justify-between gap-1 border-b border-[var(--border)]/80 bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] px-3 pb-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] shadow-lg backdrop-blur-md ${
+                      mobileReaderUiVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      onClick={closeReader}
-                      aria-label="Volver a la biblioteca"
-                      title="Biblioteca"
-                      className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15"
-                    >
-                      <SimpleIcon name="menu" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleReaderSearch}
-                      aria-label="Buscar en el libro"
-                      title="Buscar en el libro"
-                      className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                        showSearchPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                      }`}
-                    >
-                      <SimpleIcon name="search" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowDesignPopover((v) => !v);
-                        clearReaderSearch();
-                        setShowDrawer(false);
-                        setContextMenu((m) => ({ ...m, open: false }));
-                      }}
-                      aria-label="Diseño del lector"
-                      title="Diseño del lector"
-                      className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                        showDesignPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                      }`}
-                    >
-                      <SimpleIcon name="Aa" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawerTab('toc');
-                        setShowDrawer((v) => !v);
-                        setShowDesignPopover(false);
-                        clearReaderSearch();
-                        setContextMenu((m) => ({ ...m, open: false }));
-                      }}
-                      aria-label="Índice y notas"
-                      title="Índice y notas"
-                      className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                        showDrawer ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                      }`}
-                    >
-                      <SimpleIcon name="toc" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={toggleReaderSearch}
+                        aria-label="Buscar en el libro"
+                        title="Buscar en el libro"
+                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                          showSearchPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                        }`}
+                      >
+                        <SimpleIcon name="search" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowDesignPopover((v) => !v);
+                          clearReaderSearch();
+                          setShowDrawer(false);
+                          setContextMenu((m) => ({ ...m, open: false }));
+                        }}
+                        aria-label="Diseño del lector"
+                        title="Diseño del lector"
+                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                          showDesignPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                        }`}
+                      >
+                        <SimpleIcon name="Aa" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerTab('toc');
+                          setShowDrawer((v) => !v);
+                          setShowDesignPopover(false);
+                          clearReaderSearch();
+                          setContextMenu((m) => ({ ...m, open: false }));
+                        }}
+                        aria-label="Índice y notas"
+                        title="Índice y notas"
+                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                          showDrawer ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                        }`}
+                      >
+                        <SimpleIcon name="toc" />
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setMobileReaderUiVisible(false)}
@@ -3102,7 +3195,6 @@ export function App() {
         onOpenEdit={openEditModal}
         onRemoveBook={(book) => void removeBook(book)}
         onSyncBookNow={(book) => void syncBookNow(book)}
-        onUploadBookFile={uploadBookFile}
         onDownloadBook={(book) => void downloadBookEpub(book)}
       />
 

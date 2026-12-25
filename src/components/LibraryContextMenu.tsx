@@ -19,7 +19,6 @@ interface LibraryContextMenuProps {
   onOpenEdit: (book: BookRecord) => void;
   onRemoveBook: (book: BookRecord) => void;
   onSyncBookNow: (book: BookRecord) => void;
-  onUploadBookFile: (book: BookRecord) => void;
   onDownloadBook: (book: BookRecord) => void;
 }
 
@@ -43,7 +42,6 @@ export function LibraryContextMenu({
   onOpenEdit,
   onRemoveBook,
   onSyncBookNow,
-  onUploadBookFile,
   onDownloadBook,
 }: LibraryContextMenuProps) {
   useLayoutEffect(() => {
@@ -198,18 +196,7 @@ export function LibraryContextMenu({
         <span>Sincronizar libro ahora</span>
       </button>
 
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          onClose();
-          onUploadBookFile(book);
-        }}
-        className={ITEM_CLASS}
-      >
-        <SimpleIcon name="upload" className={ICON_CLASS} />
-        <span>Subir archivo de libro</span>
-      </button>
+
 
       <button
         type="button"

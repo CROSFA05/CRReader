@@ -643,6 +643,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       t: number;
       ratio: number;
     } | null>(null);
+    const pointerScrolledRef = useRef(false);
     const previousVisibleIndexRef = useRef(visibleIndex);
     const interactionHandler = onReaderDocumentInteract ?? onStagePointerDown;
 
@@ -1291,9 +1292,9 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           0,
           Math.min(100, Number.isFinite(withinChapterPct) ? withinChapterPct : 0)
         );
-        // Se redondea hacia abajo para no marcar como completado un libro
-        // antes de llegar realmente al final.
-        const pct = Math.max(0, Math.min(100, Math.floor(((chapter + within / 100) / total) * 100)));
+        // Progreso real del libro: posición de la sección + avance dentro de ella.
+        const raw = ((chapter + within / 100) / total) * 100;
+        const pct = Math.max(0, Math.min(100, Math.floor(raw)));
         const cfi = cfiOverride ?? computeCurrentCfi(chapter);
         currentCfiRef.current = cfi;
         const prev = lastReportRef.current;
@@ -1312,6 +1313,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       const container = containerRef.current;
       if (!container) return;
       const onScroll = () => {
+        if (pointerStartRef.current) pointerScrolledRef.current = true;
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = window.requestAnimationFrame(() => {
           scrollRafRef.current = null;
@@ -1766,6 +1768,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             pointerStartRef.current = null;
             return;
           }
+          pointerScrolledRef.current = false;
           const rect = e.currentTarget.getBoundingClientRect();
           pointerStartRef.current = {
             id: e.pointerId,
@@ -1781,13 +1784,14 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           if (!s || s.id !== e.pointerId) return;
           pointerStartRef.current = null;
           const moved = Math.abs(e.clientX - s.x) + Math.abs(e.clientY - s.y);
-          if (moved >= 14) return;
+          if (pointerScrolledRef.current || moved >= 14) return;
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
           interactionHandler?.(s.ratio);
         }}
         onPointerCancel={() => {
           pointerStartRef.current = null;
+          pointerScrolledRef.current = false;
         }}
         onContextMenu={(e) => e.preventDefault()}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -1853,41 +1857,59 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           </div>
         </div>
 
-        {!hideProgressBar && !focusMode && settings.readerShowProgressBar && (
+        {settings.readerShowProgressBar && (
           <div
-            aria-label="Progreso del libro"
-            role="slider"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={overallProgress}
-            tabIndex={0}
-            className="relative h-3 shrink-0 cursor-pointer bg-black/20"
-            title={`Progreso: ${overallProgress}% · Clic para saltar`}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(
-                0,
-                Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))
-              );
-              const targetSection = Math.floor(ratio * sectionsCount);
-              goToSection(Math.max(0, Math.min(sectionsCount - 1, targetSection)));
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                if (visibleIndex > 0) goToSection(visibleIndex - 1, { reset: false });
-              } else if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                if (visibleIndex < sectionsCount - 1) {
-                  goToSection(visibleIndex + 1, { reset: false });
-                }
-              }
-            }}
+            className={`shrink-0 overflow-hidden transition-all duration-200 ease-out ${
+              (!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible)
+                ? 'max-h-12 translate-y-0 opacity-100'
+                : 'pointer-events-none max-h-0 translate-y-2 opacity-0'
+            }`}
           >
             <div
-              className="h-full transition-[width] duration-150"
-              style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
-            />
+              aria-label="Progreso del libro"
+              role="slider"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={overallProgress}
+              tabIndex={(!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible) ? 0 : -1}
+              className="group relative cursor-pointer px-3 py-2"
+              title={`Progreso: ${overallProgress}% · Clic para saltar`}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(
+                  0,
+                  Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))
+                );
+                const targetSection = Math.floor(ratio * sectionsCount);
+                goToSection(Math.max(0, Math.min(sectionsCount - 1, targetSection)));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  if (visibleIndex > 0) goToSection(visibleIndex - 1, { reset: false });
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  if (visibleIndex < sectionsCount - 1) {
+                    goToSection(visibleIndex + 1, { reset: false });
+                  }
+                }
+              }}
+            >
+              <div className="relative h-1.5 w-full rounded-full bg-[color-mix(in_srgb,var(--text-primary)_14%,transparent)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-200 ease-out"
+                  style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
+                />
+                <div
+                  className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm transition-[left] duration-200 ease-out"
+                  style={{
+                    left: `${overallProgress}%`,
+                    backgroundColor: themeAccent || 'var(--accent)',
+                    borderColor: themeSurface || 'var(--bg-surface)',
+                  }}
+                />
+              </div>
+            </div>
           </div>
         )}
 

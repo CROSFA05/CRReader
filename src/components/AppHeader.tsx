@@ -195,7 +195,9 @@ export function AppHeader({
             className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-card)]/90 px-3 py-1.5 text-sm outline-none ring-0 transition focus:border-[var(--accent)] md:hidden"
           />
         ) : (
-          <span className="truncate text-[15px] font-medium">
+          <span
+            className={`truncate text-[15px] font-medium ${!activeBook ? 'hidden md:inline' : ''}`}
+          >
             {activeBook ? activeBook.title : headerTitle}
           </span>
         )}

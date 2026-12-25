@@ -1700,37 +1700,55 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         )}
 
         {/* Barra de progreso y footer: solo en paginado */}
-        {!hideProgressBar && !isScrollMode && !focusMode && settings.readerShowProgressBar && (
+        {!isScrollMode && settings.readerShowProgressBar && (
           <div
-            aria-label="Progreso del libro"
-            role="slider"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={overallProgress}
-            tabIndex={0}
-            className="relative h-3 shrink-0 cursor-pointer bg-black/20"
-            title={`Progreso: ${overallProgress}% · Clic para saltar`}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              const targetSection = Math.floor(ratio * Math.max(1, totalSectionsRef.current));
-              const clamped = Math.max(0, Math.min(totalSectionsRef.current - 1, targetSection));
-              void goToChapter(clamped);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                void handlePrev();
-              } else if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                void handleNext();
-              }
-            }}
+            className={`shrink-0 overflow-hidden transition-all duration-200 ease-out ${
+              (!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible)
+                ? 'max-h-12 translate-y-0 opacity-100'
+                : 'pointer-events-none max-h-0 translate-y-2 opacity-0'
+            }`}
           >
             <div
-              className="h-full transition-[width] duration-150"
-              style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
-            />
+              aria-label="Progreso del libro"
+              role="slider"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={overallProgress}
+              tabIndex={(!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible) ? 0 : -1}
+              className="group relative cursor-pointer px-3 py-2"
+              title={`Progreso: ${overallProgress}% · Clic para saltar`}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const targetSection = Math.floor(ratio * Math.max(1, totalSectionsRef.current));
+                const clamped = Math.max(0, Math.min(totalSectionsRef.current - 1, targetSection));
+                void goToChapter(clamped);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  void handlePrev();
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  void handleNext();
+                }
+              }}
+            >
+              <div className="relative h-1.5 w-full rounded-full bg-[color-mix(in_srgb,var(--text-primary)_14%,transparent)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-200 ease-out"
+                  style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
+                />
+                <div
+                  className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm transition-[left] duration-200 ease-out"
+                  style={{
+                    left: `${overallProgress}%`,
+                    backgroundColor: themeAccent || 'var(--accent)',
+                    borderColor: themeSurface || 'var(--bg-surface)',
+                  }}
+                />
+              </div>
+            </div>
           </div>
         )}
 
