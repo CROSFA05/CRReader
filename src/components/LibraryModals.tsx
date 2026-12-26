@@ -348,20 +348,18 @@ export function BookInfoModal({
             <strong className="text-[var(--text-primary)]">Título:</strong> {book.title}
           </div>
           <div>
-            <strong className="text-[var(--text-primary)]">Autor:</strong> {book.author}
+            <strong className="text-[var(--text-primary)]">Autor:</strong> {book.author?.trim() || 'Desconocido'}
           </div>
-          {description ? (
-            <div>
-              <strong className="text-[var(--text-primary)]">Descripción:</strong>
-              <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{description}</p>
-            </div>
-          ) : null}
-          {book.subjects && book.subjects.length > 0 ? (
-            <div>
-              <strong className="text-[var(--text-primary)]">Géneros / temas:</strong>{' '}
-              {book.subjects.join(', ')}
-            </div>
-          ) : null}
+          <div>
+            <strong className="text-[var(--text-primary)]">Descripción:</strong>
+            <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">
+              {description || 'Sin descripción disponible.'}
+            </p>
+          </div>
+          <div>
+            <strong className="text-[var(--text-primary)]">Géneros / temas:</strong>{' '}
+            {book.subjects && book.subjects.length > 0 ? book.subjects.join(', ') : 'Sin géneros disponibles.'}
+          </div>
           <div>
             <strong className="text-[var(--text-primary)]">Estado:</strong>{' '}
             {book.completed ? 'Completado' : 'En progreso'}

@@ -97,7 +97,10 @@ export function HomeView({
           className={coverClassName}
         />
       </button>
-
+      <div className="mt-1.5 min-w-0">
+        <div className="line-clamp-2 text-[13px] leading-snug">{book.title}</div>
+        <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">{book.author?.trim() || 'Autor desconocido'}</div>
+      </div>
     </div>
   );
 

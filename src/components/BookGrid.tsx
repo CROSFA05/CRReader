@@ -175,9 +175,12 @@ export function BookGrid({
                 if (selectionMode) onToggleSelection(book.id);
                 else onOpenBook(book);
               }}
-              className="mt-1 min-h-11 line-clamp-2 w-full py-1.5 text-left text-[13px] leading-snug hover:text-[var(--accent)] active:text-[var(--accent)] md:min-h-0 md:py-0"
+              className="mt-1 min-h-11 w-full py-1.5 text-left hover:text-[var(--accent)] active:text-[var(--accent)] md:min-h-0 md:py-0"
             >
-              {book.title}
+              <span className="line-clamp-2 text-[13px] leading-snug">{book.title}</span>
+              <span className="mt-0.5 line-clamp-1 block text-[11px] text-[var(--text-muted)]">
+                {book.author?.trim() || 'Autor desconocido'}
+              </span>
             </button>
 
             <div className="mt-1.5 flex items-center gap-2">
