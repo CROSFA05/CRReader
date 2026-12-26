@@ -14,6 +14,13 @@ Lector de EPUB local-first construido con React, TypeScript, Tailwind CSS y [fol
 - Protección contra archivos de sincronización dañados (no se sobrescriben) y respaldo del último contenido válido.
 - Lector con sanitización DOMPurify en modo desplazamiento, CSP de producción, metadatos PWA y migraciones versionadas del almacenamiento local.
 
+## Documentación del proyecto
+
+- [Arquitectura y guía de módulos](docs/ARQUITECTURA.md): estructura de carpetas, responsabilidades, flujos de datos, lector, almacenamiento, sincronización y puntos de extensión.
+- [Empaquetado Windows y Android](docs/PACKAGING.md): puente nativo, Electron, Capacitor, SAF y permisos.
+- [Lista de pruebas manuales Windows y Android](docs/PRUEBAS.md): checklist exhaustiva de biblioteca, lector, índice, temas, sincronización, respaldos y nativo.
+- Código propio sin comentarios: las explicaciones se mantienen centralizadas en `docs/` y en este README.
+
 ## Requisitos y compatibilidad
 
 - **Web/desarrollo:** Node.js 22+ recomendado y npm.

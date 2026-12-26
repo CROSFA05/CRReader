@@ -50,13 +50,11 @@ export function LibraryContextMenu({
     const margin = 12;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    // En móvil anclar cerca del borde inferior para que no quede fuera de pantalla.
     const mobile = vw < 768;
     el.style.maxHeight = `${vh - margin * 2}px`;
     el.style.overflowY = 'auto';
     el.style.left = `${Math.max(margin, Math.min(x, vw - 276 - margin))}px`;
     if (mobile) {
-      // Hoja centrada horizontalmente, anclada arriba del nav inferior.
       const width = Math.min(340, vw - margin * 2);
       el.style.width = `${width}px`;
       el.style.left = `${Math.round((vw - width) / 2)}px`;

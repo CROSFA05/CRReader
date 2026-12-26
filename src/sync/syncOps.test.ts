@@ -200,7 +200,6 @@ describe('progreso entre dispositivos', () => {
       ],
     };
     const merged = mergeSyncPayload(local, incoming);
-    // Metadatos: gana el m?s reciente. Progreso: gana la lectura m?s reciente.
     expect(merged.books[0]!.title).toBe('T?tulo corregido');
     expect(merged.books[0]!.progress).toBe(80);
     expect(merged.books[0]!.chapterIndex).toBe(7);

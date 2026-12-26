@@ -57,7 +57,6 @@ export const DEFAULT_SETTINGS: AquilaSettings = {
   ttsAutoScroll: false,
   ttsRate: 1,
   enhancedRendering: false,
-  // Nuevos
   readerShowProgressBar: true,
   readerShowFooter: true,
   readerShowChapterLabel: true,

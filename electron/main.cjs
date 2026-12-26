@@ -217,7 +217,6 @@ function registerSyncIpc() {
           lastModified: stat.mtimeMs,
         });
       } catch {
-        // Ignorar archivos inaccesibles.
       }
     }
     return files;
@@ -248,9 +247,6 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 820,
-    // La UI cambia a modo movil por debajo de 768 px de ancho. Con 784 px
-    // (768 de contenido + marco de Windows) se puede reducir la ventana todo
-    // lo posible sin activar nunca la UI de Android.
     useContentSize: true,
     minWidth: 784,
     minHeight: 420,

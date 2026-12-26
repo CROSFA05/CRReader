@@ -9,10 +9,6 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-/**
- * Accesibilidad básica para modales: cierra con Escape, atrapa el foco dentro
- * del diálogo y devuelve el foco al elemento que lo abrió al cerrarse.
- */
 export function useModalA11y(
   open: boolean,
   onClose: () => void,

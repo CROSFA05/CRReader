@@ -50,8 +50,6 @@ if (Capacitor.isNativePlatform()) {
     readEpubFolderFile: (file: { uri?: string; path?: string; name?: string }) =>
       SyncFile.readEpubFolderFile({ uri: file.uri ?? '', name: file.name }),
     openExternalUrl: async (url: string) => {
-      // mailto:/tel: se delegan al WebViewClient de Capacitor (ACTION_VIEW);
-      // Browser.open está pensado para pestañas web http(s).
       if (/^(mailto:|tel:)/i.test(url)) {
         window.location.href = url;
         return;
@@ -64,8 +62,6 @@ if (Capacitor.isNativePlatform()) {
     },
   };
 
-  // Botón atrás de Android: la app decide (cerrar menús, salir del lector,
-  // volver a Inicio); si nadie lo maneja, se sale de la app.
   void App.addListener('backButton', async () => {
     const handled = !window.dispatchEvent(
       new CustomEvent('crreader:android-back', { cancelable: true })

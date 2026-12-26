@@ -34,11 +34,9 @@ export function BookGrid({
   const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressFiredRef = useRef<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const [visibleCount, setVisibleCount] = useState(60);
-
-  useEffect(() => {
-    setVisibleCount(60);
-  }, [books.length, coverSize]);
+  const listKey = `${coverSize}:${books.length}`;
+  const [pagination, setPagination] = useState({ key: listKey, count: 60 });
+  const visibleCount = pagination.key === listKey ? pagination.count : 60;
 
   useEffect(() => {
     if (visibleCount >= books.length) return;
@@ -47,14 +45,17 @@ export function BookGrid({
     const obs = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setVisibleCount((c) => Math.min(books.length, c + 60));
+          setPagination((prev) => ({
+            key: listKey,
+            count: Math.min(books.length, (prev.key === listKey ? prev.count : 60) + 60),
+          }));
         }
       },
       { rootMargin: '600px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [visibleCount, books.length]);
+  }, [visibleCount, books.length, listKey]);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -72,14 +73,13 @@ export function BookGrid({
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>, book: BookRecord) => {
     if (selectionMode) return;
-    if (e.pointerType === 'mouse') return; // en escritorio, el long-press no aplica
+    if (e.pointerType === 'mouse') return;
     clearLongPress();
     longPressStartRef.current = { x: e.clientX, y: e.clientY };
     const rect = e.currentTarget.getBoundingClientRect();
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
       longPressFiredRef.current = book.id;
-      // Pulsación larga = menú del libro (en Android). Sin menú, selección múltiple.
       if (onBookMenuOpen) {
         onBookMenuOpen(book, rect);
       } else {

@@ -1,6 +1,5 @@
 const ALLOWED_EXTERNAL_PROTOCOL = /^(https?:|mailto:|tel:)/i;
 
-/** Abre un enlace externo de forma controlada (Android Browser / Electron / navegador). */
 export function openExternalLink(rawUrl: string): boolean {
   let url = rawUrl.trim();
   if (!url) return false;
@@ -27,7 +26,6 @@ export function openExternalLink(rawUrl: string): boolean {
       }
       return true;
     } catch {
-      // Fallback abajo.
     }
   }
   openFallback();

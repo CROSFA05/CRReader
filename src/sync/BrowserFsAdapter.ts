@@ -210,7 +210,6 @@ export class BrowserFsAdapter implements SyncFileAdapter {
     try {
       await storeBackup(content);
     } catch {
-      // El respaldo local es best-effort; no debe bloquear la sincronización.
     }
   }
 

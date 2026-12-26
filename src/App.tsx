@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { BookGrid } from './components/BookGrid';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
@@ -16,126 +16,57 @@ import {
   ReaderDrawer,
   ReaderSearchPopover,
 } from './components/ReaderOverlays';
-import { SettingsView } from './components/SettingsView';
 import { SimpleIcon } from './components/Icons';
 import { ToastViewport } from './components/Toast';
 import {
-  BUILT_IN_THEME_META,
   COVER_GRID_CLASS,
   DEFAULT_CUSTOM_THEME_DRAFT,
-  DEFAULT_SETTINGS,
-  DEFAULT_TYPOGRAPHY,
   LAST_BOOK_KEY,
-  LEGACY_THEME_MAP,
   NON_CHAPTER_LABELS,
-  SETTINGS_STORAGE_KEY,
-  SETTINGS_VERSION,
   withTimeout,
   type CoverSize,
-  type NavKey,
   type ReaderDrawerTab,
-  type SettingsSection,
-  type ThemeOption,
 } from './constants/appConfig';
 import type {
   FoliateReaderStageHandle,
   ReaderSearchHit,
   TocEntry,
 } from './FoliateReaderStage';
+import { useBookImport } from './hooks/useBookImport';
 import { useDismissOutside } from './hooks/useDismissOutside';
+import { useEpubFolder } from './hooks/useEpubFolder';
+import { useLibraryStore } from './hooks/useLibraryStore';
+import { useLibraryView } from './hooks/useLibraryView';
+import { useSyncController } from './hooks/useSyncController';
+import { useThemePreferences } from './hooks/useThemePreferences';
 import { useToasts } from './hooks/useToasts';
 import {
-  computeSha256Hex,
   deleteCoverImage,
   deleteEpubBinary,
-  getCoverImage,
   getEpubBinary,
-  getOrCreateDeviceId,
-  loadAnnotationsFromStorage,
-  loadBooksFromStorage,
-  loadCoverSizePreference,
-  loadCustomThemesFromStorage,
-  loadLastSyncAtFromStorage,
-  loadLibraryThemeFromStorage,
-  loadRailExpandedPreference,
-  loadReaderFollowLibraryFromStorage,
-  loadReaderThemeFromStorage,
-  loadReaderTypographyFromStorage,
-  loadSelectedShelfPreference,
-  loadShelfRecordsFromStorage,
-  loadSortDirectionPreference,
-  loadSortPreference,
-  listLocalCoverHashes,
-  listLocalEpubHashes,
-  loadThemePrefsUpdatedAtFromStorage,
   mergeBackupState,
   parseBackupPayload,
-  saveAnnotationsToStorage,
-  saveBooksToStorage,
-  saveCoverImage,
-  saveCoverSizePreference,
-  saveCustomThemesToStorage,
-  saveEpubBinary,
-  saveLastSyncAtToStorage,
-  saveLibraryThemeToStorage,
-  saveRailExpandedPreference,
-  saveReaderFollowLibraryToStorage,
-  saveReaderThemeToStorage,
-  saveReaderTypographyToStorage,
-  saveSelectedShelfPreference,
-  saveShelfRecordsToStorage,
-  saveSortDirectionPreference,
-  saveSortPreference,
-  saveThemePrefsUpdatedAtToStorage,
 } from './storage';
 import {
-  getDefaultSortDirection,
-  normalizeSortDirection,
-  normalizeSortField,
-  sortBooks,
-} from './librarySort';
-import {
   createShelfRecord,
-  extractActiveShelfNames,
   mergeThemePrefs,
   normalizeShelfId,
 } from './sync/syncEngine';
-import { BrowserFsAdapter } from './sync/BrowserFsAdapter';
-import {
-  hasNativeSyncBridge,
-  isSyncLinkLostError,
-  isSyncPermissionError,
-  NativeBridgeAdapter,
-} from './sync/NativeBridgeAdapter';
-import type { SyncFileAdapter } from './sync/SyncFileAdapter';
-import { createEpubFolderAdapter } from './sync/epubFolder';
-import {
-  applyMergedState,
-  syncFromFile,
-  writeSyncFile,
-  type SyncLocalState,
-} from './sync/syncOps';
 import type {
   AnnotationRecord,
-  AquilaSettings,
   BookRecord,
   CustomTheme,
   HighlightColor,
-  LibraryTab,
-  ReaderTypography,
   ShelfRecord,
-  SortDirection,
-  SortField,
   ThemeId,
 } from './types';
 
 const FoliateReaderStage = lazy(() =>
   import('./FoliateReaderStage').then((mod) => ({ default: mod.FoliateReaderStage }))
 );
-
-function createSyncAdapter(): SyncFileAdapter {
-  return hasNativeSyncBridge() ? new NativeBridgeAdapter() : new BrowserFsAdapter();
-}
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((mod) => ({ default: mod.SettingsView }))
+);
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
@@ -144,7 +75,6 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // En WebView/contextos sin permiso de portapapeles se intenta el fallback.
   }
   try {
     const textarea = document.createElement('textarea');
@@ -164,264 +94,36 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-function pickMetadataText(value: unknown): string {
-  if (typeof value === 'string') return value.trim();
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const text = pickMetadataText(item);
-      if (text) return text;
-    }
-    return '';
-  }
-  if (value && typeof value === 'object') {
-    const obj = value as Record<string, unknown>;
-    for (const key of ['name', 'value', 'label', '#text', 'text', 'content', 'title']) {
-      const text = pickMetadataText(obj[key]);
-      if (text) return text;
-    }
-    for (const key of ['und', 'en', 'es', 'es-MX', 'es-ES', 'es-419', 'pt', 'fr', 'de', 'it', 'ja', 'zh']) {
-      const text = pickMetadataText(obj[key]);
-      if (text) return text;
-    }
-    for (const v of Object.values(obj)) {
-      if (typeof v === 'string' && v.trim()) return v.trim();
-    }
-    for (const v of Object.values(obj)) {
-      const text = pickMetadataText(v);
-      if (text) return text;
-    }
-  }
-  return '';
-}
-
-function pickMetadataList(value: unknown): string {
-  if (Array.isArray(value)) {
-    const names = value.map((item) => pickMetadataText(item)).filter(Boolean);
-    if (names.length > 0) return names.join(', ');
-    return '';
-  }
-  return pickMetadataText(value);
-}
-
-function stripHtmlToText(value: string): string {
-  return value
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div|li|h[1-6]|blockquote)>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '- ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-}
-
 export function App() {
   const isAndroid =
     typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
-  const deviceId = useMemo(() => getOrCreateDeviceId(), []);
-  const [books, setBooks] = useState<BookRecord[]>(() => loadBooksFromStorage());
-  const [covers, setCovers] = useState<Record<string, string>>({});
-  const booksRef = useRef<BookRecord[]>(books);
-  const coversRef = useRef<Record<string, string>>(covers);
-  useEffect(() => {
-    booksRef.current = books;
-  }, [books]);
-  useEffect(() => {
-    coversRef.current = covers;
-  }, [covers]);
-  const [shelfRecords, setShelfRecords] = useState<ShelfRecord[]>(() =>
-    loadShelfRecordsFromStorage()
-  );
-  const customShelves = useMemo(() => extractActiveShelfNames(shelfRecords), [shelfRecords]);
-  const [annotations, setAnnotations] = useState<AnnotationRecord[]>(() =>
-    loadAnnotationsFromStorage()
-  );
-  const [customThemes, setCustomThemes] = useState<CustomTheme[]>(() =>
-    loadCustomThemesFromStorage()
-  );
-  const activeCustomThemes = useMemo(
-    () => customThemes.filter((t) => !t.deletedAt),
-    [customThemes]
-  );
-  const [settings, setSettings] = useState<AquilaSettings>(() => {
-    try {
-      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-      if (!raw) return DEFAULT_SETTINGS;
-      const parsed = JSON.parse(raw) as AquilaSettings & { _v?: number };
-      const merged = { ...DEFAULT_SETTINGS, ...parsed };
-      if ((parsed._v ?? 1) < SETTINGS_VERSION) {
-        merged.rememberLastBook = false;
-      }
-      return merged;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
-  const [coverSize, setCoverSize] = useState<CoverSize>(() => {
-    const saved = loadCoverSizePreference<CoverSize>('large');
-    return saved in COVER_GRID_CLASS ? saved : 'large';
-  });
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
-  const effectiveCoverSize: CoverSize = isMobile ? 'compact' : coverSize;
-
-  const [libraryTheme, setLibraryTheme] = useState<ThemeId>(() => loadLibraryThemeFromStorage());
-  const [readerTheme, setReaderTheme] = useState<ThemeId>(() => loadReaderThemeFromStorage());
-  const [readerFollowLibrary, setReaderFollowLibrary] = useState<boolean>(() =>
-    loadReaderFollowLibraryFromStorage()
-  );
-  const [themePrefsUpdatedAt, setThemePrefsUpdatedAt] = useState<string>(() =>
-    loadThemePrefsUpdatedAtFromStorage()
-  );
-
-  const updateLibraryTheme = useCallback((id: ThemeId) => {
-    setLibraryTheme(id);
-    setThemePrefsUpdatedAt(new Date().toISOString());
-  }, []);
-
-  const updateReaderTheme = useCallback((id: ThemeId) => {
-    setReaderTheme(id);
-    setThemePrefsUpdatedAt(new Date().toISOString());
-  }, []);
-
-  const updateReaderFollowLibrary = useCallback((follow: boolean) => {
-    setReaderFollowLibrary(follow);
-    setThemePrefsUpdatedAt(new Date().toISOString());
-  }, []);
-
-  const [showCustomThemeModal, setShowCustomThemeModal] = useState(false);
-  const [customThemeDraft, setCustomThemeDraft] = useState<CustomTheme>(DEFAULT_CUSTOM_THEME_DRAFT);
-
-  const [railExpanded, setRailExpanded] = useState(() => loadRailExpandedPreference(true));
-  const [shelvesExpanded, setShelvesExpanded] = useState(true);
-
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
-  const [bulkShelfName, setBulkShelfName] = useState('');
-
-  const [syncing, setSyncing] = useState(false);
-  const [lastSyncAt, setLastSyncAt] = useState<string | null>(() => loadLastSyncAtFromStorage());
-  const { toasts, pushToast, dismissToast } = useToasts();
-
-  const [syncAdapter] = useState<SyncFileAdapter>(() => createSyncAdapter());
-  const [epubFolderAdapter] = useState(() => createEpubFolderAdapter());
-  const [syncLinked, setSyncLinked] = useState(false);
-  const [epubFolderLinked, setEpubFolderLinked] = useState(false);
-  const [epubFolderName, setEpubFolderName] = useState<string | null>(null);
-  const [epubFolderScanning, setEpubFolderScanning] = useState(false);
-  const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const bgSyncTimerRef = useRef<number | null>(null);
-  const syncBlockedRef = useRef(false);
-  const syncErrorNotifiedAtRef = useRef(0);
-  const [showSyncMenu, setShowSyncMenu] = useState(false);
-  const syncBtnRef = useRef<HTMLButtonElement | null>(null);
-  const syncMenuRef = useRef<HTMLDivElement | null>(null);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
-  const moreMenuRef = useRef<HTMLDivElement | null>(null);
-
-  const syncStateRef = useRef({
+  const {
     deviceId,
     books,
+    setBooks,
+    booksRef,
+    covers,
+    setCovers,
+    coversRef,
+    loadedCoverHashesRef,
+    shelfRecords,
+    setShelfRecords,
+    customShelves,
     annotations,
-    shelves: shelfRecords,
-  });
-
-  const reportSyncFailure = useCallback(
-    (message: string, showToast = true) => {
-      console.warn(message);
-      if (!showToast) return;
-      const now = Date.now();
-      if (now - syncErrorNotifiedAtRef.current < 20000) return;
-      syncErrorNotifiedAtRef.current = now;
-      pushToast(message, 'error', {
-        label: 'Reintentar',
-        onClick: () => {
-          syncBlockedRef.current = false;
-          window.dispatchEvent(new Event('crreader:retry-sync'));
-        },
-      });
-    },
-    [pushToast]
-  );
-
-  const queueSyncTask = useCallback((task: () => Promise<void>) => {
-    syncQueueRef.current = syncQueueRef.current.then(task, task).catch((err) => {
-      if (isSyncLinkLostError(err)) {
-        // El URI/ruta SAF ya no existe: dejar de reintentar hasta volver a vincular.
-        setSyncLinked(false);
-        syncBlockedRef.current = true;
-      } else if (isSyncPermissionError(err)) {
-        // Sin gesto del usuario el navegador no concede el permiso: no insistir
-        // en segundo plano; el botón «Sincronizar ahora» sí puede pedirlo.
-        syncBlockedRef.current = true;
-      }
-      reportSyncFailure(
-        `No se pudo sincronizar en segundo plano: ${
-          err instanceof Error ? err.message : 'error desconocido'
-        }`
-      );
-    });
-    return syncQueueRef.current;
-  }, [reportSyncFailure]);
-
-  const applySyncResult = useCallback(
-    (result: {
-      mergedState: SyncLocalState;
-      changed: boolean;
-      error?: 'invalid-remote';
-    }) => {
-      if (result.error === 'invalid-remote') {
-        syncBlockedRef.current = true;
-        reportSyncFailure(
-          'El archivo de sincronización está dañado o incompleto. No se sobrescribió para proteger tus datos. Corrígelo o vuelve a crear el archivo.'
-        );
-        return false;
-      }
-      if (result.changed) {
-        applyMergedState(result.mergedState, {
-          setBooks,
-          setAnnotations,
-          setShelfRecords,
-        });
-      }
-      syncBlockedRef.current = false;
-      return true;
-    },
-    [reportSyncFailure]
-  );
-
-  useEffect(() => {
-    syncStateRef.current = { deviceId, books, annotations, shelves: shelfRecords };
-  }, [deviceId, books, annotations, shelfRecords]);
-
-  const [tab, setTab] = useState<LibraryTab>('home');
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('reader');
-  const [selectedShelf, setSelectedShelf] = useState<string>(() =>
-    loadSelectedShelfPreference('Todas')
-  );
-  const [sortBy, setSortBy] = useState<SortField>(() =>
-    normalizeSortField(loadSortPreference<SortField>('updatedAt'))
-  );
-  const [sortDirection, setSortDirection] = useState<SortDirection>(() => {
-    const field = normalizeSortField(loadSortPreference<SortField>('updatedAt'));
-    return normalizeSortDirection(
-      loadSortDirectionPreference(getDefaultSortDirection(field))
-    );
-  });
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [completedOnly, setCompletedOnly] = useState(false);
+    setAnnotations,
+    customThemes,
+    setCustomThemes,
+    settings,
+    setSettings,
+    coverSize,
+    setCoverSize,
+    isMobile,
+    effectiveCoverSize,
+    typography,
+    setTypography,
+    activeBooks,
+  } = useLibraryStore();
+  const { toasts, pushToast, dismissToast } = useToasts();
 
   const [activeBookId, setActiveBookId] = useState<string | null>(null);
   const activeLocationRef = useRef<{
@@ -438,13 +140,132 @@ export function App() {
   const [readerSearching, setReaderSearching] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [mobileReaderUiVisible, setMobileReaderUiVisible] = useState(false);
-  const [importProgress, setImportProgress] = useState({
-    active: false,
-    current: 0,
-    total: 0,
-    pct: 0,
-    label: '',
+  const readerStageRef = useRef<FoliateReaderStageHandle | null>(null);
+
+  const {
+    tab,
+    setTab,
+    settingsSection,
+    setSettingsSection,
+    selectedShelf,
+    setSelectedShelf,
+    sortBy,
+    sortDirection,
+    searchOpen,
+    setSearchOpen,
+    searchQuery,
+    setSearchQuery,
+    favoritesOnly,
+    setFavoritesOnly,
+    completedOnly,
+    setCompletedOnly,
+    railExpanded,
+    setRailExpanded,
+    shelvesExpanded,
+    setShelvesExpanded,
+    selectionMode,
+    setSelectionMode,
+    selectedBookIds,
+    setSelectedBookIds,
+    bulkShelfName,
+    setBulkShelfName,
+    recentBooks,
+    favoriteBooks,
+    recentlyAddedBooks,
+    completedBooks,
+    allShelves,
+    visibleBooks,
+    groupedShelves,
+    toggleBookSelection,
+    clearSelection,
+    toggleFavoritesFilter,
+    toggleCompletedFilter,
+    handleSortByChange,
+    toggleSortDirection,
+    selectNav,
+    headerTitle,
+  } = useLibraryView({
+    activeBooks,
+    customShelves,
+    hideCompletedBooks: settings.hideCompletedBooks,
   });
+
+  const {
+    activeCustomThemes,
+    libraryTheme,
+    setLibraryTheme,
+    readerTheme,
+    setReaderTheme,
+    readerFollowLibrary,
+    setReaderFollowLibrary,
+    themePrefsUpdatedAt,
+    setThemePrefsUpdatedAt,
+    updateLibraryTheme,
+    updateReaderTheme,
+    updateReaderFollowLibrary,
+    themeOptions,
+    libraryThemeOption,
+    readerThemeOption,
+  } = useThemePreferences(customThemes, Boolean(activeBookId));
+
+  const {
+    importProgress,
+    importEpubEntries,
+    handleImportFiles,
+    uploadBookFile,
+  } = useBookImport({
+    booksRef,
+    coversRef,
+    loadedCoverHashesRef,
+    setBooks,
+    setCovers,
+    activeBookId,
+    setActiveEpubData,
+    setReaderError,
+    pushToast,
+  });
+
+  const {
+    epubFolderSupported,
+    epubFolderLinked,
+    epubFolderName,
+    epubFolderScanning,
+    scanEpubFolder,
+    handlePickEpubFolder,
+    handleUnlinkEpubFolder,
+  } = useEpubFolder({ importEpubEntries, pushToast });
+
+  const {
+    syncing,
+    lastSyncAt,
+    syncLinked,
+    handleSyncLink,
+    handleSyncUnlink,
+    handleSyncNow,
+    syncAfterClose,
+  } = useSyncController({
+    deviceId,
+    books,
+    annotations,
+    shelves: shelfRecords,
+    setBooks,
+    setAnnotations,
+    setShelfRecords,
+    activeBookId,
+    activeLocationRef,
+    readerStageRef,
+    pushToast,
+  });
+
+  const [showCustomThemeModal, setShowCustomThemeModal] = useState(false);
+  const [customThemeDraft, setCustomThemeDraft] = useState<CustomTheme>(DEFAULT_CUSTOM_THEME_DRAFT);
+
+  const [showSyncMenu, setShowSyncMenu] = useState(false);
+  const syncBtnRef = useRef<HTMLButtonElement | null>(null);
+  const syncMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [editingBook, setEditingBook] = useState<BookRecord | null>(null);
   const [infoBook, setInfoBook] = useState<BookRecord | null>(null);
@@ -487,20 +308,7 @@ export function App() {
     bookId: string | null;
   }>({ open: false, x: 0, y: 0, bookId: null });
 
-  const [typography, setTypography] = useState<ReaderTypography>(() => {
-    const saved = loadReaderTypographyFromStorage();
-    const value: ReaderTypography = { ...DEFAULT_TYPOGRAPHY, ...saved };
-    value.horizontalMarginPx = Math.max(10, Math.min(50, value.horizontalMarginPx));
-    const verticalMargin = Number(value.verticalMarginPx);
-    value.verticalMarginPx = Number.isFinite(verticalMargin)
-      ? Math.max(0, Math.min(60, verticalMargin))
-      : 24;
-    return value;
-  });
-
-  const readerStageRef = useRef<FoliateReaderStageHandle | null>(null);
   const didAutoOpenRef = useRef(false);
-  const loadedCoverHashesRef = useRef<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const designBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -548,8 +356,6 @@ export function App() {
 
   const handleToggleFocusMode = useCallback(() => {
     if (isMobile) {
-      // En móvil no existe salir del enfoque: el lector vive en enfoque y
-      // este gesto solo muestra/oculta la barra flotante.
       setMobileReaderUiVisible((v) => !v);
       return;
     }
@@ -562,12 +368,9 @@ export function App() {
       const now = Date.now();
       if (now - lastReaderTapRef.current < 350) return;
       lastReaderTapRef.current = now;
-      // No cerrar/alternar si hay selección de texto activa (el usuario está seleccionando).
       const sel = window.getSelection?.();
       if (sel && !sel.isCollapsed && sel.toString().trim()) return;
       closeReaderMenus();
-      // En móvil (o cuando el lector está en modo enfoque) el toque central
-      // muestra/oculta los controles flotantes.
       if ((isMobile || focusMode) && centerRatio >= 0.15 && centerRatio <= 0.85) {
         setMobileReaderUiVisible((v) => !v);
       }
@@ -630,35 +433,6 @@ export function App() {
     [activeBookId]
   );
 
-  const buildSyncLocalState = useCallback((): SyncLocalState => {
-    let booksToSend = books;
-    const loc = activeLocationRef.current;
-    if (loc && activeBookId && loc.bookId === activeBookId) {
-      const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
-      const cfi = liveCfi || loc.cfi || '';
-      const now = new Date().toISOString();
-      booksToSend = books.map((b) =>
-        b.id === activeBookId
-          ? {
-              ...b,
-              locatorCfi: cfi || b.locatorCfi,
-              chapterIndex: loc.chapterIndex,
-              progress: loc.progress,
-              completed: loc.progress >= 100 ? true : b.completed,
-              lastOpenedAt: now,
-              updatedAt: now,
-            }
-          : b
-      );
-    }
-    return {
-      deviceId,
-      books: booksToSend,
-      annotations,
-      shelves: shelfRecords,
-    };
-  }, [activeBookId, annotations, books, deviceId, shelfRecords]);
-
   useDismissOutside(showDesignPopover, () => setShowDesignPopover(false), designPanelRef, designBtnRef);
   useDismissOutside(showSearchPopover, clearReaderSearch, searchPanelRef, searchBtnRef);
   useDismissOutside(showDrawer, () => setShowDrawer(false), drawerAsideRef, drawerBtnRef);
@@ -670,209 +444,6 @@ export function App() {
   );
   useDismissOutside(showSyncMenu, () => setShowSyncMenu(false), syncMenuRef, syncBtnRef);
   useDismissOutside(showMoreMenu, () => setShowMoreMenu(false), moreMenuRef, moreBtnRef);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mql = window.matchMedia('(max-width: 767px)');
-    const onChange = () => setIsMobile(mql.matches);
-    onChange();
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-
-  const saveBooksTimerRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (saveBooksTimerRef.current !== null) {
-      window.clearTimeout(saveBooksTimerRef.current);
-    }
-    saveBooksTimerRef.current = window.setTimeout(() => {
-      saveBooksToStorage(books);
-      saveBooksTimerRef.current = null;
-    }, 500);
-    return () => {
-      if (saveBooksTimerRef.current !== null) {
-        window.clearTimeout(saveBooksTimerRef.current);
-        saveBooksTimerRef.current = null;
-      }
-    };
-  }, [books]);
-
-  useEffect(() => saveShelfRecordsToStorage(shelfRecords), [shelfRecords]);
-  useEffect(() => saveAnnotationsToStorage(annotations), [annotations]);
-  useEffect(() => saveCustomThemesToStorage(customThemes), [customThemes]);
-  useEffect(() => saveLibraryThemeToStorage(libraryTheme), [libraryTheme]);
-  useEffect(() => saveReaderThemeToStorage(readerTheme), [readerTheme]);
-  useEffect(() => saveReaderFollowLibraryToStorage(readerFollowLibrary), [readerFollowLibrary]);
-  useEffect(() => saveThemePrefsUpdatedAtToStorage(themePrefsUpdatedAt), [themePrefsUpdatedAt]);
-  useEffect(() => saveCoverSizePreference(coverSize), [coverSize]);
-  useEffect(() => saveSortPreference(sortBy), [sortBy]);
-  useEffect(() => saveSortDirectionPreference(sortDirection), [sortDirection]);
-  useEffect(() => saveSelectedShelfPreference(selectedShelf), [selectedShelf]);
-  useEffect(() => saveRailExpandedPreference(railExpanded), [railExpanded]);
-  useEffect(() => saveReaderTypographyToStorage(typography), [typography]);
-  useEffect(() => saveLastSyncAtToStorage(lastSyncAt), [lastSyncAt]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        SETTINGS_STORAGE_KEY,
-        JSON.stringify({ ...settings, _v: SETTINGS_VERSION })
-      );
-    } catch {}
-  }, [settings]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const linked = await syncAdapter.isLinked();
-        if (cancelled) return;
-        setSyncLinked(linked);
-        if (!linked) return;
-        const result = await syncFromFile(syncAdapter, buildSyncLocalState());
-        if (cancelled) return;
-        if (applySyncResult(result)) {
-          setLastSyncAt(new Date().toISOString());
-        }
-      } catch (err) {
-        if (cancelled) return;
-        if (isSyncLinkLostError(err)) {
-          setSyncLinked(false);
-          syncBlockedRef.current = true;
-        }
-        pushToast(
-          `No se pudo leer el archivo de sincronización al iniciar: ${
-            err instanceof Error ? err.message : 'error desconocido'
-          }`,
-          'error'
-        );
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncAdapter]);
-
-  const scanEpubFolderRef = useRef<(options?: { silent?: boolean }) => Promise<void>>(async () => {});
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const linked = await epubFolderAdapter.isLinked().catch(() => false);
-        if (cancelled) return;
-        setEpubFolderLinked(linked);
-        if (!linked) return;
-        const info = await epubFolderAdapter.describe().catch(() => null);
-        if (cancelled) return;
-        setEpubFolderName(info?.name ?? null);
-        // La importación de la carpeta se hace manualmente desde el botón de la nube.
-      } catch (err) {
-        if (!cancelled) console.warn('No se pudo inicializar la carpeta de EPUBs', err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [epubFolderAdapter]);
-
-  const activeBooks = useMemo(() => books.filter((b) => !b.deletedAt), [books]);
-
-  const uploadBookFile = useCallback(
-    (book: BookRecord) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.epub,application/epub+zip';
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const buffer = await file.arrayBuffer();
-          if (!buffer.byteLength) throw new Error('El archivo está vacío.');
-          await saveEpubBinary(book.bookHash, buffer);
-          // Extraer portada y, si faltan, metadatos. Útil para libros que llegaron
-          // por sincronización sin archivo local o con autor desconocido.
-          let extractedAuthor = '';
-          let extractedTitle = '';
-          let extractedDescription = '';
-          let extractedSubjects: string[] = [];
-          try {
-            const { makeBook } = await import('./foliate-js/view.js');
-            const foliateBook = await withTimeout(makeBook(file), 30000, null);
-            if (foliateBook) {
-              const meta = foliateBook.metadata as Record<string, unknown> | undefined;
-              extractedTitle = pickMetadataText(meta?.title) || pickMetadataText(meta?.subtitle);
-              extractedAuthor =
-                pickMetadataList(meta?.author) ||
-                pickMetadataList(meta?.creator) ||
-                pickMetadataList(meta?.authors) ||
-                pickMetadataList(meta?.contributor);
-              extractedDescription = stripHtmlToText(pickMetadataText(meta?.description));
-              const rawSubjects = Array.isArray(meta?.subject)
-                ? meta.subject
-                : meta?.subject
-                  ? [meta.subject]
-                  : [];
-              extractedSubjects = rawSubjects
-                .map((item) => pickMetadataText(item))
-                .map((s) => s.trim())
-                .filter(Boolean)
-                .filter((s, i, arr) => arr.indexOf(s) === i);
-
-              const coverBlob = await foliateBook.getCover?.().catch(() => undefined);
-              if (coverBlob instanceof Blob && coverBlob.size > 0) {
-                const coverDataUrl = await new Promise<string>((resolve, reject) => {
-                  const reader = new FileReader();
-                  reader.onloadend = () => resolve(reader.result as string);
-                  reader.onerror = reject;
-                  reader.readAsDataURL(coverBlob);
-                });
-                await saveCoverImage(book.bookHash, coverDataUrl).catch(() => undefined);
-                loadedCoverHashesRef.current.add(book.bookHash);
-                setCovers((prev) =>
-                  prev[book.bookHash] === coverDataUrl ? prev : { ...prev, [book.bookHash]: coverDataUrl }
-                );
-              }
-              foliateBook.destroy?.();
-            }
-          } catch {
-            // Sin metadatos/portada utilizables se continúa con los datos actuales.
-          }
-          const now = new Date().toISOString();
-          setBooks((prev) =>
-            prev.map((b) => {
-              if (b.id !== book.id) return b;
-              const nextAuthor =
-                (!b.author?.trim() || b.author.trim().toLowerCase() === 'autor desconocido') && extractedAuthor
-                  ? extractedAuthor
-                  : b.author;
-              const nextTitle = !b.title?.trim() && extractedTitle ? extractedTitle : b.title;
-              const nextDescription = !b.description?.trim() && extractedDescription ? extractedDescription : b.description;
-              const nextSubjects =
-                (!b.subjects || b.subjects.length === 0) && extractedSubjects.length > 0
-                  ? extractedSubjects
-                  : b.subjects;
-              return { ...b, title: nextTitle, author: nextAuthor, description: nextDescription, subjects: nextSubjects, updatedAt: now };
-            })
-          );
-          if (activeBookId === book.id) {
-            setReaderError(null);
-            setActiveEpubData(buffer);
-          }
-          pushToast(`Archivo EPUB actualizado para "${book.title}".`, 'success');
-        } catch (err) {
-          pushToast(
-            `No se pudo actualizar el archivo de "${book.title}": ${
-              err instanceof Error ? err.message : 'error desconocido'
-            }`,
-            'error'
-          );
-        }
-      };
-      input.click();
-    },
-    [activeBookId, pushToast]
-  );
 
   const closeReader = useCallback(() => {
     const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
@@ -904,8 +475,6 @@ export function App() {
       setBooks(updatedBooks);
     }
     activeLocationRef.current = null;
-    // Cancelar cualquier apertura en curso para que no escriba estado después
-    // de cerrar el lector.
     openBookRequestRef.current += 1;
     setLoadingEpub(false);
     try {
@@ -922,25 +491,8 @@ export function App() {
     setMobileReaderUiVisible(false);
     closeReaderMenus();
 
-    if (syncLinked) {
-      void queueSyncTask(async () => {
-        const written = await writeSyncFile(syncAdapter, {
-          ...buildSyncLocalState(),
-          books: updatedBooks,
-        });
-        if (applySyncResult(written)) setLastSyncAt(new Date().toISOString());
-      });
-    }
-  }, [
-    activeBookId,
-    books,
-    closeReaderMenus,
-    buildSyncLocalState,
-    queueSyncTask,
-    syncLinked,
-    syncAdapter,
-    applySyncResult,
-  ]);
+    if (syncLinked) syncAfterClose(updatedBooks);
+  }, [activeBookId, books, closeReaderMenus, setBooks, syncAfterClose, syncLinked]);
 
   const openBook = useCallback(
     async (book: BookRecord) => {
@@ -955,8 +507,6 @@ export function App() {
       );
       closeReaderMenus();
       setLibraryContextMenu((m) => ({ ...m, open: false }));
-      // En pantalla pequeña el lector abre en enfoque; el toque en el centro
-      // muestra los controles flotantes.
       setMobileReaderUiVisible(false);
       setFocusMode(isMobile);
       setActiveBookId(book.id);
@@ -971,8 +521,6 @@ export function App() {
         const bin = await withTimeout(getEpubBinary(book.bookHash).catch(() => null), 8000, null);
         if (openBookRequestRef.current !== req) return;
         if (!bin || bin.byteLength === 0) {
-          // El libro puede venir de otro dispositivo vía sync: se mantiene abierto
-          // el estado vacío con la acción para subir el EPUB local.
           pushToast(
             `No se encontró el archivo EPUB de "${book.title}" en este dispositivo.`,
             'error',
@@ -993,13 +541,8 @@ export function App() {
         if (openBookRequestRef.current === req) setLoadingEpub(false);
       }
     },
-    [closeReaderMenus, isMobile, pushToast, uploadBookFile]
+    [closeReaderMenus, isMobile, pushToast, setBooks, uploadBookFile]
   );
-
-  const clearSelection = () => {
-    setSelectedBookIds([]);
-    setSelectionMode(false);
-  };
 
   const androidBackHandlerRef = useRef<() => boolean>(() => false);
 
@@ -1086,194 +629,10 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [activeBooks, activeBookId, openBook, settings.rememberLastBook]);
 
-  const bookHashesKey = useMemo(() => activeBooks.map((b) => b.bookHash).join('|'), [activeBooks]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const activeHashes = new Set(activeBooks.map((b) => b.bookHash).filter(Boolean));
-    const missingHashes = Array.from(activeHashes).filter(
-      (h) => !loadedCoverHashesRef.current.has(h)
-    );
-    if (!missingHashes.length) return;
-
-    void (async () => {
-      const results = await Promise.all(
-        missingHashes.map(async (h) => ({ h, saved: await getCoverImage(h).catch(() => null) }))
-      );
-      if (cancelled) return;
-      const next: Record<string, string> = {};
-      for (const { h, saved } of results) {
-        loadedCoverHashesRef.current.add(h);
-        if (!saved || !activeHashes.has(h)) continue;
-        next[h] = saved;
-      }
-      if (Object.keys(next).length > 0) {
-        setCovers((prev) => ({ ...prev, ...next }));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bookHashesKey, activeBooks]);
-
-  const themeOptions = useMemo<ThemeOption[]>(
-    () => [
-      ...BUILT_IN_THEME_META,
-      ...activeCustomThemes.map((t) => ({ id: t.id as ThemeId, name: t.name, custom: t })),
-    ],
-    [activeCustomThemes]
-  );
-
-  const resolveThemeOption = useCallback(
-    (id: ThemeId): ThemeOption => {
-      const mapped = (LEGACY_THEME_MAP[id] ?? id) as ThemeId;
-      return themeOptions.find((t) => t.id === mapped) ?? BUILT_IN_THEME_META[0];
-    },
-    [themeOptions]
-  );
-
-  const libraryThemeOption = useMemo(
-    () => resolveThemeOption(libraryTheme),
-    [libraryTheme, resolveThemeOption]
-  );
-  const effectiveReaderThemeId = readerFollowLibrary ? libraryTheme : readerTheme;
-  const readerThemeOption = useMemo(
-    () => resolveThemeOption(effectiveReaderThemeId),
-    [effectiveReaderThemeId, resolveThemeOption]
-  );
-  const activeThemeOption = activeBookId ? readerThemeOption : libraryThemeOption;
-
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = activeThemeOption.id;
-    const custom = activeThemeOption.custom;
-    const cssVars = [
-      ['--bg-app', custom?.bg],
-      ['--bg-surface', custom?.surface],
-      ['--bg-card', custom?.card],
-      ['--text-primary', custom?.text],
-      ['--text-muted', custom?.muted],
-      ['--accent', custom?.accent],
-      ['--border', custom?.border],
-    ] as const;
-    for (const [key, val] of cssVars) {
-      if (val) root.style.setProperty(key, val);
-      else root.style.removeProperty(key);
-    }
-  }, [activeThemeOption]);
-
   const activeBook = useMemo(
     () => activeBooks.find((b) => b.id === activeBookId) ?? null,
     [activeBooks, activeBookId]
   );
-
-  const recentBooks = useMemo(
-    () =>
-      activeBooks
-        .filter((b) => Boolean(b.lastOpenedAt) || b.progress > 0 || Boolean(b.locatorCfi) || Boolean(b.pinned))
-        .filter((b) => !settings.hideCompletedBooks || !b.completed)
-        .sort((a, b) => {
-          const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
-          if (pinDiff !== 0) return pinDiff;
-          const aTime = Date.parse(a.lastOpenedAt ?? '') || Date.parse(a.updatedAt) || 0;
-          const bTime = Date.parse(b.lastOpenedAt ?? '') || Date.parse(b.updatedAt) || 0;
-          return bTime - aTime;
-        }),
-    [activeBooks, settings.hideCompletedBooks]
-  );
-
-  const favoriteBooks = useMemo(
-    () =>
-      activeBooks
-        .filter((b) => Boolean(b.favorite))
-        .filter((b) => !settings.hideCompletedBooks || !b.completed),
-    [activeBooks, settings.hideCompletedBooks]
-  );
-
-  const recentlyAddedBooks = useMemo(
-    () =>
-      [...activeBooks]
-        .filter((b) => !settings.hideCompletedBooks || !b.completed)
-        .sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? '')),
-    [activeBooks, settings.hideCompletedBooks]
-  );
-
-  const completedBooks = useMemo(
-    () => activeBooks.filter((b) => Boolean(b.completed)),
-    [activeBooks]
-  );
-
-  const allShelves = useMemo(() => {
-    const set = new Set<string>(customShelves);
-    activeBooks.forEach((b) => b.shelves.forEach((s) => set.add(s)));
-    return Array.from(set);
-  }, [customShelves, activeBooks]);
-
-  const sortBookList = useCallback(
-    (list: BookRecord[]) => sortBooks(list, sortBy, sortDirection),
-    [sortBy, sortDirection]
-  );
-
-  const handleSortByChange = useCallback((nextSort: SortField) => {
-    // La dirección (asc/desc) se conserva al cambiar de criterio: solo cambia
-    // cuando el usuario pulsa el botón de orden.
-    setSortBy(nextSort);
-  }, []);
-
-  const toggleSortDirection = useCallback(() => {
-    setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-  }, []);
-
-  const matchesLibraryFilters = useCallback(
-    (b: BookRecord, q: string) => {
-      if (favoritesOnly && !b.favorite) return false;
-      if (tab === 'completed' || completedOnly) {
-        if (!b.completed) return false;
-      } else if (settings.hideCompletedBooks && b.completed) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        b.title.toLowerCase().includes(q) ||
-        b.author.toLowerCase().includes(q) ||
-        b.shelves.some((s) => s.toLowerCase().includes(q))
-      );
-    },
-    [favoritesOnly, completedOnly, settings.hideCompletedBooks, tab]
-  );
-
-  const visibleBooks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = activeBooks.filter((b) => {
-      if (!matchesLibraryFilters(b, q)) return false;
-      if (tab === 'shelves' && selectedShelf !== 'Todas' && !b.shelves.includes(selectedShelf)) {
-        return false;
-      }
-      return true;
-    });
-    return sortBookList(list);
-  }, [activeBooks, tab, selectedShelf, searchQuery, sortBookList, matchesLibraryFilters]);
-
-  const groupedShelves = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const groups: Array<{ name: string; books: BookRecord[] }> = allShelves.map((shelf) => ({
-      name: shelf,
-      books: sortBookList(
-        activeBooks.filter((b) => b.shelves.includes(shelf) && matchesLibraryFilters(b, q))
-      ),
-    }));
-
-    const unassigned = sortBookList(
-      activeBooks.filter(
-        (b) =>
-          (!b.shelves || b.shelves.length === 0) && matchesLibraryFilters(b, q)
-      )
-    );
-    if (unassigned.length > 0) {
-      groups.push({ name: 'Sin estantería', books: unassigned });
-    }
-    return groups;
-  }, [activeBooks, allShelves, searchQuery, sortBookList, matchesLibraryFilters]);
 
   const activeAnnotations = useMemo(
     () =>
@@ -1363,7 +722,7 @@ export function App() {
       }
       return Array.from(map.values());
     });
-  }, []);
+  }, [setShelfRecords]);
 
   const createShelf = () => {
     const clean = newShelfName.trim();
@@ -1404,12 +763,6 @@ export function App() {
       )
     );
     if (selectedShelf === clean) setSelectedShelf('Todas');
-  };
-
-  const toggleBookSelection = (bookId: string) => {
-    setSelectedBookIds((prev) =>
-      prev.includes(bookId) ? prev.filter((id) => id !== bookId) : [...prev, bookId]
-    );
   };
 
   const applyBulkShelf = (shelf: string, mode: 'add' | 'remove' = 'add') => {
@@ -1494,234 +847,6 @@ export function App() {
     clearSelection();
   };
 
-  const scanEpubFolder = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = Boolean(options?.silent);
-    if (!epubFolderAdapter.isSupported()) {
-      if (!silent) pushToast('La carpeta de EPUBs no está disponible en esta plataforma.', 'info');
-      return;
-    }
-    const linked = await epubFolderAdapter.isLinked().catch(() => false);
-    if (!linked) {
-      if (!silent) pushToast('No hay una carpeta de EPUBs vinculada.', 'info');
-      return;
-    }
-    setEpubFolderScanning(true);
-    try {
-      const files = await epubFolderAdapter.listEpubs();
-      if (!files.length) {
-        if (!silent) pushToast('No se encontraron EPUBs en la carpeta vinculada.', 'info');
-        return;
-      }
-      const result = await importEpubEntries(
-        files.map((file) => ({
-          name: file.name,
-          getData: async () => (await epubFolderAdapter.readEpub(file)).data,
-        })),
-        { skipExisting: true }
-      );
-      if (!silent) {
-        pushToast(
-          result.failed > 0
-            ? `Importación de carpeta completada: ${result.imported} nuevo(s), ${result.filled} completado(s), ${result.skipped} ya en la biblioteca, ${result.failed} con error.`
-            : result.imported + result.filled > 0
-              ? `Importación de carpeta completada: ${result.imported} libro(s) nuevo(s), ${result.filled} completado(s) con su archivo/portada, ${result.skipped} ya en la biblioteca.`
-              : `Sin novedades: los ${result.skipped} EPUBs de la carpeta ya están en tu biblioteca.`,
-          result.failed > 0 ? 'info' : 'success'
-        );
-      }
-    } catch (err) {
-      if (isSyncLinkLostError(err)) {
-        setEpubFolderLinked(false);
-        setEpubFolderName(null);
-      }
-      if (!silent) {
-        pushToast(
-          `No se pudo importar la carpeta de EPUBs: ${err instanceof Error ? err.message : 'error desconocido'}`,
-          'error'
-        );
-      } else {
-        console.warn('No se pudo escanear la carpeta de EPUBs al iniciar', err);
-      }
-    } finally {
-      setEpubFolderScanning(false);
-    }
-  }, [epubFolderAdapter, pushToast]);
-
-  useEffect(() => {
-    scanEpubFolderRef.current = scanEpubFolder;
-  }, [scanEpubFolder]);
-
-  const handlePickEpubFolder = useCallback(async () => {
-    if (!epubFolderAdapter.isSupported()) {
-      pushToast('La selección de carpeta no está disponible en esta plataforma.', 'info');
-      return;
-    }
-    try {
-      const picked = await epubFolderAdapter.pick();
-      if (!picked) return;
-      setEpubFolderLinked(true);
-      setEpubFolderName(picked.name);
-      pushToast(`Carpeta vinculada: ${picked.name}`, 'success');
-      await scanEpubFolder({ silent: false });
-    } catch (err) {
-      if ((err as DOMException)?.name === 'AbortError') return;
-      pushToast(
-        `No se pudo vincular la carpeta de EPUBs: ${err instanceof Error ? err.message : 'error desconocido'}`,
-        'error'
-      );
-    }
-  }, [epubFolderAdapter, pushToast, scanEpubFolder]);
-
-  const handleUnlinkEpubFolder = useCallback(async () => {
-    try {
-      await epubFolderAdapter.unlink();
-      setEpubFolderLinked(false);
-      setEpubFolderName(null);
-      pushToast('Carpeta de EPUBs desvinculada.', 'info');
-    } catch (err) {
-      pushToast(
-        `No se pudo desvincular la carpeta: ${err instanceof Error ? err.message : 'error desconocido'}`,
-        'error'
-      );
-    }
-  }, [epubFolderAdapter, pushToast]);
-
-  const handleSyncLink = useCallback(
-    async (create = false) => {
-      try {
-        await syncAdapter.link({ create });
-        const linked = await syncAdapter.isLinked();
-        setSyncLinked(linked);
-        if (!linked) return;
-        setSyncing(true);
-        try {
-          await queueSyncTask(async () => {
-            const local = buildSyncLocalState();
-            const readResult = await syncFromFile(syncAdapter, local);
-            if (!applySyncResult(readResult)) return;
-            const writeResult = await writeSyncFile(syncAdapter, readResult.mergedState);
-            if (!applySyncResult(writeResult)) return;
-            setLastSyncAt(new Date().toISOString());
-            pushToast(
-              create
-                ? 'Archivo de sincronización creado y vinculado.'
-                : 'Archivo de sincronización vinculado.',
-              'success'
-            );
-          });
-        } finally {
-          setSyncing(false);
-        }
-      } catch (err) {
-        if ((err as DOMException)?.name === 'AbortError') return;
-        pushToast(
-          `No se pudo vincular el archivo de sincronización: ${
-            err instanceof Error ? err.message : 'error desconocido'
-          }`,
-          'error'
-        );
-      }
-    },
-    [applySyncResult, buildSyncLocalState, pushToast, queueSyncTask, syncAdapter]
-  );
-
-  const handleSyncUnlink = useCallback(async () => {
-    try {
-      await syncAdapter.unlink();
-      setSyncLinked(false);
-      syncBlockedRef.current = false;
-      pushToast('Archivo de sincronización desvinculado.', 'info');
-    } catch (err) {
-      pushToast(
-        `No se pudo desvincular el archivo de sincronización: ${
-          err instanceof Error ? err.message : 'error desconocido'
-        }`,
-        'error'
-      );
-    }
-  }, [pushToast, syncAdapter]);
-
-  const handleSyncNow = useCallback(async () => {
-    if (!syncLinked) return;
-    setSyncing(true);
-    syncBlockedRef.current = false;
-    syncErrorNotifiedAtRef.current = 0;
-    try {
-      await queueSyncTask(async () => {
-        const local = buildSyncLocalState();
-        const readResult = await syncFromFile(syncAdapter, local);
-        if (!applySyncResult(readResult)) return;
-        const writeResult = await writeSyncFile(syncAdapter, readResult.mergedState);
-        if (!applySyncResult(writeResult)) return;
-        setLastSyncAt(new Date().toISOString());
-        pushToast('Sincronización completada.', 'success');
-      });
-    } finally {
-      setSyncing(false);
-    }
-  }, [applySyncResult, buildSyncLocalState, pushToast, queueSyncTask, syncAdapter, syncLinked]);
-
-  useEffect(() => {
-    const onRetry = () => {
-      syncBlockedRef.current = false;
-      void handleSyncNow();
-    };
-    window.addEventListener('crreader:retry-sync', onRetry);
-    return () => window.removeEventListener('crreader:retry-sync', onRetry);
-  }, [handleSyncNow]);
-
-  const flushSyncToFile = useCallback(() => {
-    if (!syncLinked || syncBlockedRef.current) return Promise.resolve();
-    return queueSyncTask(async () => {
-      const latest = syncStateRef.current;
-      // Incluir la posición de lectura activa (puede no haberse volcado aún al estado).
-      let booksToSend = latest.books;
-      const loc = activeLocationRef.current;
-      const bookId = activeBookId;
-      if (loc && bookId && loc.bookId === bookId) {
-        const liveCfi = readerStageRef.current?.getCurrentCfi?.() ?? '';
-        const cfi = liveCfi || loc.cfi || '';
-        const now = new Date().toISOString();
-        booksToSend = latest.books.map((b) =>
-          b.id === bookId
-            ? {
-                ...b,
-                locatorCfi: cfi || b.locatorCfi,
-                chapterIndex: loc.chapterIndex,
-                progress: loc.progress,
-                completed: loc.progress >= 100 ? true : b.completed,
-                lastOpenedAt: now,
-                updatedAt: now,
-              }
-            : b
-        );
-      }
-      const written = await writeSyncFile(syncAdapter, {
-        deviceId: latest.deviceId,
-        books: booksToSend,
-        annotations: latest.annotations,
-        shelves: latest.shelves,
-      });
-      if (applySyncResult(written)) setLastSyncAt(new Date().toISOString());
-    });
-  }, [activeBookId, applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
-
-  const pullSyncFromFile = useCallback(() => {
-    if (!syncLinked) return Promise.resolve();
-    return queueSyncTask(async () => {
-      const latest = syncStateRef.current;
-      const result = await syncFromFile(syncAdapter, {
-        deviceId: latest.deviceId,
-        books: latest.books,
-        annotations: latest.annotations,
-        shelves: latest.shelves,
-      });
-      if (applySyncResult(result)) setLastSyncAt(new Date().toISOString());
-    });
-  }, [applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
-
-  // Guardar la posición de lectura en el registro del libro mientras se lee
-  // (si no, solo se guarda al cerrar el libro y la sync no la ve).
   useEffect(() => {
     if (!activeBookId) return;
     const commit = () => {
@@ -1768,65 +893,12 @@ export function App() {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', commit);
     };
-  }, [activeBookId]);
-
-  // Sincronización en segundo plano: al ocultar/cerrar la app (escritorio y móvil).
-  // Al volver a mostrar la app se leen cambios hechos externamente en el archivo.
-  useEffect(() => {
-    if (!syncLinked) return;
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        void flushSyncToFile();
-      } else {
-        void pullSyncFromFile();
-      }
-    };
-    const handleAppHidden = () => {
-      void flushSyncToFile();
-    };
-    const handleOnline = () => {
-      void pullSyncFromFile();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('pagehide', handleAppHidden);
-    window.addEventListener('beforeunload', handleAppHidden);
-    window.addEventListener('online', handleOnline);
-    const pullTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void pullSyncFromFile();
-    }, 60000);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('pagehide', handleAppHidden);
-      window.removeEventListener('beforeunload', handleAppHidden);
-      window.removeEventListener('online', handleOnline);
-      window.clearInterval(pullTimer);
-    };
-  }, [flushSyncToFile, pullSyncFromFile, syncLinked]);
-
-  // Guardado automático en segundo plano con un pequeño debounce tras cada cambio.
-  useEffect(() => {
-    if (!syncLinked) return;
-    if (bgSyncTimerRef.current !== null) {
-      window.clearTimeout(bgSyncTimerRef.current);
-    }
-    bgSyncTimerRef.current = window.setTimeout(() => {
-      bgSyncTimerRef.current = null;
-      void flushSyncToFile();
-    }, 900);
-    return () => {
-      if (bgSyncTimerRef.current !== null) {
-        window.clearTimeout(bgSyncTimerRef.current);
-        bgSyncTimerRef.current = null;
-      }
-    };
-  }, [annotations, books, flushSyncToFile, shelfRecords, syncLinked]);
+  }, [activeBookId, setBooks]);
 
   const handleGoToSyncSettings = useCallback(() => {
     setTab('settings');
     setSettingsSection('folders');
-  }, []);
+  }, [setSettingsSection, setTab]);
 
   const handleResetApp = useCallback(() => {
     if (
@@ -1917,236 +989,6 @@ export function App() {
     });
     readerStageRef.current?.clearSelection();
     setContextMenu((m) => ({ ...m, open: false }));
-  };
-
-  async function importEpubEntries(
-    entries: Array<{ name: string; getData: () => Promise<ArrayBuffer> }>,
-    options?: { skipExisting?: boolean }
-  ) {
-    if (!entries.length) return { imported: 0, failed: 0, skipped: 0, filled: 0 };
-    const nextBooks = [...booksRef.current];
-    const nextCovers = { ...coversRef.current };
-    const localEpubHashes = new Set(await listLocalEpubHashes().catch(() => []));
-    const localCoverHashes = new Set(await listLocalCoverHashes().catch(() => []));
-    let imported = 0;
-    let failed = 0;
-    let skipped = 0;
-    let filled = 0;
-
-    setImportProgress({
-      active: true,
-      current: 0,
-      total: entries.length,
-      pct: 5,
-      label: entries[0]?.name ?? 'EPUB',
-    });
-
-    try {
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i]!;
-        const basePct = (i / entries.length) * 100;
-        const stepSpan = 100 / entries.length;
-        setImportProgress({
-          active: true,
-          current: i + 1,
-          total: entries.length,
-          pct: Math.round(basePct + stepSpan * 0.15),
-          label: `${entry.name} - leyendo archivo`,
-        });
-
-        try {
-          const buffer = await entry.getData();
-          const bookHash = await computeSha256Hex(buffer);
-
-          const existingByHash = nextBooks.find((b) => b.bookHash === bookHash);
-          const hasBinary = localEpubHashes.has(bookHash);
-          const hasCover = localCoverHashes.has(bookHash) || bookHash in nextCovers;
-          if (existingByHash?.deletedAt && options?.skipExisting) {
-            // Eliminado por el usuario: la carpeta automática no lo resucita.
-            skipped += 1;
-            continue;
-          }
-          if (existingByHash && !existingByHash.deletedAt) {
-            if (hasBinary && (options?.skipExisting || hasCover)) {
-              // Completo en este dispositivo: no volver a guardar ni parsear.
-              skipped += 1;
-              continue;
-            }
-            if (hasBinary && !hasCover) {
-              // Binario sí, portada no: extraer solo la portada sin tocar
-              // el registro (progreso y metadatos sincronizados se conservan).
-              try {
-                const { makeBook: makeBookForCover } = await import('./foliate-js/view.js');
-                const coverFile = new File([buffer], entry.name, {
-                  type: 'application/epub+zip',
-                });
-                const foliateCoverBook = await withTimeout(makeBookForCover(coverFile), 30000, null);
-                const coverBlob = await foliateCoverBook?.getCover?.().catch(() => undefined);
-                foliateCoverBook?.destroy?.();
-                if (coverBlob instanceof Blob && coverBlob.size > 0) {
-                  const coverDataUrl = await new Promise<string>((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve(reader.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(coverBlob);
-                  });
-                  await saveCoverImage(bookHash, coverDataUrl).catch(() => undefined);
-                  nextCovers[bookHash] = coverDataUrl;
-                  localCoverHashes.add(bookHash);
-                  loadedCoverHashesRef.current.add(bookHash);
-                  filled += 1;
-                } else {
-                  skipped += 1;
-                }
-              } catch {
-                skipped += 1;
-              }
-              continue;
-            }
-            // Sin binario local (registro llegado por sincronización): sigue
-            // el flujo completo de abajo, que guarda binario/portada y
-            // conserva progreso y metadatos del registro existente.
-          }
-
-          setImportProgress({
-            active: true,
-            current: i + 1,
-            total: entries.length,
-            pct: Math.round(basePct + stepSpan * 0.45),
-            label: `${entry.name} - guardando en IndexedDB`,
-          });
-          await saveEpubBinary(bookHash, buffer);
-          localEpubHashes.add(bookHash);
-
-          setImportProgress({
-            active: true,
-            current: i + 1,
-            total: entries.length,
-            pct: Math.round(basePct + stepSpan * 0.75),
-            label: `${entry.name} - extrayendo metadatos y portada`,
-          });
-          const { makeBook } = await import('./foliate-js/view.js');
-          const file = new File([buffer], entry.name, { type: 'application/epub+zip' });
-          const foliateBook = await withTimeout(makeBook(file), 30000, null);
-          let title = entry.name.replace(/\.epub$/i, '');
-          let author = 'Autor desconocido';
-          let description = '';
-          let subjects: string[] = [];
-          let coverDataUrl: string | undefined;
-
-          // metadatos extraídos abajo con pickMetadataText/pickMetadataList
-
-          if (foliateBook) {
-            const meta = foliateBook.metadata as Record<string, unknown> | undefined;
-            const metaTitle = pickMetadataText(meta?.title) || pickMetadataText(meta?.subtitle);
-            if (metaTitle) title = metaTitle;
-
-            const metaAuthor =
-              pickMetadataList(meta?.author) ||
-              pickMetadataList(meta?.creator) ||
-              pickMetadataList(meta?.authors) ||
-              pickMetadataList(meta?.contributor);
-            if (metaAuthor) author = metaAuthor;
-
-            const metaDescription = stripHtmlToText(pickMetadataText(meta?.description));
-            if (metaDescription) description = metaDescription;
-
-            const rawSubjects = Array.isArray(meta?.subject)
-              ? meta.subject
-              : meta?.subject
-                ? [meta.subject]
-                : [];
-            subjects = rawSubjects
-              .map((item) => pickMetadataText(item))
-              .map((s) => s.trim())
-              .filter(Boolean)
-              .filter((s, i, arr) => arr.indexOf(s) === i);
-
-            try {
-              const coverBlob = await foliateBook.getCover?.();
-              if (coverBlob instanceof Blob && coverBlob.size > 0) {
-                coverDataUrl = await new Promise<string>((resolve, reject) => {
-                  const reader = new FileReader();
-                  reader.onloadend = () => resolve(reader.result as string);
-                  reader.onerror = reject;
-                  reader.readAsDataURL(coverBlob);
-                });
-              }
-            } catch {
-              // Si falla la extracción de portada se continúa con portada generativa
-            }
-
-            foliateBook.destroy?.();
-          }
-
-          if (coverDataUrl) {
-            await saveCoverImage(bookHash, coverDataUrl).catch(() => undefined);
-            nextCovers[bookHash] = coverDataUrl;
-            localCoverHashes.add(bookHash);
-            loadedCoverHashesRef.current.add(bookHash);
-          }
-          const existsIdx = nextBooks.findIndex((b) => b.bookHash === bookHash);
-          const now = new Date().toISOString();
-          const existing = existsIdx >= 0 ? nextBooks[existsIdx]! : undefined;
-          const record: BookRecord = {
-            id: existing ? existing.id : bookHash.slice(0, 16),
-            bookHash,
-            // Si el registro ya existía (p. ej. llegó por sincronización sin
-            // binario), se conservan título/autor ya guardados; el archivo
-            // solo aporta el binario y la portada que faltaban.
-            title: existing?.title?.trim() ? existing.title : title,
-            author: existing?.author?.trim() ? existing.author : author,
-            description: existing?.description?.trim() ? stripHtmlToText(existing.description) : description || undefined,
-            subjects:
-              existing?.subjects && existing.subjects.length > 0
-                ? existing.subjects
-                : subjects.length > 0
-                  ? subjects
-                  : undefined,
-            shelves: existing ? existing.shelves : [],
-            favorite: existing ? existing.favorite : false,
-            progress: existing ? existing.progress : 0,
-            chapterIndex: existing ? existing.chapterIndex : 0,
-            locatorCfi: existing ? existing.locatorCfi : '',
-            completed: existing ? existing.completed : false,
-            addedAt: existing ? existing.addedAt ?? existing.updatedAt : now,
-            lastOpenedAt: existing ? existing.lastOpenedAt : undefined,
-            updatedAt: now,
-            deletedAt: undefined,
-          };
-          if (existsIdx >= 0) nextBooks[existsIdx] = record;
-          else nextBooks.unshift(record);
-          imported += 1;
-        } catch (err) {
-          failed += 1;
-          pushToast(
-            `No se pudo importar "${entry.name}": ${err instanceof Error ? err.message : 'archivo no válido'}`,
-            'error'
-          );
-        }
-      }
-      setCovers(nextCovers);
-      setBooks(nextBooks);
-      return { imported, failed, skipped, filled };
-    } finally {
-      setImportProgress({ active: false, current: 0, total: 0, pct: 0, label: '' });
-    }
-  };
-
-  const handleImportFiles = async (fileList: FileList | null) => {
-    if (!fileList?.length) return;
-    const files = Array.from(fileList);
-    const result = await importEpubEntries(
-      files.map((file) => ({ name: file.name, getData: () => file.arrayBuffer() }))
-    );
-    if (result.skipped > 0 && result.imported === 0 && result.filled === 0) {
-      pushToast(
-        result.skipped === 1
-          ? 'Ese EPUB ya estaba en tu biblioteca.'
-          : `${result.skipped} EPUBs ya estaban en tu biblioteca.`,
-        'info'
-      );
-    }
   };
 
   const removeBook = async (book: BookRecord) => {
@@ -2412,54 +1254,10 @@ export function App() {
     setNoteTargetSectionIndex(undefined);
   };
 
-  const selectNav = (key: NavKey) => {
-    if (key === 'favorites') {
-      setFavoritesOnly(true);
-      setCompletedOnly(false);
-      setTab('all');
-    } else {
-      setFavoritesOnly(false);
-      setCompletedOnly(false);
-      setTab(key);
-      if (key === 'shelves') {
-        setShelvesExpanded(true);
-      }
-    }
-    setRailExpanded(false);
-    setSelectedBookIds([]);
-  };
-
-  const headerTitle =
-    tab === 'home'
-      ? 'Lecturas recientes'
-      : tab === 'shelves'
-        ? selectedShelf === 'Todas'
-          ? 'Estanterías'
-          : `Estantería · ${selectedShelf}`
-        : tab === 'completed'
-          ? `Completados (${completedBooks.length})`
-          : tab === 'settings'
-            ? 'Configuración'
-            : favoritesOnly
-              ? 'Libros favoritos'
-              : completedOnly
-                ? 'Libros completados'
-                : 'Todos los libros';
-
   const readerCustom = readerThemeOption.custom;
   const libraryContextBook = libraryContextMenu.open
     ? activeBooks.find((b) => b.id === libraryContextMenu.bookId) ?? null
     : null;
-
-  const toggleFavoritesFilter = () => {
-    setFavoritesOnly((v) => !v);
-    setCompletedOnly(false);
-  };
-
-  const toggleCompletedFilter = () => {
-    setCompletedOnly((v) => !v);
-    setFavoritesOnly(false);
-  };
 
   const renderMobileLibraryFilters = (showShelfSelector = false) => (
     <div className="mb-4 space-y-3 md:hidden">
@@ -3052,7 +1850,12 @@ export function App() {
               )}
             </div>
           ) : tab === 'settings' ? (
-            <SettingsView
+            <Suspense
+              fallback={
+                <div className="p-8 text-base text-[var(--text-muted)]">Cargando configuración...</div>
+              }
+            >
+              <SettingsView
               settingsSection={settingsSection}
               settings={settings}
               coverSize={coverSize}
@@ -3079,7 +1882,7 @@ export function App() {
               syncLinked={syncLinked}
               lastSyncAt={lastSyncAt}
               isAndroid={isAndroid}
-              epubFolderSupported={epubFolderAdapter.isSupported()}
+              epubFolderSupported={epubFolderSupported}
               epubFolderLinked={epubFolderLinked}
               epubFolderName={epubFolderName}
               epubFolderScanning={epubFolderScanning}
@@ -3091,7 +1894,8 @@ export function App() {
               onUnlinkEpubFolder={() => void handleUnlinkEpubFolder()}
               onScanEpubFolder={() => void scanEpubFolder()}
               onResetApp={handleResetApp}
-            />
+              />
+            </Suspense>
           ) : tab === 'home' ? (
             <HomeView
               recentBooks={recentBooks}

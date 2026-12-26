@@ -34,5 +34,16 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react-vendor', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'sanitize-vendor', test: /node_modules[\\/]dompurify[\\/]/ },
+            { name: 'capacitor-vendor', test: /node_modules[\\/]@capacitor[\\/]/ },
+          ],
+        },
+      },
+    },
   },
 });

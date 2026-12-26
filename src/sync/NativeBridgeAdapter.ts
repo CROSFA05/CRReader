@@ -42,13 +42,11 @@ const SYNC_LINK_LOST_PATTERNS = [
   /no such file/i,
 ];
 
-/** El navegador exige un gesto del usuario para conceder el permiso (FS Access). */
 export function isSyncPermissionError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err ?? '');
   return /permiso denegado/i.test(message);
 }
 
-/** Error de SAF/Electron que indica que el URI/ruta vinculado ya no sirve. */
 export function isSyncLinkLostError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err ?? '');
   return SYNC_LINK_LOST_PATTERNS.some((pattern) => pattern.test(message));
@@ -60,12 +58,6 @@ export function hasNativeSyncBridge(): boolean {
   return Boolean(bridge?.pickSyncFile && bridge?.readSyncFile && bridge?.writeSyncFile);
 }
 
-/**
- * Adaptador para contenedores nativos (Electron en Windows, WebView Android con
- * un puente JS). El puente debe exponer window.CRReaderNative con los métodos
- * de NativeSyncBridge. Así la app puede leer/escribir el archivo de sync
- * elegido por el usuario en una carpeta de nube sin File System Access API.
- */
 export class NativeBridgeAdapter implements SyncFileAdapter {
   private linked = false;
 
@@ -99,7 +91,6 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
     if (!picked || typeof picked.name !== 'string' || !picked.name) return;
     this.linked = true;
     if (options?.create) {
-      // Deja el archivo creado y vacío; el flujo de vinculación escribirá el estado.
       await bridge.writeSyncFile?.('');
     }
   }
@@ -114,8 +105,6 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
     try {
       const value = await this.bridge().readSyncFile?.();
       if (typeof value === 'string') return value;
-      // null/undefined no es "archivo vacío": es una lectura inválida.
-      // Lanzar evita sobrescribir el archivo remoto con estado local incompleto.
       throw new Error('No se pudo leer el contenido del archivo de sincronización.');
     } catch (err) {
       if (isSyncLinkLostError(err)) this.linked = false;
@@ -140,7 +129,6 @@ export class NativeBridgeAdapter implements SyncFileAdapter {
     try {
       await this.bridge().backupSyncFile?.(content);
     } catch {
-      // El respaldo es best-effort.
     }
   }
 

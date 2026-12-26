@@ -151,9 +151,6 @@ export function mergeBookRecords(localBooks: BookRecord[], incomingBooks: BookRe
     (merged, current, candidate) => {
       const latestOpened = pickMaxIso(current.lastOpenedAt, candidate.lastOpenedAt);
       const earliestAdded = pickMinIso(current.addedAt, candidate.addedAt);
-      // La posición de lectura viene del registro abierto más recientemente:
-      // una edición de metadatos posterior en otro dispositivo no debe
-      // retroceder el progreso.
       const currentOpened = toTimestamp(current.lastOpenedAt);
       const candidateOpened = toTimestamp(candidate.lastOpenedAt);
       const progressSource =

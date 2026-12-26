@@ -185,7 +185,6 @@ export function AppHeader({
           </>
         )}
         {!activeBook && searchOpen ? (
-          // En móvil, cuando la búsqueda está abierta, el input ocupa el espacio del título
           <input
             type="search"
             value={searchQuery}
@@ -250,7 +249,6 @@ export function AppHeader({
           </>
         ) : (
           <>
-            {/* ===== Escritorio: todos los controles (>= md) ===== */}
             <div className="hidden items-center gap-1 md:flex">
               {searchOpen && (
                 <input
@@ -316,7 +314,6 @@ export function AppHeader({
               </button>
             </div>
 
-            {/* ===== Móvil: búsqueda abierta (input + cerrar) ===== */}
             {searchOpen ? (
               <button
                 type="button"
@@ -328,7 +325,6 @@ export function AppHeader({
               </button>
             ) : (
               <>
-                {/* Móvil: lupa, sync, sortBy, kebab */}
                 <button
                   type="button"
                   onClick={onToggleLibrarySearch}
@@ -350,7 +346,6 @@ export function AppHeader({
               </>
             )}
 
-            {/* ===== Sync (siempre en escritorio; en móvil se oculta si la búsqueda está abierta) ===== */}
             {
               <div className={`relative ${searchOpen && !activeBook ? 'hidden md:block' : ''}`}>
                 <button
@@ -484,7 +479,6 @@ export function AppHeader({
               </div>
             }
 
-            {/* ===== Móvil: menú "más" (kebab), oculto cuando búsqueda abierta ===== */}
             {!searchOpen && (
               <div className="relative md:hidden">
                 <button

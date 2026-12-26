@@ -55,7 +55,6 @@ export function LibrarySidebar({
 
   return (
     <>
-      {/* ===== Sidebar escritorio (>= md) ===== */}
       <aside
         style={{ width: railExpanded ? 236 : 56, minWidth: railExpanded ? 236 : 56 }}
         className="no-scrollbar hidden h-full shrink-0 flex-col justify-between overflow-y-auto border-r border-[var(--border)] bg-[var(--bg-surface)] transition-[width] duration-150 md:flex"
@@ -220,7 +219,6 @@ export function LibrarySidebar({
         </div>
       </aside>
 
-      {/* ===== Barra inferior móvil (< md) ===== */}
       <nav aria-label="Navegación principal" className="mobile-bottom-nav fixed right-0 bottom-0 left-0 z-30 flex items-stretch border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] backdrop-blur-md md:hidden">
         <button
           type="button"

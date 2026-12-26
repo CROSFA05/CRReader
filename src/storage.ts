@@ -107,14 +107,6 @@ export function loadBooksFromStorage(): BookRecord[] {
     : [];
 }
 
-/**
- * Migraciones locales versionadas. Se ejecuta una vez al iniciar la app.
- * - v1: elimina el libro de demostración y anotaciones asociadas.
- * - v2: limpia campos heredados de la antigua integración con Drive y
- *       normaliza libros (quita cloudSyncDisabled, descarta datos demo).
- * - v3: quita la asignación automática heredada a la estantería "Importados"
- *       cuando esa estantería no fue creada explícitamente por el usuario.
- */
 export function runStorageMigrations(storage?: StorageLike): number {
   const target: StorageLike | null =
     storage ??

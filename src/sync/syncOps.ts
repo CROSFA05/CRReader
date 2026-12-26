@@ -33,7 +33,6 @@ export interface SyncResult {
   error?: 'invalid-remote';
 }
 
-/** JSON con claves ordenadas: comparar contenido sin importar el orden de claves del archivo. */
 export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v)).join(',')}]`;
@@ -51,13 +50,6 @@ function stateChanged(a: SyncLocalState, b: SyncLocalState): boolean {
   );
 }
 
-/**
- * Construye el payload de sync a partir del estado local.
- * Solo incluye books, annotations, shelves, customShelves.
- * NO incluye themePrefs (los temas son por dispositivo).
- * NO incluye customThemes (pueden verse diferentes en cada dispositivo).
- * NO incluye settings, coverSize, etc. (preferencias por dispositivo).
- */
 export function buildLocalSyncPayload(state: SyncLocalState): SyncPayload {
   return {
     version: 3,
@@ -70,10 +62,6 @@ export function buildLocalSyncPayload(state: SyncLocalState): SyncPayload {
   };
 }
 
-/**
- * Parsea el archivo de sync. Usa parseBackupPayload (que acepta el shape completo)
- * y filtra a los campos que el sync aplica.
- */
 export function parseSyncPayload(rawText: string): SyncPayload | null {
   const parsed = parseBackupPayload(rawText);
   if (!parsed) return null;
@@ -88,11 +76,6 @@ export function parseSyncPayload(rawText: string): SyncPayload | null {
   };
 }
 
-/**
- * Fusiona el estado local con el payload de sync.
- * Solo aplica books, annotations, shelves.
- * Ignora themePrefs, customThemes, settings, coverSize, etc.
- */
 export function mergeSyncPayload(
   local: SyncLocalState,
   incoming: SyncPayload
@@ -121,10 +104,6 @@ export function mergeSyncPayload(
   };
 }
 
-/**
- * Lee el archivo de sync, lo parsea, lo fusiona con el estado local,
- * y devuelve el estado fusionado. No escribe en el archivo.
- */
 export async function syncFromFile(
   adapter: SyncFileAdapter,
   local: SyncLocalState
@@ -144,17 +123,12 @@ export async function syncFromFile(
   return { mergedState: merged, changed: stateChanged(merged, local) };
 }
 
-/**
- * Lee el archivo actual (si existe), lo fusiona con el estado local,
- * y escribe el resultado. Así no pisa cambios de otro dispositivo.
- */
 export async function writeSyncFile(
   adapter: SyncFileAdapter,
   local: SyncLocalState
 ): Promise<SyncResult> {
   const raw = await adapter.read();
   if (raw === null) {
-    // Lectura inválida/no disponible: no sobrescribir un archivo remoto.
     return { mergedState: local, changed: false, error: 'invalid-remote' };
   }
   let merged = local;
@@ -162,7 +136,6 @@ export async function writeSyncFile(
   if (raw.trim()) {
     incoming = parseSyncPayload(raw);
     if (!incoming) {
-      // No sobrescribir un archivo dañado o a medio sincronizar por la nube.
       return { mergedState: local, changed: false, error: 'invalid-remote' };
     }
     merged = mergeSyncPayload(local, incoming);
@@ -182,7 +155,6 @@ export async function writeSyncFile(
       try {
         await adapter.backup?.(raw);
       } catch {
-        // El respaldo es best-effort.
       }
     }
     await adapter.write(JSON.stringify(payload, null, 2));
@@ -190,11 +162,6 @@ export async function writeSyncFile(
   return { mergedState: merged, changed: stateChanged(merged, local) };
 }
 
-/**
- * Aplica el estado fusionado al estado de React.
- * Función pura: recibe el estado fusionado y los setters, y llama a los setters.
- * NO toca themePrefs (los temas son por dispositivo).
- */
 export function applyMergedState(
   merged: SyncLocalState,
   setters: {

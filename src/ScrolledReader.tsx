@@ -124,14 +124,12 @@ function sanitizeHtml(html: string): string {
       'template',
     ],
     FORBID_ATTR: ['srcdoc'],
-    // blob: necesario para imágenes resueltas desde el EPUB; data: para imágenes inline.
     ALLOWED_URI_REGEXP:
       /^(?:(?:https?|mailto|tel|blob|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
   });
 }
 
 function extractBodyHtml(doc: Document): string {
-  // Conservar estilos del capítulo (muchos EPUB dependen de <style> en <head>).
   const styles = Array.from(doc.querySelectorAll('style'))
     .map((s) => `<style>${s.textContent ?? ''}</style>`)
     .join('\n');
@@ -165,11 +163,6 @@ function isRenderableTextNode(node: Node): boolean {
   return !parent.closest(NON_TEXT_SELECTOR);
 }
 
-/**
- * Recorre solo texto visible. El HTML del capítulo incluye `<style>` incrustado
- * al inicio; si se contara su contenido los offsets no coincidirían con el
- * documento original del EPUB ni con el texto seleccionado.
- */
 function createContentTextWalker(root: Node): TreeWalker {
   const doc = root.ownerDocument ?? document;
   return doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -204,11 +197,6 @@ function getBoundaryTextOffset(root: Element, container: Node, offset: number): 
   }
 }
 
-/**
- * Calcula el offset de texto dentro de `root` (el DOM visible del capítulo en
- * modo scroll). El range pertenece a ese mismo DOM; no debe mezclarse con el
- * documento original de Foliate.
- */
 function getRangeTextOffset(
   root: Element,
   range: Range
@@ -226,9 +214,6 @@ function getDocTextRoot(doc: Document): Element | null {
 
 function cfiToOffset(cfi: string, doc: Document): { start: number; end: number } | null {
   try {
-    // El CFI completo incluye la ruta del spine antes de `!`
-    // (p. ej. /6/4[chap01]!/4/2). `CFI.toRange` espera solo la parte
-    // interna al documento, igual que hace `Resources.resolveCFI`.
     const parsed = CFI.parse(cfi) as
       | unknown[]
       | { parent?: unknown[]; start?: unknown[]; end?: unknown[] };
@@ -279,7 +264,6 @@ function getTextOffsetRangeInRoot(root: Element, start: number, end: number): Ra
     node = walker.nextNode() as Text | null;
   }
   if (!startNode || !endNode) {
-    // Un CFI puede apuntar al final exacto del texto del capítulo.
     if (startNode && end >= offset) {
       const range = doc.createRange();
       const nodeLength = startNode.nodeValue?.length ?? 0;
@@ -582,6 +566,15 @@ function wrapRangeWithMark(
   }
 }
 
+type ScrollBookViewState = {
+  book: BookLike | null;
+  htmlByIndex: Record<number, string>;
+  failedIndexes: ReadonlySet<number>;
+};
+
+const EMPTY_HTML_BY_INDEX: Record<number, string> = {};
+const EMPTY_FAILED_INDEXES: ReadonlySet<number> = new Set();
+
 export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderProps>(
   function ScrolledReader(
     {
@@ -610,11 +603,69 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     },
     ref
   ) {
-    const [visibleIndex, setVisibleIndex] = useState(() =>
+    const bookLike = book as BookLike | null;
+    const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
+    const sectionsCount = Math.max(1, sections.length);
+    const bookToc = bookLike?.toc;
+
+    const [requestedVisibleIndex, setVisibleIndex] = useState(() =>
       Math.max(0, Math.trunc(Number(initialChapterIndex)) || 0)
     );
-    const [htmlByIndex, setHtmlByIndex] = useState<Record<number, string>>({});
-    const [failedIndexes, setFailedIndexes] = useState<ReadonlySet<number>>(new Set());
+    const visibleIndex =
+      sections.length > 0
+        ? Math.min(requestedVisibleIndex, sections.length - 1)
+        : requestedVisibleIndex;
+    const [bookViewState, setBookViewState] = useState<ScrollBookViewState>(() => ({
+      book: bookLike,
+      htmlByIndex: EMPTY_HTML_BY_INDEX,
+      failedIndexes: EMPTY_FAILED_INDEXES,
+    }));
+    const activeBookViewState =
+      bookViewState.book === bookLike
+        ? bookViewState
+        : {
+            book: bookLike,
+            htmlByIndex: EMPTY_HTML_BY_INDEX,
+            failedIndexes: EMPTY_FAILED_INDEXES,
+          };
+    const htmlByIndex = activeBookViewState.htmlByIndex;
+    const failedIndexes = activeBookViewState.failedIndexes;
+    const setHtmlByIndex = useCallback(
+      (updater: (prev: Record<number, string>) => Record<number, string>) => {
+        setBookViewState((prev) => {
+          const base =
+            prev.book === bookLike
+              ? prev
+              : {
+                  book: bookLike,
+                  htmlByIndex: EMPTY_HTML_BY_INDEX,
+                  failedIndexes: EMPTY_FAILED_INDEXES,
+                };
+          const nextHtml = updater(base.htmlByIndex);
+          if (nextHtml === base.htmlByIndex && base === prev) return prev;
+          return { ...base, htmlByIndex: nextHtml };
+        });
+      },
+      [bookLike]
+    );
+    const setFailedIndexes = useCallback(
+      (updater: (prev: ReadonlySet<number>) => ReadonlySet<number>) => {
+        setBookViewState((prev) => {
+          const base =
+            prev.book === bookLike
+              ? prev
+              : {
+                  book: bookLike,
+                  htmlByIndex: EMPTY_HTML_BY_INDEX,
+                  failedIndexes: EMPTY_FAILED_INDEXES,
+                };
+          const nextFailed = updater(base.failedIndexes);
+          if (nextFailed === base.failedIndexes && base === prev) return prev;
+          return { ...base, failedIndexes: nextFailed };
+        });
+      },
+      [bookLike]
+    );
     const [overallProgress, setOverallProgress] = useState(initialProgress);
     const [chapterTransition, setChapterTransition] = useState('');
 
@@ -661,8 +712,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           window.clearTimeout(transitionTimerRef.current);
           transitionTimerRef.current = null;
         }
-        // En modo scroll siempre hay una transición breve; si el usuario
-        // configuró slide/fade se respeta ese estilo.
         const mode = settings.pageTransition === 'slide' ? 'slide' : 'fade';
         const nextClass =
           mode === 'slide'
@@ -697,15 +746,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       []
     );
 
-    const bookLike = book as BookLike | null;
-    const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
-    const sectionsCount = Math.max(1, sections.length);
-
     useEffect(() => {
       if (!book) return;
-      onReady?.({ toc: bookLike?.toc ?? [], sectionsCount });
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [book, sectionsCount]);
+      onReady?.({ toc: bookToc ?? [], sectionsCount });
+    }, [book, bookToc, onReady, sectionsCount]);
 
     const sectionCacheRef = useRef<Map<number, LoadedSectionEntry>>(new Map());
     const sectionInflightRef = useRef<Map<number, Promise<LoadedSectionEntry | null>>>(new Map());
@@ -729,7 +773,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           return next;
         });
       }
-    }, []);
+    }, [setHtmlByIndex]);
 
     const startLoad = useCallback(
       (index: number): Promise<LoadedSectionEntry | null> => {
@@ -740,8 +784,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const pending = inflight.get(index);
         if (pending) return pending;
 
-        // Mientras el libro termina de abrirse no marcamos error: el capítulo
-        // se solicitará de nuevo cuando lleguen las secciones.
         if (!bookLike || sections.length === 0) return Promise.resolve(null);
 
         const sec = sections[index];
@@ -794,12 +836,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 if (typeof result === 'string') return result;
               }
             } catch {
-              // Se usa la resolución básica de abajo.
             }
             return resolveUrl(raw, baseHref);
           };
           const imgs = Array.from(doc.querySelectorAll('img, image'));
-          // Resolver imágenes en lotes pequeños (no bloquea y no satura WebView).
           for (let i = 0; i < imgs.length; i += 4) {
             if (isStale()) {
               releaseBlobUrls(blobUrls);
@@ -856,7 +896,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             releaseBlobUrls(blobUrls);
             return null;
           }
-          // Incrustar hojas de estilo enlazadas (best-effort) para conservar el layout.
           const links = Array.from(
             doc.querySelectorAll('link[rel~="stylesheet"][href], link[rel="stylesheet"][href]')
           ) as HTMLLinkElement[];
@@ -888,7 +927,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 link.remove();
               }
             } catch {
-              // stylesheet no disponible
             }
           }
 
@@ -928,13 +966,11 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         inflight.set(index, promise);
         return promise;
       },
-      [bookLike, sections, evictOutsideWindow]
+      [bookLike, sections, evictOutsideWindow, setFailedIndexes, setHtmlByIndex]
     );
 
     const pump = useCallback(() => {
       if (pumpingRef.current) return;
-      // No reintentar en bucle dentro de la misma pasada si un capítulo falla
-      // o el libro aún no termina de abrirse.
       const attempted = new Set<number>();
       const runNext = () => {
         const wanted = wantedOrderRef.current;
@@ -962,8 +998,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     const preloadWindow = useCallback(
       (center: number) => {
-        // Prioridad: capítulo actual, luego anterior y siguiente.
-        // Al cambiar de capítulo se reemplaza la cola (los viejos ya no bloquean).
         wantedOrderRef.current = [center, center - 1, center + 1].filter(
           (idx) => idx >= 0 && idx < sectionsCount
         );
@@ -973,7 +1007,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [pump, sectionsCount, evictOutsideWindow]
     );
 
-    // Compat: usado por el botón "Reintentar".
     const loadSection = useCallback(
       (index: number) => {
         wantedOrderRef.current = [index, ...wantedOrderRef.current.filter((i) => i !== index)];
@@ -1072,7 +1105,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
         pendingCfiRef.current = '';
         pendingAnchorRef.current = null;
-        // Empezar a cargar ya (anterior, actual y siguiente), sin esperar al render.
         preloadWindow(clamped);
         pendingTransitionRef.current = clamped > visibleIndex ? 1 : -1;
         setVisibleIndex(clamped);
@@ -1132,7 +1164,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [bookLike, sections, visibleIndex, htmlByIndex, preloadWindow, scrollToAnchor]
     );
 
-    // La transición se lanza cuando el HTML del nuevo capítulo ya está pintado.
     useEffect(() => {
       const direction = pendingTransitionRef.current;
       if (!direction) return;
@@ -1141,7 +1172,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       triggerChapterTransition(direction);
     }, [htmlByIndex, visibleIndex, triggerChapterTransition]);
 
-    // Si venimos de una nota/búsqueda con CFI, desplazarse hasta el texto exacto.
     useEffect(() => {
       const pending = pendingCfiRef.current;
       if (!pending) return;
@@ -1164,16 +1194,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       return () => window.cancelAnimationFrame(raf);
     }, [htmlByIndex, visibleIndex, scrollToAnchor]);
 
-    // Al cambiar de libro se suelta la caché anterior (URLs de imágenes incluidas)
-    // y se invalidan cargas asíncronas que sigan en curso.
     useEffect(() => {
       const generation = ++bookGenerationRef.current;
+      const cache = sectionCacheRef.current;
+      const inflight = sectionInflightRef.current;
       searchRunIdRef.current += 1;
-      for (const entry of sectionCacheRef.current.values()) {
+      for (const entry of cache.values()) {
         entry.blobUrls.forEach((url) => URL.revokeObjectURL(url));
       }
-      sectionCacheRef.current.clear();
-      sectionInflightRef.current.clear();
+      cache.clear();
+      inflight.clear();
       wantedOrderRef.current = [];
       pumpingRef.current = false;
       pendingCfiRef.current = '';
@@ -1182,34 +1212,32 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       lastReportRef.current = null;
       currentCfiRef.current = '';
       initialBookReportedRef.current = null;
-      setHtmlByIndex({});
-      setFailedIndexes(new Set());
       return () => {
         if (bookGenerationRef.current === generation) bookGenerationRef.current += 1;
         searchRunIdRef.current += 1;
-        for (const entry of sectionCacheRef.current.values()) {
+        for (const entry of cache.values()) {
           entry.blobUrls.forEach((url) => URL.revokeObjectURL(url));
         }
-        sectionCacheRef.current.clear();
-        sectionInflightRef.current.clear();
+        cache.clear();
+        inflight.clear();
       };
     }, [bookLike]);
 
     useEffect(() => {
-      preloadWindow(visibleIndex);
+      const raf = window.requestAnimationFrame(() => {
+        preloadWindow(visibleIndex);
+      });
+      return () => window.cancelAnimationFrame(raf);
     }, [visibleIndex, preloadWindow]);
 
     useEffect(() => {
       if (sections.length === 0) return;
-      if (visibleIndex > sections.length - 1) {
+      if (requestedVisibleIndex > sections.length - 1) {
         pendingCfiRef.current = '';
         pendingAnchorRef.current = null;
-        setVisibleIndex(sections.length - 1);
       }
-    }, [sections.length, visibleIndex]);
+    }, [sections.length, requestedVisibleIndex]);
 
-    // Restaurar la ubicación inicial (CFI exacto o href#ancla) cuando el libro
-    // ya tiene secciones disponibles.
     useEffect(() => {
       if (!bookLike || sections.length === 0 || initialTargetAppliedRef.current) return;
       initialTargetAppliedRef.current = true;
@@ -1280,7 +1308,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     useLayoutEffect(() => {
       const el = containerRef.current;
       if (!el) return;
-      // Reiniciar el scroll antes de pintar el nuevo capítulo.
       el.scrollTop = 0;
     }, [visibleIndex]);
 
@@ -1370,8 +1397,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       };
     }, [reportBookLocation, computeCurrentCfi, sectionsCount]);
 
-    // Asegura que el capítulo activo se comunique aunque el scroll reinicie a 0
-    // y el navegador no emita un evento `scroll` adicional.
     useEffect(() => {
       if (previousVisibleIndexRef.current === visibleIndex) return;
       previousVisibleIndexRef.current = visibleIndex;
@@ -1516,7 +1541,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           }
           return;
         }
-        // Solo reaccionar si la selección está dentro de este capítulo.
         const range = sel!.rangeCount ? sel!.getRangeAt(0) : null;
         if (range && !content.contains(range.commonAncestorContainer)) return;
         schedule();
@@ -1752,8 +1776,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             openExternalLink(raw);
             return;
           }
-          // Bloquear esquemas desconocidos (javascript:, data:, etc.) y resolver
-          // enlaces internos sin sacar al usuario de la app.
           if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return;
           let resolvedTarget = raw;
           if (!raw.startsWith('#')) {
@@ -1763,7 +1785,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 const resolved = sectionResolve(raw);
                 if (resolved) resolvedTarget = String(resolved);
               } catch {
-                // Se intenta resolver con el href original.
               }
             }
           }

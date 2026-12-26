@@ -103,11 +103,16 @@ interface FoliateBookLike {
   sections?: FoliateSection[];
   getCfiFromRange?: (range: Range, sectionIndex?: number) => string | undefined;
   resolveCFI?: (cfi: string) => { index?: number } | null;
-  resolveHref?: (href: string) => { index?: number } | null;
+  resolveHref?: (href: string) => { index?: number; anchor?: unknown } | null;
 }
 
 type FoliateViewLike = HTMLElement & {
-  lastLocation?: { cfi?: string };
+  lastLocation?: {
+    cfi?: string;
+    index?: number;
+    page?: number;
+    pages?: number;
+  };
   getCFI?: (sectionIndex: number, range: Range) => string | undefined;
   open?: (book: unknown) => Promise<void>;
   init?: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>;
@@ -117,11 +122,13 @@ type FoliateViewLike = HTMLElement & {
   clearSearch?: () => void;
   book?: FoliateBookLike;
   renderer?: {
+    tagName?: string;
     setStyles?: (styles: string) => void;
     render?: () => void;
     getContents?: () => Array<{ doc?: Document; index?: number; overlayer?: unknown }>;
     scrollBy?: (dx: number, dy: number) => void;
     setAttribute?: (name: string, value: string) => void;
+    goTo?: (target: { index: number; anchor?: unknown }) => Promise<void> | void;
   };
   addAnnotation?: (ann: { value: string; color?: string; note?: string }) => Promise<void> | void;
   deleteAnnotation?: (ann: { value: string }) => Promise<void> | void;
@@ -158,6 +165,139 @@ function clampVerticalMarginPx(typography: ReaderTypography, overrideMargins: bo
   if (!overrideMargins) return 0;
   const value = Number(typography.verticalMarginPx);
   return Number.isFinite(value) ? Math.max(0, Math.min(60, value)) : 24;
+}
+
+function getReaderLayoutMetrics({
+  typography,
+  overrideMargins,
+  effectiveColumns,
+  isMobile,
+  containerWidth,
+}: {
+  typography: ReaderTypography;
+  overrideMargins: boolean;
+  effectiveColumns: 1 | 2;
+  isMobile: boolean;
+  containerWidth: number;
+}): { horizontalPercent: number; maxInlineSize: number } {
+  const readerWidth =
+    containerWidth > 0 ? containerWidth : isMobile ? window.innerWidth : 1000;
+  const horizontalPercent = overrideMargins
+    ? Math.min(40, Math.max(-20, (typography.horizontalMarginPx / readerWidth) * 100))
+    : 0;
+  const maxInlineSize = isMobile
+    ? Math.max(200, readerWidth - 2)
+    : effectiveColumns === 2
+      ? Math.max(200, Math.min(typography.maxWidthPx, Math.floor(readerWidth / 2) - 20))
+      : typography.maxWidthPx;
+  return { horizontalPercent, maxInlineSize };
+}
+
+function applyReaderLayoutToRenderer(
+  renderer: { setAttribute?: (name: string, value: string) => void },
+  metrics: { horizontalPercent: number; maxInlineSize: number },
+  effectiveColumns: 1 | 2
+) {
+  renderer.setAttribute?.('flow', 'paginated');
+  renderer.setAttribute?.('margin', '2.5rem');
+  renderer.setAttribute?.('gap', `${metrics.horizontalPercent}%`);
+  renderer.setAttribute?.('max-inline-size', String(metrics.maxInlineSize));
+  renderer.setAttribute?.('max-column-count', String(effectiveColumns));
+}
+
+function buildReaderDocumentCss({
+  typography,
+  overrideMargins,
+  hyphenation,
+  bg,
+  fg,
+  accent,
+}: {
+  typography: ReaderTypography;
+  overrideMargins: boolean;
+  hyphenation: boolean;
+  bg: string;
+  fg: string;
+  accent: string;
+}): string {
+  return `
+    :root {
+      font-family: ${typography.fontFamily} !important;
+      font-size: ${typography.fontSizePx}px !important;
+      line-height: ${typography.lineHeight} !important;
+      color: ${fg} !important;
+      background: ${bg} !important;
+    }
+    body {
+      color: ${fg} !important;
+      background: ${bg} !important;
+      text-align: ${typography.textAlign ?? 'justify'} !important;
+      overflow-wrap: break-word !important;
+      word-break: normal !important;
+      hyphens: ${hyphenation ? 'auto' : 'none'} !important;
+      ${
+        overrideMargins && typography.horizontalMarginPx < 0
+          ? `margin-left: ${typography.horizontalMarginPx}px !important;
+             margin-right: ${typography.horizontalMarginPx}px !important;
+             width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
+             padding: 0 !important;
+             padding-top: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;
+             padding-bottom: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;`
+          : `margin: 0 !important;
+             padding: ${overrideMargins ? `${clampVerticalMarginPx(typography, overrideMargins)}px ${typography.horizontalMarginPx}px` : '0'} !important;`
+      }
+      box-sizing: border-box !important;
+    }
+    body, body * {
+      color: ${fg} !important;
+      line-height: ${typography.lineHeight} !important;
+    }
+    body *:not(mark):not([data-cr-highlight="true"]) {
+      background-color: transparent !important;
+    }
+    a, a * {
+      color: ${accent} !important;
+    }
+    mark, mark *, [data-cr-highlight="true"], [data-cr-highlight="true"] * {
+      color: inherit !important;
+    }
+    p {
+      margin-bottom: ${typography.paragraphGapPx}px !important;
+      text-indent: ${typography.textIndentPx}px !important;
+    }
+    img, svg, video, canvas {
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: 100% !important;
+      object-fit: contain;
+    }
+  `;
+}
+
+function applyTocPagesByHref(
+  items: TocEntry[],
+  pagesByHref: Map<string, number>
+): TocEntry[] {
+  return items.map((item) => {
+    const page = item.href ? pagesByHref.get(item.href) : undefined;
+    const next: TocEntry = page ? { ...item, page } : { ...item };
+    if (Array.isArray(item.subitems) && item.subitems.length) {
+      next.subitems = applyTocPagesByHref(item.subitems, pagesByHref);
+    }
+    return next;
+  });
+}
+
+interface TocMeasureEntry {
+  book: FoliateBookLike;
+  view: FoliateViewLike;
+  ready: Promise<void>;
+}
+
+interface TocTarget {
+  item: TocEntry;
+  index: number;
+  anchor: unknown;
 }
 
 function resolveCssValue(value: string, fallback: string): string {
@@ -210,7 +350,6 @@ function formatSearchExcerpt(excerpt: unknown): string {
 
 function clampPct(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  // Hacia abajo: 100 % solo al final real, no en 99,5 %.
   return Math.max(0, Math.min(100, Math.floor(value)));
 }
 
@@ -458,6 +597,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const [currentTocLabel, setCurrentTocLabel] = useState<string>('');
     const [transitionClass, setTransitionClass] = useState<string>('');
     const [loadedDocsVersion, setLoadedDocsVersion] = useState<number>(0);
+    const [layoutVersion, setLayoutVersion] = useState<number>(0);
     const [isPortrait, setIsPortrait] = useState<boolean>(() =>
       typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
     );
@@ -477,6 +617,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const appliedHighlightsRef = useRef<Set<string>>(new Set());
     const searchRunIdRef = useRef<number>(0);
     const scrolledReaderRef = useRef<ScrolledReaderHandle | null>(null);
+    const tocMeasureRef = useRef<TocMeasureEntry | null>(null);
+    const tocMeasureRunIdRef = useRef<number>(0);
+    const tocPagesByHrefRef = useRef<Map<string, number>>(new Map());
 
     const currentCfiRef = useRef<string>(initialLocation || '');
     const initialLocationRef = useRef<string>(initialLocation || '');
@@ -540,6 +683,16 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     useEffect(() => {
       isScrollModeRef.current = isScrollMode;
     }, [isScrollMode]);
+
+    const handleScrolledReady = useCallback(
+      (payload: { toc: TocEntry[]; sectionsCount: number }) => {
+        onReadyRef.current?.({
+          toc: applyTocPagesByHref(payload.toc, tocPagesByHrefRef.current),
+          sectionsCount: payload.sectionsCount,
+        });
+      },
+      []
+    );
 
     const handleScrolledLocationChange = useCallback(
       (nextChapter: number, progressPct: number, cfi: string) => {
@@ -971,15 +1124,22 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           setCurrentTocLabel(detail.tocItem.label.trim());
         }
 
+        const fraction =
+          typeof detail.fraction === 'number' && Number.isFinite(detail.fraction)
+            ? Math.max(0, Math.min(1, detail.fraction))
+            : null;
         const hasGlobalFraction =
           typeof detail.globalFraction === 'number' && Number.isFinite(detail.globalFraction);
-        const computedPct = hasGlobalFraction
-          ? clampPct(detail.globalFraction! * 100)
-          : clampPct(
-              ((nextIndex + nextPage / Math.max(1, nextPages)) /
-                Math.max(1, totalSectionsRef.current)) *
-                100
-            );
+        const computedPct =
+          fraction != null
+            ? clampPct(fraction * 100)
+            : hasGlobalFraction
+              ? clampPct(detail.globalFraction! * 100)
+              : clampPct(
+                  ((nextIndex + nextPage / Math.max(1, nextPages)) /
+                    Math.max(1, totalSectionsRef.current)) *
+                    100
+                );
 
         overallProgressRef.current = computedPct;
         setOverallProgress(computedPct);
@@ -1001,6 +1161,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           const file = new File([epubData], fileName, { type: 'application/epub+zip' });
           const foliateBook = (await makeBook(file)) as FoliateBookLike;
           if (cancelled) return;
+          tocPagesByHrefRef.current = new Map();
           foliateBookRef.current = foliateBook;
           setFoliateBook(foliateBook);
 
@@ -1083,31 +1244,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             }
           }
 
-          const foliateToc = foliateBook.toc ?? [];
-          const totalSize = Array.isArray(foliateBook.sections)
-            ? foliateBook.sections.reduce((sum: number, sec: any) => sum + (Number(sec?.size) || 0), 0)
-            : 0;
-          const sectionPageStarts: number[] = [];
-          if (Array.isArray(foliateBook.sections)) {
-            let acc = 0;
-            const estimatedTotalPages = Math.max(1, Math.round(totalSize / 1600));
-            for (const sec of foliateBook.sections) {
-              const frac = totalSize > 0 ? acc / totalSize : (sectionPageStarts.length / Math.max(1, foliateBook.sections.length));
-              sectionPageStarts.push(Math.max(1, Math.floor(frac * estimatedTotalPages) + 1));
-              acc += Number((sec as any)?.size) || 0;
-            }
-          }
-          const addPages = (items: any[]): any[] =>
-            (Array.isArray(items) ? items : []).map((item: any) => {
-              const idx = typeof item?.index === 'number' ? item.index : -1;
-              const page = idx >= 0 && idx < sectionPageStarts.length ? sectionPageStarts[idx] : undefined;
-              const next = page ? { ...item, page } : item;
-              if (Array.isArray(item?.subitems) && item.subitems.length) next.subitems = addPages(item.subitems);
-              return next;
-            });
-          const tocWithPages = addPages(Array.isArray(foliateToc) ? foliateToc : []);
+          const foliateToc = Array.isArray(foliateBook.toc) ? foliateBook.toc : [];
           onReadyRef.current?.({
-            toc: tocWithPages,
+            toc: applyTocPagesByHref(foliateToc, tocPagesByHrefRef.current),
             sectionsCount,
           });
         } catch (error) {
@@ -1146,82 +1285,32 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         ({ bg: resolvedBg, fg: resolvedFg, accent: resolvedAccent }) => {
           if (cancelled) return;
 
-          const readerWidth =
-            scrollContainerRef.current?.clientWidth ?? (isMobile ? window.innerWidth : 1000);
-          const horizontalPercent = overrideMargins
-            ? Math.min(40, Math.max(-20, (typography.horizontalMarginPx / readerWidth) * 100))
-            : 0;
-          const maxInlineSize = isMobile
-  ? Math.max(200, readerWidth - 2)
-  : effectiveColumns === 2
-    ? Math.max(200, Math.min(typography.maxWidthPx, Math.floor(readerWidth / 2) - 20))
-    : typography.maxWidthPx;
+          const metrics = getReaderLayoutMetrics({
+            typography,
+            overrideMargins,
+            effectiveColumns,
+            isMobile,
+            containerWidth: scrollContainerRef.current?.clientWidth ?? 0,
+          });
           element.style.backgroundColor = resolvedBg;
           element.style.color = resolvedFg;
           element.style.overflow = 'hidden';
 
-          // Poner los atributos en el renderer (Paginator), no en el host (foliate-view)
           const renderer = view.renderer as HTMLElement | undefined;
           if (renderer) {
-            renderer.setAttribute('flow', 'paginated');
-            renderer.setAttribute('margin', '2.5rem');
-            renderer.setAttribute('gap', `${horizontalPercent}%`);
-            renderer.setAttribute('max-inline-size', String(maxInlineSize));
-            renderer.setAttribute('max-column-count', String(effectiveColumns));
+            applyReaderLayoutToRenderer(renderer, metrics, effectiveColumns);
           }
 
-          view.renderer?.setStyles?.(`
-            :root {
-              font-family: ${typography.fontFamily} !important;
-              font-size: ${typography.fontSizePx}px !important;
-              line-height: ${typography.lineHeight} !important;
-              color: ${resolvedFg} !important;
-              background: ${resolvedBg} !important;
-            }
-            body {
-              color: ${resolvedFg} !important;
-              background: ${resolvedBg} !important;
-              text-align: ${typography.textAlign ?? 'justify'} !important;
-              overflow-wrap: break-word !important;
-              word-break: normal !important;
-              hyphens: ${hyphenation ? 'auto' : 'none'} !important;
-              ${
-                overrideMargins && typography.horizontalMarginPx < 0
-                  ? `margin-left: ${typography.horizontalMarginPx}px !important;
-                     margin-right: ${typography.horizontalMarginPx}px !important;
-                     width: calc(100% - ${typography.horizontalMarginPx * 2}px) !important;
-                     padding: 0 !important;
-                     padding-top: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;
-                     padding-bottom: ${clampVerticalMarginPx(typography, overrideMargins)}px !important;`
-                  : `margin: 0 !important;
-                     padding: ${overrideMargins ? `${clampVerticalMarginPx(typography, overrideMargins)}px ${typography.horizontalMarginPx}px` : '0'} !important;`
-              }
-              box-sizing: border-box !important;
-            }
-            body, body * {
-              color: ${resolvedFg} !important;
-              line-height: ${typography.lineHeight} !important;
-            }
-            body *:not(mark):not([data-cr-highlight="true"]) {
-              background-color: transparent !important;
-            }
-            a, a * {
-              color: ${resolvedAccent} !important;
-            }
-            mark, mark *, [data-cr-highlight="true"], [data-cr-highlight="true"] * {
-              color: inherit !important;
-            }
-            p {
-              margin-bottom: ${typography.paragraphGapPx}px !important;
-              text-indent: ${typography.textIndentPx}px !important;
-            }
-            img, svg, video, canvas {
-              max-width: 100% !important;
-              height: auto !important;
-              max-height: 100% !important;
-              object-fit: contain;
-            }
-          `);
+          view.renderer?.setStyles?.(
+            buildReaderDocumentCss({
+              typography,
+              overrideMargins,
+              hyphenation,
+              bg: resolvedBg,
+              fg: resolvedFg,
+              accent: resolvedAccent,
+            })
+          );
 
           for (const item of view.renderer?.getContents?.() ?? []) {
             applyReaderThemeToDoc(
@@ -1272,6 +1361,246 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     ]);
 
     useEffect(() => {
+      if (!foliateBook) return;
+      const scrollElement = scrollContainerRef.current;
+      const viewElement = viewElementRef.current;
+      if (!scrollElement || !viewElement) return;
+
+      const runId = ++tocMeasureRunIdRef.current;
+      let cancelled = false;
+      const isStale = () =>
+        cancelled || tocMeasureRunIdRef.current !== runId;
+
+      void (async () => {
+        try {
+          const rect = viewElement.getBoundingClientRect();
+          if (rect.width < 40 || rect.height < 40) return;
+
+          let entry = tocMeasureRef.current;
+          if (!entry || entry.book !== foliateBook) {
+            if (entry) {
+              try {
+                entry.view.close?.();
+              } catch {
+              }
+              entry.view.remove();
+              tocMeasureRef.current = null;
+            }
+            const measureView = document.createElement(
+              'foliate-view'
+            ) as FoliateViewLike;
+            measureView.setAttribute('aria-hidden', 'true');
+            Object.assign(measureView.style, {
+              position: 'fixed',
+              left: '-200000px',
+              top: '0',
+              display: 'block',
+              overflow: 'hidden',
+              visibility: 'hidden',
+              pointerEvents: 'none',
+              zIndex: '-1',
+            });
+            document.body.appendChild(measureView);
+            const ready = Promise.resolve(measureView.open?.(foliateBook)).then(
+              () => undefined
+            );
+            entry = { book: foliateBook, view: measureView, ready };
+            tocMeasureRef.current = entry;
+          }
+
+          await entry.ready;
+          if (isStale()) return;
+
+          const measureView = entry.view;
+          measureView.style.width = `${rect.width}px`;
+          measureView.style.height = `${rect.height}px`;
+
+          const toc = Array.isArray(foliateBook.toc) ? foliateBook.toc : [];
+          const sectionsCount = Math.max(1, foliateBook.sections?.length ?? 1);
+          const renderer = measureView.renderer;
+          if (
+            toc.length === 0 ||
+            !renderer ||
+            !renderer.goTo ||
+            renderer.tagName?.toLowerCase() !== 'foliate-paginator' ||
+            typeof foliateBook.resolveHref !== 'function'
+          ) {
+            onReadyRef.current?.({
+              toc: applyTocPagesByHref(toc, tocPagesByHrefRef.current),
+              sectionsCount,
+            });
+            return;
+          }
+
+          const metrics = getReaderLayoutMetrics({
+            typography,
+            overrideMargins,
+            effectiveColumns,
+            isMobile,
+            containerWidth: scrollElement.clientWidth || rect.width,
+          });
+          applyReaderLayoutToRenderer(renderer, metrics, effectiveColumns);
+          renderer.setStyles?.(
+            buildReaderDocumentCss({
+              typography,
+              overrideMargins,
+              hyphenation,
+              bg: '#ffffff',
+              fg: '#000000',
+              accent: '#000000',
+            })
+          );
+
+          const measureAt = async (
+            index: number,
+            anchor: unknown,
+            waitForFonts: boolean
+          ): Promise<{ page: number; pages: number } | null> => {
+            if (isStale()) return null;
+            await renderer.goTo!({ index, anchor });
+            if (isStale()) return null;
+            if (waitForFonts) {
+              const doc = renderer.getContents?.()?.[0]?.doc;
+              const ready = doc?.fonts?.ready;
+              if (ready) {
+                await Promise.race([
+                  Promise.resolve(ready).catch(() => undefined),
+                  new Promise<void>((resolve) => {
+                    window.setTimeout(resolve, 1200);
+                  }),
+                ]);
+                if (isStale()) return null;
+                await renderer.goTo!({ index, anchor });
+                if (isStale()) return null;
+              }
+            }
+            const loc = measureView.lastLocation;
+            if (
+              !loc ||
+              loc.index !== index ||
+              typeof loc.page !== 'number' ||
+              typeof loc.pages !== 'number'
+            ) {
+              return null;
+            }
+            return {
+              page: Math.max(1, loc.page),
+              pages: Math.max(1, loc.pages),
+            };
+          };
+
+          const targets: TocTarget[] = [];
+          const collect = (items: TocEntry[]) => {
+            for (const item of items) {
+              if (item && typeof item.href === 'string') {
+                const resolved = foliateBook.resolveHref?.(item.href);
+                if (resolved && typeof resolved.index === 'number') {
+                  targets.push({
+                    item,
+                    index: resolved.index,
+                    anchor: resolved.anchor ?? 0,
+                  });
+                }
+              }
+              if (Array.isArray(item?.subitems) && item.subitems.length) {
+                collect(item.subitems);
+              }
+            }
+          };
+          collect(toc);
+          if (targets.length === 0) {
+            onReadyRef.current?.({
+              toc: applyTocPagesByHref(toc, tocPagesByHrefRef.current),
+              sectionsCount,
+            });
+            return;
+          }
+
+          const bySection = new Map<number, TocTarget[]>();
+          for (const target of targets) {
+            if (target.index < 0 || target.index >= sectionsCount) continue;
+            const list = bySection.get(target.index);
+            if (list) list.push(target);
+            else bySection.set(target.index, [target]);
+          }
+          const sortedSections = Array.from(bySection.keys()).sort(
+            (a, b) => a - b
+          );
+          const pagesByHref = new Map<string, number>();
+          let nextSectionToMeasure = 0;
+          let nextStartPage = 1;
+
+          for (const sectionIndex of sortedSections) {
+            const sectionStarts = new Map<number, number>();
+            for (let idx = nextSectionToMeasure; idx <= sectionIndex; idx++) {
+              const measured = await measureAt(idx, 0, true);
+              if (isStale()) return;
+              if (!measured) return;
+              sectionStarts.set(idx, nextStartPage);
+              nextStartPage += measured.pages;
+              nextSectionToMeasure = idx + 1;
+            }
+            const startPage = sectionStarts.get(sectionIndex);
+            if (typeof startPage !== 'number') continue;
+            for (const target of bySection.get(sectionIndex) ?? []) {
+              const measured = await measureAt(
+                sectionIndex,
+                target.anchor,
+                false
+              );
+              if (isStale()) return;
+              if (!measured) continue;
+              if (target.item.href) {
+                pagesByHref.set(
+                  target.item.href,
+                  startPage + measured.page - 1
+                );
+              }
+            }
+          }
+
+          if (isStale()) return;
+          tocPagesByHrefRef.current = pagesByHref;
+          onReadyRef.current?.({
+            toc: applyTocPagesByHref(toc, pagesByHref),
+            sectionsCount,
+          });
+        } catch (error) {
+          console.warn(
+            'No se pudieron calcular las páginas exactas del índice',
+            error
+          );
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [
+      foliateBook,
+      typography,
+      overrideMargins,
+      hyphenation,
+      effectiveColumns,
+      isMobile,
+      layoutVersion,
+    ]);
+
+    useEffect(() => {
+      return () => {
+        tocMeasureRunIdRef.current += 1;
+        const entry = tocMeasureRef.current;
+        tocMeasureRef.current = null;
+        if (!entry) return;
+        try {
+          entry.view.close?.();
+        } catch {
+        }
+        entry.view.remove();
+      };
+    }, []);
+
+    useEffect(() => {
       if (!isScrollMode && viewRef.current?.renderer?.render) {
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
@@ -1281,8 +1610,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       }
     }, [isScrollMode]);
 
-    // Al volver de modo scroll a paginado, el visor oculto debe situarse en
-    // la misma ubicación que dejó el lector con scroll.
     useEffect(() => {
       const wasScrollMode = wasScrollModeRef.current;
       wasScrollModeRef.current = isScrollMode;
@@ -1307,7 +1634,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           try {
             await navigateView(fallbackChapter);
           } catch {
-            // Se conserva la última página válida del visor.
           }
         }
         window.requestAnimationFrame(() => {
@@ -1318,18 +1644,26 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     }, [isScrollMode, syncAllLoadedDocs]);
 
     useEffect(() => {
-  const el = scrollContainerRef.current;
-  if (!el || typeof ResizeObserver === 'undefined') return;
-  const ro = new ResizeObserver(() => {
-    if (!isScrollMode) {
-      window.requestAnimationFrame(() => {
-        viewRef.current?.renderer?.render?.();
+      const el = scrollContainerRef.current;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      let frame = 0;
+      const ro = new ResizeObserver(() => {
+        if (!isScrollMode) {
+          window.requestAnimationFrame(() => {
+            viewRef.current?.renderer?.render?.();
+          });
+        }
+        window.cancelAnimationFrame(frame);
+        frame = window.requestAnimationFrame(() => {
+          setLayoutVersion((v) => v + 1);
+        });
       });
-    }
-  });
-  ro.observe(el);
-  return () => ro.disconnect();
-}, [isScrollMode]);
+      ro.observe(el);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        ro.disconnect();
+      };
+    }, [isScrollMode]);
 
     useEffect(() => {
       const cleanups: Array<() => void> = [];
@@ -1396,8 +1730,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
             const secIdx = item.index ?? chapterIndexRef.current;
             const onContextMenu = (ev: MouseEvent) => {
-              // En móvil/selección táctil el menú se abre por selectionchange (con debounce)
-              // para no interrumpir la selección. El clic derecho de escritorio igual funciona.
               ev.preventDefault();
               scheduleSelectionMenu();
             };
@@ -1678,7 +2010,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       >
         <style>{READER_HIGHLIGHT_CSS}</style>
 
-        {/* El foliate-view SIEMPRE se monta (oculto en modo scroll) para que el useEffect de carga corra */}
         <div
   ref={scrollContainerRef}
   className={`no-scrollbar min-h-0 flex-1 overflow-hidden ${transitionClass} ${
@@ -1697,7 +2028,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           />
         </div>
 
-        {/* En modo scroll, el ScrolledReader (con su propia barra/footer) */}
         {isScrollMode && (
           <ScrolledReader
             ref={scrolledReaderRef}
@@ -1719,7 +2049,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             hideProgressBar={hideProgressBar}
             mobileChromeVisible={mobileChromeVisible}
             onToggleFocusMode={onToggleFocusMode}
-            onReady={onReady}
+            onReady={handleScrolledReady}
             onLocationChange={handleScrolledLocationChange}
             onContextMenuRequest={onContextMenuRequest}
             onStagePointerDown={onStagePointerDown}
@@ -1727,7 +2057,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           />
         )}
 
-        {/* Barra de progreso y footer: solo en paginado */}
         {!isScrollMode && settings.readerShowProgressBar && (
           <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ease-out ${

@@ -105,7 +105,6 @@ export function SettingsView({
 
   return (
     <div className="flex min-h-full flex-col md:grid md:grid-cols-[230px_1fr]">
-      {/* ===== Sidebar de secciones (escritorio: columna; móvil: pantalla completa si !mobileShowContent) ===== */}
       <aside
         className={`no-scrollbar border-[var(--border)] bg-[var(--bg-surface)] p-3 text-sm md:block md:border-r ${
           mobileShowContent ? 'hidden md:block' : 'block'
@@ -132,13 +131,11 @@ export function SettingsView({
         ))}
       </aside>
 
-      {/* ===== Contenido de la sección (escritorio: siempre; móvil: solo si mobileShowContent) ===== */}
       <section
         className={`min-w-0 max-w-3xl p-4 pb-28 md:block md:p-6 md:pb-6 ${
           mobileShowContent ? 'block' : 'hidden md:block'
         }`}
       >
-        {/* Botón "Volver" solo en móvil cuando se muestra el contenido */}
         <button
           type="button"
           onClick={() => setMobileShowContent(false)}
@@ -745,7 +742,7 @@ export function SettingsView({
                       CRReaderNative?: { openExternalUrl?: (u: string) => void | Promise<void> };
                     }
                   ).CRReaderNative?.openExternalUrl;
-                  if (!openExternal) return; // comportamiento normal del enlace
+                  if (!openExternal) return;
                   e.preventDefault();
                   void Promise.resolve()
                     .then(() => openExternal(url))

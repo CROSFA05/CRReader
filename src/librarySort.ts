@@ -65,7 +65,6 @@ function parseTimestamp(value?: string): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-/** Ordena valores ausentes al final sin importar la dirección elegida. */
 function compareNullable<T>(
   a: T | null,
   b: T | null,
