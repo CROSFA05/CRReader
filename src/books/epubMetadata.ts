@@ -92,9 +92,13 @@ export async function extractEpubMetadata(file: File): Promise<ExtractedEpubMeta
       const title = pickMetadataText(meta?.title) || pickMetadataText(meta?.subtitle);
       const author =
         pickMetadataList(meta?.author) ||
-        pickMetadataList(meta?.creator) ||
         pickMetadataList(meta?.authors) ||
-        pickMetadataList(meta?.contributor);
+        pickMetadataList(meta?.creator) ||
+        pickMetadataList(meta?.creators) ||
+        pickMetadataList(meta?.contributor) ||
+        pickMetadataList(meta?.contributors) ||
+        pickMetadataList((meta as any)?.['dc:creator']) ||
+        pickMetadataList((meta as any)?.['dc:author']);
       const description = stripHtmlToText(pickMetadataText(meta?.description));
       const rawSubjects = Array.isArray(meta?.subject)
         ? meta.subject

@@ -1138,22 +1138,19 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           setCurrentTocLabel(detail.tocItem.label.trim());
         }
 
-        const fraction =
+        const hasGlobalFraction =
+          typeof detail.globalFraction === 'number' && Number.isFinite(detail.globalFraction);
+        const sectionFraction =
           typeof detail.fraction === 'number' && Number.isFinite(detail.fraction)
             ? Math.max(0, Math.min(1, detail.fraction))
             : null;
-        const hasGlobalFraction =
-          typeof detail.globalFraction === 'number' && Number.isFinite(detail.globalFraction);
-        const computedPct =
-          fraction != null
-            ? clampPct(fraction * 100)
-            : hasGlobalFraction
-              ? clampPct(detail.globalFraction! * 100)
-              : clampPct(
-                  ((nextIndex + nextPage / Math.max(1, nextPages)) /
-                    Math.max(1, totalSectionsRef.current)) *
-                    100
-                );
+        const computedPct = hasGlobalFraction
+          ? clampPct(detail.globalFraction! * 100)
+          : clampPct(
+              ((nextIndex + (sectionFraction ?? (nextPage / Math.max(1, nextPages)))) /
+                Math.max(1, totalSectionsRef.current)) *
+                100
+            );
 
         overallProgressRef.current = computedPct;
         setOverallProgress(computedPct);
@@ -1829,7 +1826,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               if (sel && !sel.isCollapsed && sel.toString().trim()) return;
               const dx = ev.changedTouches[0]!.clientX - touchStartX;
               const dy = ev.changedTouches[0]!.clientY - touchStartY;
-              if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+              if (Math.abs(dx) < 25 || Math.abs(dx) < Math.abs(dy)) return;
               lastSwipeAt = Date.now(); (window as any).__crreaderLastSwipeAt = lastSwipeAt;
               if (typography.flowMode === 'scroll') {
                 void goToChapter(chapterIndexRef.current + (dx < 0 ? 1 : -1));
@@ -1928,38 +1925,16 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const bookPercent = overallProgress;
     const pagesLeft = Math.max(0, chapterTotalPages - chapterPage);
 
-    const footerParts = useMemo(() => {
+        const footerParts = useMemo(() => {
       const items: string[] = [];
-      const pushByMode = (mode: CRReaderSettings['footerPrimaryMode']) => {
-        if (mode === 'pageOfTotal' && settings.footerShowPageOfTotal) {
-          items.push(`Pág. ${chapterPage} / ${chapterTotalPages}`);
-        } else if (mode === 'pagesLeft' && settings.footerShowPagesLeft) {
-          items.push(`${pagesLeft} pág. restantes`);
-        } else if (mode === 'bookPercent' && settings.footerShowBookPercent) {
-          items.push(`${bookPercent}%`);
-        } else if (mode === 'chapter' && settings.footerShowChapter) {
-          items.push(`Cap. ${chapterIndex + 1} / ${totalSections}`);
-        } else if (mode === 'chapterPercent' && settings.footerShowChapterPercent) {
-          items.push(`Cap. ${chapterPercent}%`);
-        } else if (mode === 'bookTitle' && settings.footerShowBookTitle) {
-          items.push(fileName.replace(/\.epub$/i, ''));
-        }
-      };
-
-      pushByMode(settings.footerPrimaryMode);
-      for (const m of [
-        'pageOfTotal',
-        'pagesLeft',
-        'bookPercent',
-        'chapter',
-        'chapterPercent',
-        'bookTitle',
-      ] as const) {
-        if (m !== settings.footerPrimaryMode) pushByMode(m);
-      }
-      return Array.from(new Set(items));
+      if (settings.footerShowPageOfTotal) items.push(`Pág. ${chapterPage} / ${chapterTotalPages}`);
+      if (settings.footerShowPagesLeft) items.push(`${pagesLeft} pág. restantes`);
+      if (settings.footerShowBookPercent) items.push(`${bookPercent}%`);
+      if (settings.footerShowChapter) items.push(`Cap. ${chapterIndex + 1} / ${totalSections}`);
+      if (settings.footerShowChapterPercent) items.push(`Cap. ${chapterPercent}%`);
+      if (settings.footerShowBookTitle) items.push(fileName.replace(/\.epub$/i, ''));
+      return items;
     }, [
-      settings.footerPrimaryMode,
       settings.footerShowPageOfTotal,
       settings.footerShowPagesLeft,
       settings.footerShowBookPercent,

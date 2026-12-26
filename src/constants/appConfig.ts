@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: CRReaderSettings = {
   overrideAlignment: false,
   autoSingleColumnPortrait: false,
   searchEngine: 'google',
-  pageTransition: 'none',
+  pageTransition: 'fade',
   rememberLastBook: false,
   confirmDeleteBook: true,
   hyphenation: true,

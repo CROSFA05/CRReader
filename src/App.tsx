@@ -1941,6 +1941,25 @@ export function App() {
           ) : tab === 'shelves' ? (
             <main className="p-6 pb-28 md:pb-6">
               {renderMobileLibraryFilters(true)}
+              <div className="mb-4 flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  value={newShelfName}
+                  onChange={(e) => setNewShelfName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') createShelf();
+                  }}
+                  placeholder="Nueva estantería..."
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="button"
+                  onClick={createShelf}
+                  className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                >
+                  Crear estantería
+                </button>
+              </div>
               {selectedShelf === 'Todas' ? (
                 <div className="space-y-8">
                   {groupedShelves.length === 0 ? (
@@ -1950,11 +1969,22 @@ export function App() {
                   ) : (
                     groupedShelves.map((group) => (
                       <section key={group.name}>
-                        <div className="mb-3 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
+                        <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--border)]/70 pb-2">
                           <h2 className="text-base font-semibold">{group.name}</h2>
-                          <span className="text-xs text-[var(--text-muted)]">
-                            {group.books.length} libro(s)
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-[var(--text-muted)]">
+                              {group.books.length} libro(s)
+                            </span>
+                            {group.name !== 'Sin estantería' && (
+                              <button
+                                type="button"
+                                onClick={() => deleteShelf(group.name)}
+                                className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)] hover:border-red-400/50 hover:text-red-300 md:min-h-0 md:py-1"
+                              >
+                                Eliminar
+                              </button>
+                            )}
+                          </div>
                         </div>
                         {group.books.length === 0 ? (
                           <div className="rounded-lg border border-dashed border-[var(--border)]/60 p-4 text-xs text-[var(--text-muted)]">
@@ -1968,7 +1998,19 @@ export function App() {
                   )}
                 </div>
               ) : (
-                renderGrid(visibleBooks)
+                <section>
+                  <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--border)]/70 pb-2">
+                    <h2 className="text-base font-semibold">{selectedShelf}</h2>
+                    <button
+                      type="button"
+                      onClick={() => deleteShelf(selectedShelf)}
+                      className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--text-muted)] hover:border-red-400/50 hover:text-red-300 md:min-h-0 md:py-1"
+                    >
+                      Eliminar estantería
+                    </button>
+                  </div>
+                  {renderGrid(visibleBooks)}
+                </section>
               )}
             </main>
           ) : (

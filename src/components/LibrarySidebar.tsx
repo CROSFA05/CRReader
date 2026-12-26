@@ -255,19 +255,7 @@ export function LibrarySidebar({
           <SimpleIcon name="shelves" className="h-6 w-6" />
           <span className="text-[10px] font-medium sm:text-[11px]">Estanterías</span>
         </button>
-        <button
-          type="button"
-          onClick={() => onSelectNav('favorites')}
-          aria-current={tab === 'all' && favoritesOnly ? 'page' : undefined}
-          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 transition active:opacity-70 ${
-            tab === 'all' && favoritesOnly
-              ? 'bg-[var(--accent)]/10 font-semibold text-[var(--accent)]'
-              : 'text-[var(--text-muted)]'
-          }`}
-        >
-          <SimpleIcon name="heart" className="h-6 w-6" />
-          <span className="text-[10px] font-medium sm:text-[11px]">Favoritos</span>
-        </button>
+
         <button
           type="button"
           onClick={onSelectSettings}

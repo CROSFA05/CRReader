@@ -10,7 +10,6 @@ import { HIGHLIGHT_PALETTE } from '../readerHighlightStyles';
 import type {
   AnnotationRecord,
   CRReaderSettings,
-  FooterStatusMode,
   HighlightColor,
   ReaderTypography,
   SearchEngineId,
@@ -430,26 +429,6 @@ export function ReaderDesignPopover({
               className="h-5 w-5 accent-[var(--accent)]"
             />
           </label>
-          <div>
-            <div className="mb-1 text-[11px] text-[var(--text-muted)]">Dato principal</div>
-            <select
-              value={settings.footerPrimaryMode}
-              onChange={(e) =>
-                onSettingsChange((s) => ({
-                  ...s,
-                  footerPrimaryMode: e.target.value as FooterStatusMode,
-                }))
-              }
-              className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-sm md:min-h-0 md:text-xs"
-            >
-              <option value="pageOfTotal">Página actual / total</option>
-              <option value="pagesLeft">Páginas restantes del capítulo</option>
-              <option value="bookPercent">Porcentaje del libro</option>
-              <option value="chapter">Capítulo actual / total</option>
-              <option value="chapterPercent">Porcentaje del capítulo</option>
-              <option value="bookTitle">Título del libro</option>
-            </select>
-          </div>
           <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
             <span>Páginas restantes del capítulo</span>
             <input

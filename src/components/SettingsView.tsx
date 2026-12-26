@@ -9,7 +9,6 @@ import {
 import type {
   CRReaderSettings,
   CustomTheme,
-  FooterStatusMode,
   PageTransitionMode,
   SearchEngineId,
   ThemeId,
@@ -184,31 +183,6 @@ export function SettingsView({
               checked={settings.readerShowChapterLabel}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowChapterLabel: v }))}
             />
-            <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="font-medium">Dato principal en la barra inferior</div>
-                <div className="text-sm text-[var(--text-muted)]">
-                  Elige qué indicador aparece primero en el pie del lector.
-                </div>
-              </div>
-              <select
-                value={settings.footerPrimaryMode}
-                onChange={(e) =>
-                  onUpdateSettings((s) => ({
-                    ...s,
-                    footerPrimaryMode: e.target.value as FooterStatusMode,
-                  }))
-                }
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm"
-              >
-                <option value="pageOfTotal">Página actual / total</option>
-                <option value="pagesLeft">Páginas restantes del capítulo (actual)</option>
-                <option value="bookPercent">Porcentaje del libro</option>
-                <option value="chapter">Capítulo actual / total</option>
-                <option value="chapterPercent">Porcentaje del capítulo</option>
-                <option value="bookTitle">Título del libro</option>
-              </select>
-            </div>
             <ToggleRow
               title="Barra inferior: página actual / total"
               description="Muestra Pág. X / Y en el modo paginado."
@@ -687,7 +661,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 1.2.9</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 1.2.10</div>
                 </div>
               </div>
 

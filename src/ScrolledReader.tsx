@@ -1520,7 +1520,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         if (sel && !sel.isCollapsed && sel.toString().trim()) return;
         const dx = ev.changedTouches[0]!.clientX - startX;
         const dy = ev.changedTouches[0]!.clientY - startY;
-        if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)) return;
+        if (Math.abs(dx) < 30 || Math.abs(dx) < Math.abs(dy)) return;
         const nextIndex = visibleIndex + (dx < 0 ? 1 : -1);
         if (nextIndex < 0 || nextIndex >= sectionsCount) return;
         goToSection(nextIndex, { reset: false });
@@ -1847,37 +1847,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const chapterPercent = Math.max(0, Math.min(100, Math.floor((chapterPage / Math.max(1, chapterTotalPages)) * 100)));
     const pagesLeft = Math.max(0, chapterTotalPages - chapterPage);
     const bookTitle = String((bookLike as any)?.metadata?.title ?? (bookLike as any)?.title ?? '').trim();
-    const footerParts = useMemo(() => {
+        const footerParts = useMemo(() => {
       const items: string[] = [];
-      const pushByMode = (mode: CRReaderSettings['footerPrimaryMode']) => {
-        if (mode === 'pageOfTotal' && settings.footerShowPageOfTotal) {
-          items.push(`Pág. ${chapterPage} / ${chapterTotalPages}`);
-        } else if (mode === 'pagesLeft' && settings.footerShowPagesLeft) {
-          items.push(`${pagesLeft} pág. restantes`);
-        } else if (mode === 'bookPercent' && settings.footerShowBookPercent) {
-          items.push(`${overallProgress}%`);
-        } else if (mode === 'chapter' && settings.footerShowChapter) {
-          items.push(`Cap. ${visibleIndex + 1} / ${sectionsCount}`);
-        } else if (mode === 'chapterPercent' && settings.footerShowChapterPercent) {
-          items.push(`Cap. ${chapterPercent}%`);
-        } else if (mode === 'bookTitle' && settings.footerShowBookTitle && bookTitle) {
-          items.push(bookTitle);
-        }
-      };
-      pushByMode(settings.footerPrimaryMode);
-      for (const m of [
-        'pageOfTotal',
-        'pagesLeft',
-        'bookPercent',
-        'chapter',
-        'chapterPercent',
-        'bookTitle',
-      ] as const) {
-        if (m !== settings.footerPrimaryMode) pushByMode(m);
-      }
-      return Array.from(new Set(items));
+      if (settings.footerShowPageOfTotal) items.push(`Pág. ${chapterPage} / ${chapterTotalPages}`);
+      if (settings.footerShowPagesLeft) items.push(`${pagesLeft} pág. restantes`);
+      if (settings.footerShowBookPercent) items.push(`${overallProgress}%`);
+      if (settings.footerShowChapter) items.push(`Cap. ${visibleIndex + 1} / ${sectionsCount}`);
+      if (settings.footerShowChapterPercent) items.push(`Cap. ${chapterPercent}%`);
+      if (settings.footerShowBookTitle && bookTitle) items.push(bookTitle);
+      return items;
     }, [
-      settings.footerPrimaryMode,
       settings.footerShowPageOfTotal,
       settings.footerShowPagesLeft,
       settings.footerShowBookPercent,
