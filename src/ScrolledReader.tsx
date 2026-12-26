@@ -523,6 +523,39 @@ function isInteractiveOrHorizontallyScrollable(
   return false;
 }
 
+function getTextAtOffsets(container: HTMLElement, start: number, end: number): string {
+  if (end <= start) return '';
+  const walker = createContentTextWalker(container);
+  let offset = 0;
+  let out = '';
+  let node = walker.nextNode() as Text | null;
+  while (node) {
+    const value = node.nodeValue ?? '';
+    const len = value.length;
+    const nStart = offset;
+    const nEnd = offset + len;
+    if (nEnd > start && nStart < end) {
+      out += value.slice(Math.max(0, start - nStart), Math.min(len, end - nStart));
+    }
+    offset = nEnd;
+    if (offset >= end) break;
+    node = walker.nextNode() as Text | null;
+  }
+  return out;
+}
+
+function normalizeQuoteText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function quoteMatchesAtOffsets(container: HTMLElement, offset: { start: number; end: number }, quote?: string): boolean {
+  const expected = normalizeQuoteText(quote ?? '');
+  if (!expected) return true;
+  const actual = normalizeQuoteText(getTextAtOffsets(container, offset.start, offset.end));
+  if (!actual) return false;
+  return actual === expected || actual.includes(expected) || expected.includes(actual);
+}
+
 function wrapRangeWithMark(
   container: HTMLElement,
   start: number,
@@ -1524,7 +1557,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         if (!touchStarted || ev.touches.length !== 1) return;
         const dx = ev.touches[0]!.clientX - startX;
         const dy = ev.touches[0]!.clientY - startY;
-        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) touchMoved = true;
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+          touchMoved = true;
+          (window as any).__crreaderLastSwipeAt = Date.now();
+        }
       };
       const onTouchEnd = (ev: TouchEvent) => {
         if (!touchStarted || blockedByTarget || hadMultiTouch || ev.changedTouches.length !== 1) {
@@ -1581,12 +1617,19 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       );
       const doc = sectionCacheRef.current.get(visibleIndex)?.doc ?? docRef.current;
       for (const ann of sectionHighlights) {
+        const cfiOffset = ann.cfi && doc ? cfiToOffset(ann.cfi, doc) : null;
+        const storedOffset =
+          typeof ann.offsetStart === 'number' && typeof ann.offsetEnd === 'number'
+            ? { start: ann.offsetStart, end: ann.offsetEnd }
+            : null;
+
         let offset: { start: number; end: number } | null = null;
-        if (ann.cfi && doc) {
-          offset = cfiToOffset(ann.cfi, doc);
-        }
-        if (!offset && typeof ann.offsetStart === 'number' && typeof ann.offsetEnd === 'number') {
-          offset = { start: ann.offsetStart, end: ann.offsetEnd };
+        if (cfiOffset && quoteMatchesAtOffsets(content, cfiOffset, ann.quote)) {
+          offset = cfiOffset;
+        } else if (storedOffset && quoteMatchesAtOffsets(content, storedOffset, ann.quote)) {
+          offset = storedOffset;
+        } else {
+          offset = cfiOffset ?? storedOffset;
         }
         if (!offset) continue;
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
@@ -2184,8 +2227,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section p {
             margin: 0 0 ${typography.paragraphGapPx}px 0 !important;
             text-indent: ${typography.textIndentPx}px !important;
-            ${settings.overrideAlignment ? `text-align: ${typography.textAlign ?? 'justify'} !important;` : ''}
           }
+          ${settings.overrideAlignment ? `
+          .scrolled-section,
+          .scrolled-section p,
+          .scrolled-section li,
+          .scrolled-section blockquote,
+          .scrolled-section dd,
+          .scrolled-section dt {
+            text-align: ${typography.textAlign ?? 'justify'} !important;
+          }` : ''}
           .scrolled-section h1,.scrolled-section h2,.scrolled-section h3,.scrolled-section h4,.scrolled-section h5,.scrolled-section h6{
             font-weight: 700 !important;
             line-height: 1.25 !important;

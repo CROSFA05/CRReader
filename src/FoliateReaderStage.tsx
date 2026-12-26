@@ -18,7 +18,7 @@ import * as CFI from './foliate-js/epubcfi.js';
 import './foliate-js/view.js';
 import { makeBook } from './foliate-js/view.js';
 import { Overlayer } from './foliate-js/overlayer.js';
-import { HIGHLIGHT_PALETTE, READER_HIGHLIGHT_CSS } from './readerHighlightStyles';
+import { HIGHLIGHT_PALETTE, READER_HIGHLIGHT_CSS, normalizeHighlightColor } from './readerHighlightStyles';
 import { ScrolledReader, type ScrolledReaderHandle } from './ScrolledReader';
 import { openExternalLink } from './externalLinks';
 
@@ -254,6 +254,10 @@ function buildReaderDocumentCss({
       color: ${fg} !important;
       line-height: ${typography.lineHeight} !important;
     }
+    ${overrideAlignment ? `
+    body p, body li, body blockquote, body dd, body dt, body div {
+      text-align: ${typography.textAlign ?? 'justify'} !important;
+    }` : ''}
     body *:not(mark):not([data-cr-highlight="true"]) {
       background-color: transparent !important;
     }
@@ -636,6 +640,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const overallProgressRef = useRef<number>(clampPct(initialProgress));
     const isScrollModeRef = useRef(false);
     const wasScrollModeRef = useRef(false);
+    const isMobileUiRef = useRef(isMobile);
 
     const onReadyRef = useRef(onReady);
     const onLocationChangeRef = useRef(onLocationChange);
@@ -646,6 +651,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     useEffect(() => {
       onErrorRef.current = onError;
     }, [onError]);
+
+    useEffect(() => {
+      isMobileUiRef.current = isMobile;
+    }, [isMobile]);
 
     useEffect(() => {
       onReadyRef.current = onReady;
@@ -1072,7 +1081,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           if (overlayerSvg) applyOverlayOpacity(overlayerSvg);
         }
         detail.draw(Overlayer.highlight, {
-          color: detail.annotation.color ?? 'rgba(255, 204, 0, 0.90)',
+          color: normalizeHighlightColor(detail.annotation.color),
         });
       };
 
@@ -1595,6 +1604,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       foliateBook,
       typography,
       overrideMargins,
+      overrideAlignment,
       hyphenation,
       effectiveColumns,
       isMobile,
@@ -1788,6 +1798,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               if (ev.pointerType === 'mouse' && ev.button !== 0) return;
               pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
             };
+            let suppressClickUntil = 0;
             const onPointerUp = (ev: PointerEvent) => {
               const start = pointerStart;
               if (!start || start.id !== ev.pointerId) return;
@@ -1805,7 +1816,18 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const absoluteX = (frameRect?.left ?? stageRect.left) + ev.clientX;
               const ratio =
                 stageRect.width > 0 ? (absoluteX - stageRect.left) / stageRect.width : 0.5;
+              const inCenterZone = ratio >= 0.25 && ratio <= 0.75;
+              if (inCenterZone && isMobileUiRef.current) {
+                suppressClickUntil = Date.now() + 700;
+                ev.preventDefault();
+                ev.stopPropagation();
+              }
               onReaderDocumentInteractRef.current?.(ratio);
+            };
+            const onClickCapture = (ev: MouseEvent) => {
+              if (Date.now() > suppressClickUntil) return;
+              ev.preventDefault();
+              ev.stopPropagation();
             };
             const onPointerCancel = () => {
               pointerStart = null;
@@ -1834,7 +1856,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               if (!touchStarted || ev.touches.length !== 1) return;
               const dx = ev.touches[0]!.clientX - touchStartX;
               const dy = ev.touches[0]!.clientY - touchStartY;
-              if (Math.abs(dx) > 10 || Math.abs(dy) > 10) touchMoved = true;
+              if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                touchMoved = true;
+                lastSwipeAt = Date.now();
+                (window as any).__crreaderLastSwipeAt = lastSwipeAt;
+              }
             };
             const onTouchEnd = (ev: TouchEvent) => {
               if (!touchStarted || hadMultiTouch || ev.changedTouches.length !== 1) {
@@ -1855,21 +1881,25 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             doc.addEventListener('contextmenu', onContextMenu, true);
             doc.addEventListener('pointerdown', onPointerDown, true);
             doc.addEventListener('pointerup', onPointerUp, true);
+            doc.addEventListener('click', onClickCapture, true);
             doc.addEventListener('pointercancel', onPointerCancel, true);
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
             doc.addEventListener('touchmove', onTouchMove, { passive: true });
             doc.addEventListener('touchend', onTouchEnd, { passive: true });
-            doc.addEventListener('touchcancel', () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; }, { passive: true });
+            const onTouchCancel = () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; };
+            doc.addEventListener('touchcancel', onTouchCancel, { passive: true });
             doc.addEventListener('selectionchange', onSelectionChange);
             docCleanupsRef.current.push(() => {
               if (selectionTimer !== null) window.clearTimeout(selectionTimer);
               doc.removeEventListener('contextmenu', onContextMenu, true);
               doc.removeEventListener('pointerdown', onPointerDown, true);
               doc.removeEventListener('pointerup', onPointerUp, true);
+              doc.removeEventListener('click', onClickCapture, true);
               doc.removeEventListener('pointercancel', onPointerCancel, true);
               doc.removeEventListener('touchstart', onTouchStart);
               doc.removeEventListener('touchmove', onTouchMove);
               doc.removeEventListener('touchend', onTouchEnd);
+              doc.removeEventListener('touchcancel', onTouchCancel);
               doc.removeEventListener('selectionchange', onSelectionChange);
             });
           }
@@ -2092,7 +2122,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               aria-valuemax={100}
               aria-valuenow={overallProgress}
               tabIndex={(!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible) ? 0 : -1}
-              className="group relative cursor-pointer px-3 py-2"
+              className="group relative cursor-pointer px-3 py-3 sm:py-2"
               title={`Progreso: ${overallProgress}% · Clic para saltar`}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();

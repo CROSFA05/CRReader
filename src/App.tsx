@@ -371,7 +371,7 @@ export function App() {
       const sel = window.getSelection?.();
       if (sel && !sel.isCollapsed && sel.toString().trim()) return;
       closeReaderMenus();
-      if ((isMobile || focusMode) && centerRatio >= 0.3 && centerRatio <= 0.7) {
+      if ((isMobile || focusMode) && centerRatio >= 0.25 && centerRatio <= 0.75) {
         setMobileReaderUiVisible((v) => !v);
       }
     },
