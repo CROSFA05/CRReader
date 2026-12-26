@@ -25,6 +25,8 @@ import { openExternalLink } from './externalLinks';
 export interface TocEntry {
   label: string;
   href: string;
+  index?: number;
+  page?: number;
   subitems?: TocEntry[];
 }
 
@@ -1082,8 +1084,30 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           }
 
           const foliateToc = foliateBook.toc ?? [];
+          const totalSize = Array.isArray(foliateBook.sections)
+            ? foliateBook.sections.reduce((sum: number, sec: any) => sum + (Number(sec?.size) || 0), 0)
+            : 0;
+          const sectionPageStarts: number[] = [];
+          if (Array.isArray(foliateBook.sections)) {
+            let acc = 0;
+            const estimatedTotalPages = Math.max(1, Math.round(totalSize / 1600));
+            for (const sec of foliateBook.sections) {
+              const frac = totalSize > 0 ? acc / totalSize : (sectionPageStarts.length / Math.max(1, foliateBook.sections.length));
+              sectionPageStarts.push(Math.max(1, Math.floor(frac * estimatedTotalPages) + 1));
+              acc += Number((sec as any)?.size) || 0;
+            }
+          }
+          const addPages = (items: any[]): any[] =>
+            (Array.isArray(items) ? items : []).map((item: any) => {
+              const idx = typeof item?.index === 'number' ? item.index : -1;
+              const page = idx >= 0 && idx < sectionPageStarts.length ? sectionPageStarts[idx] : undefined;
+              const next = page ? { ...item, page } : item;
+              if (Array.isArray(item?.subitems) && item.subitems.length) next.subitems = addPages(item.subitems);
+              return next;
+            });
+          const tocWithPages = addPages(Array.isArray(foliateToc) ? foliateToc : []);
           onReadyRef.current?.({
-            toc: foliateToc,
+            toc: tocWithPages,
             sectionsCount,
           });
         } catch (error) {
@@ -1423,6 +1447,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const moved =
                 Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y);
               if (moved >= 14) return;
+              if (Date.now() - lastSwipeAt < 450) return;
               const sel = doc.getSelection();
               if (sel && !sel.isCollapsed && sel.toString().trim()) return;
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
@@ -1440,6 +1465,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             let touchStartX = 0;
             let touchStartY = 0;
             let hadMultiTouch = false;
+            let lastSwipeAt = 0;
             const onTouchStart = (ev: TouchEvent) => {
               if (ev.touches.length !== 1) {
                 hadMultiTouch = true;
@@ -1456,6 +1482,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const dx = ev.changedTouches[0]!.clientX - touchStartX;
               const dy = ev.changedTouches[0]!.clientY - touchStartY;
               if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+              lastSwipeAt = Date.now(); (window as any).__crreaderLastSwipeAt = lastSwipeAt;
               if (typography.flowMode === 'scroll') {
                 void goToChapter(chapterIndexRef.current + (dx < 0 ? 1 : -1));
               } else {
@@ -1633,6 +1660,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           if (isScrollMode) return;
           const moved = Math.abs(e.clientX - start.x) + Math.abs(e.clientY - start.y);
           if (moved >= 14) return;
+          if (Date.now() - (window as any).__crreaderLastSwipeAt < 450) return;
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
           onStagePointerDown?.(start.ratio);
@@ -1754,15 +1782,28 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
         {!isScrollMode &&
           (focusMode ? (
-            mobileChromeVisible || isMobile ? null : (
-              <button
-                type="button"
-                onClick={onToggleFocusMode}
-                className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
-              >
-                Salir de enfoque
-              </button>
-            )
+            <>
+              {!isMobile && !mobileChromeVisible ? (
+                <button
+                  type="button"
+                  onClick={onToggleFocusMode}
+                  className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
+                >
+                  Salir de enfoque
+                </button>
+              ) : null}
+              {isMobile && settings.readerShowFooter && footerParts.length > 0 ? (
+                <footer
+                  style={{
+                    backgroundColor: themeSurface || 'var(--bg-surface)',
+                    borderColor: themeBorder || 'var(--border)',
+                  }}
+                  className="relative flex h-7 shrink-0 items-center justify-end border-t px-3 text-[11px] text-[var(--text-muted)]"
+                >
+                  <span className="font-mono">{footerParts[0]}</span>
+                </footer>
+              ) : null}
+            </>
           ) : settings.readerShowFooter ? (
             <footer
               style={{
@@ -1780,7 +1821,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 ))}
                 {initialLocation && (
                   <span className="hidden opacity-60 sm:inline" title="Ubicación">
-                    ·
+                    •
                   </span>
                 )}
               </div>

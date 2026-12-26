@@ -2,7 +2,6 @@
 import logoUrl from '../assets/logo.png';
 import { BookCover } from '../BookCover';
 import type { BookRecord } from '../types';
-import { SimpleIcon } from './Icons';
 
 interface HomeViewProps {
   recentBooks: BookRecord[];
@@ -11,7 +10,6 @@ interface HomeViewProps {
   covers: Record<string, string>;
   onOpenBook: (book: BookRecord) => void;
   onContextMenu: (e: MouseEvent, book: BookRecord) => void;
-  onBookMenuOpen?: (book: BookRecord, rect: DOMRect) => void;
   onLongPressBook?: (book: BookRecord, rect: DOMRect) => void;
   onImportClick?: () => void;
   onOpenLibrary: () => void;
@@ -27,7 +25,6 @@ export function HomeView({
   covers,
   onOpenBook,
   onContextMenu,
-  onBookMenuOpen,
   onLongPressBook,
   onImportClick,
   onOpenLibrary,
@@ -100,20 +97,7 @@ export function HomeView({
           className={coverClassName}
         />
       </button>
-      {onBookMenuOpen && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            onBookMenuOpen(book, rect);
-          }}
-          aria-label={`Más opciones para ${book.title}`}
-          className="absolute top-0.5 right-0.5 flex h-11 w-11 items-center justify-center rounded-md border border-white/40 bg-black/65 text-white opacity-100 transition hover:bg-black/80 active:bg-black/80 md:top-1.5 md:right-1.5 md:h-6 md:w-6 md:opacity-0 md:group-hover:opacity-100"
-        >
-          <SimpleIcon name="toc" className="h-4 w-4 md:h-3.5 md:w-3.5" />
-        </button>
-      )}
+
     </div>
   );
 

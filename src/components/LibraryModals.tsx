@@ -299,6 +299,25 @@ export function EditBookModal({
   );
 }
 
+function plainTextDescription(value: string): string {
+  return value
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 export function BookInfoModal({
   book,
   onClose,
@@ -309,6 +328,7 @@ export function BookInfoModal({
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalA11y(Boolean(book), onClose, dialogRef);
   if (!book) return null;
+  const description = book.description?.trim() ? plainTextDescription(book.description) : '';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div
@@ -330,10 +350,10 @@ export function BookInfoModal({
           <div>
             <strong className="text-[var(--text-primary)]">Autor:</strong> {book.author}
           </div>
-          {book.description?.trim() ? (
+          {description ? (
             <div>
               <strong className="text-[var(--text-primary)]">Descripción:</strong>
-              <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{book.description.trim()}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{description}</p>
             </div>
           ) : null}
           {book.subjects && book.subjects.length > 0 ? (

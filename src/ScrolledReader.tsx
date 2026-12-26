@@ -1284,6 +1284,23 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       el.scrollTop = 0;
     }, [visibleIndex]);
 
+    const getBookFraction = useCallback((chapterIdx: number, withinChapterPct: number) => {
+      const total = Math.max(1, sectionsCount);
+      const chapter = Math.max(0, Math.min(total - 1, Math.floor(chapterIdx) || 0));
+      const within = Math.max(0, Math.min(100, Number.isFinite(withinChapterPct) ? withinChapterPct : 0));
+      const sections = (book as any)?.sections;
+      if (Array.isArray(sections) && sections.length > 0) {
+        const sizes = sections.map((sec: any) => Math.max(0, Number(sec?.size) || 0));
+        const totalSize = sizes.reduce((a: number, b: number) => a + b, 0);
+        if (totalSize > 0) {
+          const before = sizes.slice(0, chapter).reduce((a: number, b: number) => a + b, 0);
+          const current = sizes[chapter] ?? 0;
+          return Math.max(0, Math.min(1, (before + current * (within / 100)) / totalSize));
+        }
+      }
+      return Math.max(0, Math.min(1, (chapter + within / 100) / total));
+    }, [book, sectionsCount]);
+
     const reportBookLocation = useCallback(
       (chapterIdx: number, withinChapterPct: number, cfiOverride?: string) => {
         const total = Math.max(1, sectionsCount);
@@ -1292,8 +1309,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           0,
           Math.min(100, Number.isFinite(withinChapterPct) ? withinChapterPct : 0)
         );
-        // Progreso real del libro: posición de la sección + avance dentro de ella.
-        const raw = ((chapter + within / 100) / total) * 100;
+        const raw = getBookFraction(chapter, within) * 100;
         const pct = Math.max(0, Math.min(100, Math.floor(raw)));
         const cfi = cfiOverride ?? computeCurrentCfi(chapter);
         currentCfiRef.current = cfi;
@@ -1306,7 +1322,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         setOverallProgress(pct);
         onLocationChange(chapter, pct, cfi);
       },
-      [sectionsCount, onLocationChange, computeCurrentCfi]
+      [sectionsCount, onLocationChange, computeCurrentCfi, getBookFraction]
     );
 
     useEffect(() => {
@@ -1321,26 +1337,22 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const max = Math.max(1, scrollHeight - clientHeight);
           const within = Math.max(0, Math.min(100, (scrollTop / max) * 100));
           const idx = visibleIndexRef.current;
-          const total = Math.max(1, sectionsCount);
-          const pct = Math.max(
-            0,
-            Math.min(100, Math.floor(((idx + within / 100) / total) * 100))
-          );
           const prev = lastReportRef.current;
           const sameChapter = prev?.chapter === idx;
-          if (!sameChapter || prev.pct !== pct) {
-            reportBookLocation(
-              idx,
-              within,
-              sameChapter ? currentCfiRef.current || undefined : undefined
-            );
-          }
+          reportBookLocation(
+            idx,
+            within,
+            sameChapter ? currentCfiRef.current || undefined : undefined
+          );
           if (scrollIdleTimerRef.current !== null) {
             window.clearTimeout(scrollIdleTimerRef.current);
           }
           scrollIdleTimerRef.current = window.setTimeout(() => {
             scrollIdleTimerRef.current = null;
-            reportBookLocation(visibleIndexRef.current, within, computeCurrentCfi(visibleIndexRef.current));
+            const { scrollTop: st, scrollHeight: sh, clientHeight: ch } = container;
+            const m = Math.max(1, sh - ch);
+            const w = Math.max(0, Math.min(100, (st / m) * 100));
+            reportBookLocation(visibleIndexRef.current, w, computeCurrentCfi(visibleIndexRef.current));
           }, 140);
         });
       };

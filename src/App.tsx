@@ -166,6 +166,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 function pickMetadataText(value: unknown): string {
   if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (Array.isArray(value)) {
     for (const item of value) {
       const text = pickMetadataText(item);
@@ -175,16 +176,20 @@ function pickMetadataText(value: unknown): string {
   }
   if (value && typeof value === 'object') {
     const obj = value as Record<string, unknown>;
-    // Contribuyentes de foliate-js: { name: string | { lang: string }, ... }
-    const named = pickMetadataText(obj.name);
-    if (named) return named;
-    // Mapas de idioma: { en: "Title", es: "Título", und: "..." }
-    for (const key of ['und', 'en', 'es', 'es-MX', 'es-ES']) {
+    for (const key of ['name', 'value', 'label', '#text', 'text', 'content', 'title']) {
+      const text = pickMetadataText(obj[key]);
+      if (text) return text;
+    }
+    for (const key of ['und', 'en', 'es', 'es-MX', 'es-ES', 'es-419', 'pt', 'fr', 'de', 'it', 'ja', 'zh']) {
       const text = pickMetadataText(obj[key]);
       if (text) return text;
     }
     for (const v of Object.values(obj)) {
       if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    for (const v of Object.values(obj)) {
+      const text = pickMetadataText(v);
+      if (text) return text;
     }
   }
   return '';
@@ -197,6 +202,25 @@ function pickMetadataList(value: unknown): string {
     return '';
   }
   return pickMetadataText(value);
+}
+
+function stripHtmlToText(value: string): string {
+  return value
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 export function App() {
@@ -783,7 +807,7 @@ export function App() {
                 pickMetadataList(meta?.creator) ||
                 pickMetadataList(meta?.authors) ||
                 pickMetadataList(meta?.contributor);
-              extractedDescription = pickMetadataText(meta?.description);
+              extractedDescription = stripHtmlToText(pickMetadataText(meta?.description));
               const rawSubjects = Array.isArray(meta?.subject)
                 ? meta.subject
                 : meta?.subject
@@ -1270,7 +1294,7 @@ export function App() {
     walk(readerToc);
     const seen = new Set<string>();
     return flat
-      .map((item, i) => ({ id: `toc-${i}`, label: (item.label ?? '').trim(), href: item.href }))
+      .map((item, i) => ({ id: `toc-${i}`, label: (item.label ?? '').trim(), href: item.href, page: typeof (item as any).page === 'number' ? (item as any).page : undefined }))
       .filter((item) => {
         if (!item.label || item.label.length < 2) return false;
         const normalized = item.label
@@ -2024,7 +2048,7 @@ export function App() {
               pickMetadataList(meta?.contributor);
             if (metaAuthor) author = metaAuthor;
 
-            const metaDescription = pickMetadataText(meta?.description);
+            const metaDescription = stripHtmlToText(pickMetadataText(meta?.description));
             if (metaDescription) description = metaDescription;
 
             const rawSubjects = Array.isArray(meta?.subject)
@@ -2072,7 +2096,7 @@ export function App() {
             // solo aporta el binario y la portada que faltaban.
             title: existing?.title?.trim() ? existing.title : title,
             author: existing?.author?.trim() ? existing.author : author,
-            description: existing?.description?.trim() ? existing.description : description || undefined,
+            description: existing?.description?.trim() ? stripHtmlToText(existing.description) : description || undefined,
             subjects:
               existing?.subjects && existing.subjects.length > 0
                 ? existing.subjects
@@ -2398,10 +2422,10 @@ export function App() {
       setCompletedOnly(false);
       setTab(key);
       if (key === 'shelves') {
-        setRailExpanded(true);
         setShelvesExpanded(true);
       }
     }
+    setRailExpanded(false);
     setSelectedBookIds([]);
   };
 
@@ -2726,6 +2750,7 @@ export function App() {
               setCompletedOnly(false);
               setTab('shelves');
               setSelectedShelf(shelf);
+              setRailExpanded(false);
             }}
             onDeleteShelf={deleteShelf}
             onNewShelfNameChange={setNewShelfName}
@@ -2735,14 +2760,18 @@ export function App() {
               setCompletedOnly(false);
               setTab('completed');
               setSelectedBookIds([]);
+              setRailExpanded(false);
             }}
-            onSelectSettings={() => setTab('settings')}
+            onSelectSettings={() => {
+              setTab('settings');
+              setRailExpanded(false);
+            }}
           />
         )}
 
         <div
           className={`no-scrollbar relative flex min-h-0 min-w-0 flex-1 flex-col ${
-            activeBook ? 'overflow-hidden' : 'overflow-y-auto pb-20 md:pb-12'
+            activeBook ? 'overflow-hidden' : 'overflow-y-auto px-[10px] pt-[20px] pb-20 md:px-[10px] md:pb-12'
           }`}
         >
           {activeBook ? (
@@ -3071,7 +3100,6 @@ export function App() {
               covers={covers}
               onOpenBook={(book) => void openBook(book)}
               onContextMenu={openLibraryContextMenu}
-              onBookMenuOpen={handleOpenBookMenu}
               onLongPressBook={handleLongPressBook}
               onImportClick={() => fileInputRef.current?.click()}
               onOpenLibrary={() => {

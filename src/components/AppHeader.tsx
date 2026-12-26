@@ -180,7 +180,7 @@ export function AppHeader({
               src={logoUrl}
               alt=""
               aria-hidden="true"
-              className="hidden h-7 w-7 shrink-0 rounded-md object-cover shadow-sm sm:block"
+              className="h-7 w-7 shrink-0 rounded-md object-cover shadow-sm"
             />
           </>
         )}

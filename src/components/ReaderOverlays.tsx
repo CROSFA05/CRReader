@@ -486,7 +486,7 @@ export function ReaderSearchPopover({
 interface ReaderDrawerProps {
   open: boolean;
   drawerTab: ReaderDrawerTab;
-  namedChaptersToc: Array<{ id: string; label: string; href: string }>;
+  namedChaptersToc: Array<{ id: string; label: string; href: string; page?: number }>;
   annotations: AnnotationRecord[];
   quoteDraft: string;
   noteDraft: string;
@@ -570,9 +570,12 @@ export function ReaderDrawer({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigateToc(item.href)}
-                  className="block min-h-11 w-full rounded-lg px-3 py-3 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-[13px]"
+                  className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-[13px]"
                 >
-                  {item.label}
+                  <span className="min-w-0 flex-1">{item.label}</span>
+                  {typeof item.page === 'number' ? (
+                    <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">p. {item.page}</span>
+                  ) : null}
                 </button>
               ))
             )}
