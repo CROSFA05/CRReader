@@ -20,7 +20,7 @@ import type {
 
 export { isDemoBookHash, isDemoBookRecord, mergeEntityRecords };
 
-export const STORAGE_SCHEMA_KEY = 'crreader.aquila.schema.v1';
+export const STORAGE_SCHEMA_KEY = 'crreader.crreader.schema.v1';
 export const STORAGE_SCHEMA_VERSION = 3;
 
 export interface StorageLike {
@@ -30,25 +30,25 @@ export interface StorageLike {
 }
 
 const KEYS = {
-  books: 'crreader.aquila.books.v1',
-  shelves: 'crreader.aquila.shelves.v1',
-  annotations: 'crreader.aquila.annotations.v1',
-  customThemes: 'crreader.aquila.customThemes.v1',
-  libraryTheme: 'crreader.aquila.libraryTheme.v1',
-  readerTheme: 'crreader.aquila.readerTheme.v1',
-  readerFollowLibrary: 'crreader.aquila.readerFollowLibrary.v1',
-  themePrefsUpdatedAt: 'crreader.aquila.themePrefsUpdatedAt.v1',
-  lastSyncAt: 'crreader.aquila.lastSyncAt.v1',
-  typography: 'crreader.aquila.typography.v1',
-  coverSize: 'crreader.aquila.coverSize.v1',
-  sortBy: 'crreader.aquila.sortBy.v1',
-  sortDir: 'crreader.aquila.sortDir.v1',
-  selectedShelf: 'crreader.aquila.selectedShelf.v1',
-  railExpanded: 'crreader.aquila.railExpanded.v1',
-  deviceId: 'crreader.aquila.deviceId.v1',
+  books: 'crreader.crreader.books.v1',
+  shelves: 'crreader.crreader.shelves.v1',
+  annotations: 'crreader.crreader.annotations.v1',
+  customThemes: 'crreader.crreader.customThemes.v1',
+  libraryTheme: 'crreader.crreader.libraryTheme.v1',
+  readerTheme: 'crreader.crreader.readerTheme.v1',
+  readerFollowLibrary: 'crreader.crreader.readerFollowLibrary.v1',
+  themePrefsUpdatedAt: 'crreader.crreader.themePrefsUpdatedAt.v1',
+  lastSyncAt: 'crreader.crreader.lastSyncAt.v1',
+  typography: 'crreader.crreader.typography.v1',
+  coverSize: 'crreader.crreader.coverSize.v1',
+  sortBy: 'crreader.crreader.sortBy.v1',
+  sortDir: 'crreader.crreader.sortDir.v1',
+  selectedShelf: 'crreader.crreader.selectedShelf.v1',
+  railExpanded: 'crreader.crreader.railExpanded.v1',
+  deviceId: 'crreader.crreader.deviceId.v1',
 } as const;
 
-const DB_NAME = 'crreader_aquila_db';
+const DB_NAME = 'crreader_crreader_db';
 const DB_VERSION = 1;
 const STORE_EPUBS = 'epubs';
 const STORE_COVERS = 'covers';
@@ -168,11 +168,11 @@ export function runStorageMigrations(storage?: StorageLike): number {
   }
 
   if (current < 2) {
-    const settings = read<Record<string, unknown>>('crreader.aquila.settings.v1', {});
+    const settings = read<Record<string, unknown>>('crreader.crreader.settings.v1', {});
     if (settings && typeof settings === 'object') {
       delete settings.driveEnabled;
       delete settings.driveFolderName;
-      write('crreader.aquila.settings.v1', settings);
+      write('crreader.crreader.settings.v1', settings);
     }
     const books = read<BookRecord[]>(KEYS.books, []);
     if (Array.isArray(books)) {
@@ -282,7 +282,7 @@ export function saveCustomThemesToStorage(themes: CustomTheme[]): void {
 }
 
 export function loadLibraryThemeFromStorage(): ThemeId {
-  return readJson<ThemeId>(KEYS.libraryTheme, 'aquila-obsidian');
+  return readJson<ThemeId>(KEYS.libraryTheme, 'crreader-obsidian');
 }
 
 export function saveLibraryThemeToStorage(theme: ThemeId): void {
@@ -290,7 +290,7 @@ export function saveLibraryThemeToStorage(theme: ThemeId): void {
 }
 
 export function loadReaderThemeFromStorage(): ThemeId {
-  return readJson<ThemeId>(KEYS.readerTheme, 'aquila-paper');
+  return readJson<ThemeId>(KEYS.readerTheme, 'crreader-paper');
 }
 
 export function saveReaderThemeToStorage(theme: ThemeId): void {

@@ -9,6 +9,8 @@ import type { ReaderSearchHit } from '../FoliateReaderStage';
 import { HIGHLIGHT_PALETTE } from '../readerHighlightStyles';
 import type {
   AnnotationRecord,
+  CRReaderSettings,
+  FooterStatusMode,
   HighlightColor,
   ReaderTypography,
   SearchEngineId,
@@ -129,22 +131,26 @@ function SheetHandle() {
 interface ReaderDesignPopoverProps {
   open: boolean;
   typography: ReaderTypography;
+  settings: CRReaderSettings;
   themeOptions: ThemeOption[];
   readerThemeId: ThemeId;
   panelRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   onTypographyChange: Dispatch<SetStateAction<ReaderTypography>>;
+  onSettingsChange: Dispatch<SetStateAction<CRReaderSettings>>;
   onSelectReaderTheme: (id: ThemeId) => void;
 }
 
 export function ReaderDesignPopover({
   open,
   typography,
+  settings,
   themeOptions,
   readerThemeId,
   panelRef,
   onClose,
   onTypographyChange,
+  onSettingsChange,
   onSelectReaderTheme,
 }: ReaderDesignPopoverProps) {
   if (!open) return null;
@@ -382,7 +388,8 @@ export function ReaderDesignPopover({
             </div>
           </div>
 
-          <div className="md:hidden">
+          <div>
+            <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">Modo de lectura</div>
             <div className="rounded-lg bg-white/5 p-1">
               <div className="grid grid-cols-2 gap-1">
                 <button
@@ -410,6 +417,66 @@ export function ReaderDesignPopover({
               </div>
             </div>
           </div>
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-2.5">
+          <div className="text-[11px] font-medium text-[var(--text-muted)]">Pie de página del lector</div>
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+            <span>Mostrar pie de página</span>
+            <input
+              type="checkbox"
+              checked={settings.readerShowFooter}
+              onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowFooter: e.target.checked }))}
+              className="h-5 w-5 accent-[var(--accent)]"
+            />
+          </label>
+          <div>
+            <div className="mb-1 text-[11px] text-[var(--text-muted)]">Dato principal</div>
+            <select
+              value={settings.footerPrimaryMode}
+              onChange={(e) =>
+                onSettingsChange((s) => ({
+                  ...s,
+                  footerPrimaryMode: e.target.value as FooterStatusMode,
+                }))
+              }
+              className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-sm md:min-h-0 md:text-xs"
+            >
+              <option value="pageOfTotal">Página actual / total</option>
+              <option value="pagesLeft">Páginas restantes del capítulo</option>
+              <option value="bookPercent">Porcentaje del libro</option>
+              <option value="chapter">Capítulo actual / total</option>
+              <option value="chapterPercent">Porcentaje del capítulo</option>
+              <option value="bookTitle">Título del libro</option>
+            </select>
+          </div>
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+            <span>Páginas restantes del capítulo</span>
+            <input
+              type="checkbox"
+              checked={settings.footerShowPagesLeft}
+              onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPagesLeft: e.target.checked }))}
+              className="h-5 w-5 accent-[var(--accent)]"
+            />
+          </label>
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+            <span>Página actual / total</span>
+            <input
+              type="checkbox"
+              checked={settings.footerShowPageOfTotal}
+              onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPageOfTotal: e.target.checked }))}
+              className="h-5 w-5 accent-[var(--accent)]"
+            />
+          </label>
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+            <span>Porcentaje del libro</span>
+            <input
+              type="checkbox"
+              checked={settings.footerShowBookPercent}
+              onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookPercent: e.target.checked }))}
+              className="h-5 w-5 accent-[var(--accent)]"
+            />
+          </label>
         </div>
       </div>
     </div>

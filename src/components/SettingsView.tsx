@@ -7,7 +7,7 @@ import {
   type ThemeOption,
 } from '../constants/appConfig';
 import type {
-  AquilaSettings,
+  CRReaderSettings,
   CustomTheme,
   FooterStatusMode,
   PageTransitionMode,
@@ -18,7 +18,7 @@ import { SimpleIcon, ToggleRow } from './Icons';
 
 interface SettingsViewProps {
   settingsSection: SettingsSection;
-  settings: AquilaSettings;
+  settings: CRReaderSettings;
   coverSize: CoverSize;
   customThemes: CustomTheme[];
   themeOptions: ThemeOption[];
@@ -27,7 +27,7 @@ interface SettingsViewProps {
   readerFollowLibrary: boolean;
   syncing: boolean;
   onSelectSection: (section: SettingsSection) => void;
-  onUpdateSettings: Dispatch<SetStateAction<AquilaSettings>>;
+  onUpdateSettings: Dispatch<SetStateAction<CRReaderSettings>>;
   onImportClick: () => void;
   onCoverSizeChange: (size: CoverSize) => void;
   onOpenCustomThemeModal: (draft: CustomTheme) => void;
@@ -687,7 +687,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 1.2.8</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 1.2.9</div>
                 </div>
               </div>
 

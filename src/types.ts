@@ -1,14 +1,14 @@
 export type ThemeId =
-  | 'aquila-obsidian'
-  | 'aquila-slate'
-  | 'aquila-nord'
-  | 'aquila-forest'
-  | 'aquila-lavender'
-  | 'aquila-ember'
-  | 'aquila-night'
-  | 'aquila-paper'
-  | 'aquila-ivory'
-  | 'aquila-sepia'
+  | 'crreader-obsidian'
+  | 'crreader-slate'
+  | 'crreader-nord'
+  | 'crreader-forest'
+  | 'crreader-lavender'
+  | 'crreader-ember'
+  | 'crreader-night'
+  | 'crreader-paper'
+  | 'crreader-ivory'
+  | 'crreader-sepia'
   | (string & {});
 
 export type FooterStatusMode =
@@ -116,7 +116,7 @@ export interface ReaderTypography {
   allowCopy: boolean;
 }
 
-export interface AquilaSettings {
+export interface CRReaderSettings {
   overrideMargins: boolean;
   overrideAlignment: boolean;
   autoSingleColumnPortrait: boolean;

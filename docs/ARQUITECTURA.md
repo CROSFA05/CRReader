@@ -95,12 +95,14 @@ CRReader/
 
 `ScrolledReader.tsx` convierte el contenido de cada capítulo a HTML seguro con DOMPurify, gestiona la carga incremental, resuelve enlaces internos, conserva la posición por CFI y reporta ubicación al padre. Normaliza el estado de secciones al cambiar de libro durante el render (sin efectos de reseteo) y usa un `IntersectionObserver`/ventana de precarga para liberar secciones lejanas.
 
+
+El pie del lector se unifica entre paginado y scroll: ambos respetan `readerShowFooter`, `footerPrimaryMode` y toggles `footerShow*`. En scroll se calculan paginas del capitulo por viewport para mostrar pagina actual/total y paginas restantes. El menu de diseno (`ReaderDesignPopover`) expone estos ajustes en el bottom sheet movil.
 ### Almacenamiento
 
 `src/storage.ts` concentra la persistencia:
 
 - **localStorage:** libros, estanterías, anotaciones, temas personalizados, ajustes, tipografía, preferencias de orden/tamaño/rail, último sync y `deviceId`.
-- **IndexedDB (`crreader_aquila_db`):** binarios EPUB y portadas por hash.
+- **IndexedDB (`crreader_crreader_db`):** binarios EPUB y portadas por hash.
 - **Migraciones:** `runStorageMigrations()` actualiza versiones antiguas al arrancar.
 - **Respaldos:** `parseBackupPayload` y `mergeBackupState` fusionan JSON exportado con el estado local.
 - **Demo:** los registros de demo antiguos se detectan y eliminan con helpers de `syncEngine`.
@@ -167,7 +169,7 @@ App.tsx
 - `BookRecord`: identidad por `bookHash`; incluye título, autor, descripción, géneros, estanterías, favorito, progreso, capítulo, CFI, completado y marcas de tiempo.
 - `AnnotationRecord`: subrayados y notas ligados a `bookHash` + CFI.
 - `ReaderTypography`: fuente, tamaño, márgenes, interlineado, alineación, flujo, columnas y copia.
-- `AquilaSettings`: comportamiento de biblioteca, lector, barra inferior, sincronización y temas.
+- `CRReaderSettings`: comportamiento de biblioteca, lector, barra inferior, sincronización y temas.
 - `CustomTheme`: paleta de 7 colores con id/nombre y fechas de sync.
 
 Los valores por defecto y las opciones válidas están en `src/constants/appConfig.ts` y `src/types.ts`.

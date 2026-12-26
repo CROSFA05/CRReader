@@ -371,7 +371,7 @@ export function App() {
       const sel = window.getSelection?.();
       if (sel && !sel.isCollapsed && sel.toString().trim()) return;
       closeReaderMenus();
-      if ((isMobile || focusMode) && centerRatio >= 0.15 && centerRatio <= 0.85) {
+      if ((isMobile || focusMode) && centerRatio >= 0.3 && centerRatio <= 0.7) {
         setMobileReaderUiVisible((v) => !v);
       }
     },
@@ -912,7 +912,7 @@ export function App() {
       localStorage.clear();
     } catch {}
     try {
-      indexedDB.deleteDatabase('crreader_aquila_db');
+      indexedDB.deleteDatabase('crreader_crreader_db');
     } catch {}
     try {
       indexedDB.deleteDatabase('crreader_sync_db');
@@ -1130,8 +1130,8 @@ export function App() {
     setCustomThemes((prev) =>
       prev.map((t) => (t.id === id ? { ...t, updatedAt: now, deletedAt: now } : t))
     );
-    if (libraryTheme === id) updateLibraryTheme('aquila-obsidian');
-    if (readerTheme === id) updateReaderTheme('aquila-obsidian');
+    if (libraryTheme === id) updateLibraryTheme('crreader-obsidian');
+    if (readerTheme === id) updateReaderTheme('crreader-obsidian');
   };
 
   const exportBackup = () => {
@@ -1170,7 +1170,7 @@ export function App() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `aquila-crreader-backup-${now.slice(0, 10)}.json`;
+      a.download = `crreader-crreader-backup-${now.slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -1569,7 +1569,7 @@ export function App() {
 
         <div
           className={`no-scrollbar relative flex min-h-0 min-w-0 flex-1 flex-col ${
-            activeBook ? 'overflow-hidden' : 'overflow-y-auto px-[10px] pt-[20px] pb-20 md:px-[10px] md:pb-12'
+            activeBook ? 'overflow-hidden' : 'overflow-y-auto pb-20 md:pb-12'
           }`}
         >
           {activeBook ? (
@@ -1609,11 +1609,13 @@ export function App() {
               <ReaderDesignPopover
                 open={showDesignPopover && (!focusMode || mobileReaderUiVisible)}
                 typography={typography}
+                settings={settings}
                 themeOptions={themeOptions}
                 readerThemeId={readerThemeOption.id}
                 panelRef={designPanelRef}
                 onClose={() => setShowDesignPopover(false)}
                 onTypographyChange={setTypography}
+                onSettingsChange={setSettings}
                 onSelectReaderTheme={(id) => {
                   updateReaderFollowLibrary(false);
                   updateReaderTheme(id);
@@ -1756,6 +1758,7 @@ export function App() {
                 </div>
               )}
 
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-[10px] pt-[20px]">
               {loadingEpub ? (
                 <div className="p-8 text-base text-[var(--text-muted)]">Abriendo libro...</div>
               ) : readerError ? (
@@ -1848,6 +1851,7 @@ export function App() {
                   />
                 </Suspense>
               )}
+              </div>
             </div>
           ) : tab === 'settings' ? (
             <Suspense

@@ -9,7 +9,7 @@ import {
 } from 'react';
 import type {
   AnnotationRecord,
-  AquilaSettings,
+  CRReaderSettings,
   HighlightColor,
   ReaderTypography,
   ThemeId,
@@ -65,7 +65,7 @@ export interface FoliateReaderStageProps {
   initialProgress?: number;
   isMobile: boolean;
   typography: ReaderTypography;
-  settings: AquilaSettings;
+  settings: CRReaderSettings;
   themeId: ThemeId;
   themeBg: string;
   themeSurface: string;
@@ -116,6 +116,7 @@ type FoliateViewLike = HTMLElement & {
   getCFI?: (sectionIndex: number, range: Range) => string | undefined;
   open?: (book: unknown) => Promise<void>;
   init?: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>;
+  goToFraction?: (frac: number) => Promise<void>;
   goLeft?: () => Promise<void>;
   goRight?: () => Promise<void>;
   search?: (options: { query: string }) => AsyncIterable<unknown>;
@@ -140,7 +141,6 @@ type FoliateViewLike = HTMLElement & {
 
 const VALID_HIGHLIGHT_COLORS: HighlightColor[] = ['amber', 'rose', 'mint', 'sky'];
 const MAX_SEARCH_HITS = 40;
-const processedOverlaySvgs = new WeakSet<SVGElement>();
 
 function resolveHighlightColor(color?: HighlightColor | string): HighlightColor {
   if (color && (VALID_HIGHLIGHT_COLORS as string[]).includes(color)) {
@@ -373,17 +373,22 @@ function injectHighlightStylesIntoDoc(doc: Document | ShadowRoot | null | undefi
   }
 }
 
-function applyOverlayOpacity(doc: Document | null | undefined, fillOpacity = 0.9) {
-  if (!doc) return;
-  const svgs = doc.querySelectorAll(
-    'svg[data-cr-overlay], svg.foliate-overlayer, svg[part="overlayer"]'
-  );
-  svgs.forEach((svgNode) => {
-    const svg = svgNode as SVGSVGElement;
-    if (processedOverlaySvgs.has(svg)) return;
-    processedOverlaySvgs.add(svg);
+function applyOverlayOpacity(target: Document | SVGElement | null | undefined) {
+  if (!target) return;
+  const svgs: SVGSVGElement[] = [];
+  if (target instanceof SVGElement) {
+    if (target.tagName.toLowerCase() === 'svg') svgs.push(target as unknown as SVGSVGElement);
+  } else {
+    target
+      .querySelectorAll('svg[data-cr-overlay], svg.foliate-overlayer, svg[part="overlayer"]')
+      .forEach((node) => svgs.push(node as SVGSVGElement));
+  }
+  svgs.forEach((svg) => {
+    svg.setAttribute('data-cr-overlay', 'true');
     svg.style.mixBlendMode = 'normal';
     svg.style.opacity = '1';
+    svg.style.setProperty('--overlayer-highlight-opacity', '1');
+    svg.style.setProperty('--overlayer-highlight-blend-mode', 'normal');
     svg.querySelectorAll('g').forEach((gNode) => {
       const g = gNode as SVGGElement;
       g.style.opacity = '1';
@@ -392,7 +397,7 @@ function applyOverlayOpacity(doc: Document | null | undefined, fillOpacity = 0.9
     svg.querySelectorAll('rect, path, polygon').forEach((el) => {
       const shape = el as SVGElement;
       shape.style.mixBlendMode = 'normal';
-      shape.style.fillOpacity = String(fillOpacity);
+      shape.style.fillOpacity = '1';
     });
   });
 }
@@ -678,7 +683,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         ? 1
         : typography.columns;
 
-    const isScrollMode = isMobile && typography.flowMode === 'scroll';
+    const isScrollMode = typography.flowMode === 'scroll';
 
     useEffect(() => {
       isScrollModeRef.current = isScrollMode;
@@ -731,11 +736,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       return '';
     }, [currentTocLabel]);
 
-    const syncAllLoadedDocs = useCallback((fillOpacity = 0.9) => {
+    const syncAllLoadedDocs = useCallback(() => {
       const contents = viewRef.current?.renderer?.getContents?.() ?? [];
       for (const item of contents) {
         injectHighlightStylesIntoDoc(item.doc);
-        applyOverlayOpacity(item.doc, fillOpacity);
+        const overlayerSvg = (item as any)?.overlayer?.element as SVGElement | undefined;
+        if (overlayerSvg) applyOverlayOpacity(overlayerSvg);
+        applyOverlayOpacity(item.doc);
       }
     }, []);
 
@@ -747,13 +754,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       }
     }, []);
 
-    const triggerPageTransition = useCallback(() => {
+    const triggerPageTransition = useCallback((direction: 1 | -1 = 1) => {
       if (pageTransition === 'fade') {
-        setTransitionClass('opacity-40 transition-opacity duration-150');
-        window.setTimeout(() => setTransitionClass(''), 180);
+        setTransitionClass('chapter-transition-fade');
+        window.setTimeout(() => setTransitionClass(''), 260);
       } else if (pageTransition === 'slide') {
-        setTransitionClass('translate-x-1 transition-transform duration-150');
-        window.setTimeout(() => setTransitionClass(''), 180);
+        setTransitionClass(direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev');
+        window.setTimeout(() => setTransitionClass(''), 260);
       }
     }, [pageTransition]);
 
@@ -783,11 +790,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     );
 
     const handlePrev = useCallback(async () => {
+      (window as any).__crreaderLastSwipeAt = Date.now();
       if (isScrollMode && scrolledReaderRef.current) {
         await scrolledReaderRef.current.prev();
         return;
       }
-      triggerPageTransition();
+      triggerPageTransition(-1);
       if (viewRef.current?.prev) {
         await viewRef.current.prev();
         return;
@@ -800,11 +808,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     }, [goToChapter, triggerPageTransition, isScrollMode]);
 
     const handleNext = useCallback(async () => {
+      (window as any).__crreaderLastSwipeAt = Date.now();
       if (isScrollMode && scrolledReaderRef.current) {
         await scrolledReaderRef.current.next();
         return;
       }
-      triggerPageTransition();
+      triggerPageTransition(1);
       if (viewRef.current?.next) {
         await viewRef.current.next();
         return;
@@ -1009,18 +1018,18 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           const palette = getPaletteEntry(color);
           const view = viewRef.current;
 
-          syncAllLoadedDocs(palette.fillOpacity);
+          syncAllLoadedDocs();
 
           if (view?.addAnnotation) {
             await view.addAnnotation({
               value: cfi,
-              color: palette.hex,
+              color: palette.rgba,
               note: note ?? '',
             });
           }
 
           appliedHighlightsRef.current.add(`${cfi}::${palette.safe}`);
-          syncAllLoadedDocs(palette.fillOpacity);
+          syncAllLoadedDocs();
         },
         removeAnnotation: async (value, annotationId) => {
           if (isScrollMode && scrolledReaderRef.current) {
@@ -1055,8 +1064,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           draw: (func: unknown, opts: unknown) => void;
           annotation: { color?: string };
         };
+        const contents = viewRef.current?.renderer?.getContents?.() ?? [];
+        for (const item of contents) {
+          const overlayerSvg = (item as any)?.overlayer?.element as SVGElement | undefined;
+          if (overlayerSvg) applyOverlayOpacity(overlayerSvg);
+        }
         detail.draw(Overlayer.highlight, {
-          color: detail.annotation.color ?? '#ffcc00',
+          color: detail.annotation.color ?? 'rgba(255, 204, 0, 0.90)',
         });
       };
 
@@ -1718,7 +1732,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             const doc = item.doc;
             if (!doc) continue;
             injectHighlightStylesIntoDoc(doc);
-            applyOverlayOpacity(doc, 0.9);
+            const overlayerSvg = (item as any)?.overlayer?.element as SVGElement | undefined;
+            if (overlayerSvg) applyOverlayOpacity(overlayerSvg);
+            applyOverlayOpacity(doc);
             applyReaderThemeToDoc(
               doc,
               resolvedBg,
@@ -1888,7 +1904,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         void Promise.resolve(
           viewRef.current.addAnnotation({
             value: cfi,
-            color: palette.hex,
+            color: palette.rgba,
             note: ann.note ?? '',
           })
         ).catch((err) => {
@@ -1914,7 +1930,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
     const footerParts = useMemo(() => {
       const items: string[] = [];
-      const pushByMode = (mode: AquilaSettings['footerPrimaryMode']) => {
+      const pushByMode = (mode: CRReaderSettings['footerPrimaryMode']) => {
         if (mode === 'pageOfTotal' && settings.footerShowPageOfTotal) {
           items.push(`Pág. ${chapterPage} / ${chapterTotalPages}`);
         } else if (mode === 'pagesLeft' && settings.footerShowPagesLeft) {
@@ -2008,7 +2024,17 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         }}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
-        <style>{READER_HIGHLIGHT_CSS}</style>
+        <style>{`${READER_HIGHLIGHT_CSS}
+          .chapter-transition-fade { animation: cr-reader-fade 220ms ease-out both; }
+          .chapter-transition-slide-next { animation: cr-reader-slide-next 220ms ease-out both; }
+          .chapter-transition-slide-prev { animation: cr-reader-slide-prev 220ms ease-out both; }
+          @keyframes cr-reader-fade { from { opacity: 0.25; } to { opacity: 1; } }
+          @keyframes cr-reader-slide-next { from { opacity: 0.35; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+          @keyframes cr-reader-slide-prev { from { opacity: 0.35; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
+          @media (prefers-reduced-motion: reduce) {
+            .chapter-transition-fade, .chapter-transition-slide-next, .chapter-transition-slide-prev { animation: none; }
+          }
+        `}</style>
 
         <div
   ref={scrollContainerRef}
@@ -2077,6 +2103,15 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const view = viewRef.current;
+                if (view?.goToFraction) {
+                  void Promise.resolve(view.goToFraction(ratio)).catch(() => {
+                    const targetSection = Math.floor(ratio * Math.max(1, totalSectionsRef.current));
+                    const clamped = Math.max(0, Math.min(totalSectionsRef.current - 1, targetSection));
+                    void goToChapter(clamped);
+                  });
+                  return;
+                }
                 const targetSection = Math.floor(ratio * Math.max(1, totalSectionsRef.current));
                 const clamped = Math.max(0, Math.min(totalSectionsRef.current - 1, targetSection));
                 void goToChapter(clamped);

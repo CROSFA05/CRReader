@@ -13,7 +13,7 @@ import {
 import * as CFI from './foliate-js/epubcfi.js';
 import type {
   AnnotationRecord,
-  AquilaSettings,
+  CRReaderSettings,
   HighlightColor,
   ReaderTypography,
   ThemeId,
@@ -51,7 +51,7 @@ export interface ScrolledReaderProps {
   initialProgress: number;
   isMobile: boolean;
   typography: ReaderTypography;
-  settings: AquilaSettings;
+  settings: CRReaderSettings;
   themeId: ThemeId;
   themeBg: string;
   themeSurface: string;
@@ -559,6 +559,8 @@ function wrapRangeWithMark(
     if (cfi) mark.setAttribute('data-cr-cfi', cfi);
     mark.style.backgroundColor = color;
     mark.style.color = 'inherit';
+    mark.style.boxDecorationBreak = 'clone';
+    (mark.style as any).WebkitBoxDecorationBreak = 'clone';
     mark.textContent = middle;
     frag.appendChild(mark);
     if (after) frag.appendChild(ownerDoc.createTextNode(after));
@@ -667,6 +669,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [bookLike]
     );
     const [overallProgress, setOverallProgress] = useState(initialProgress);
+    const [chapterPage, setChapterPage] = useState(1);
+    const [chapterTotalPages, setChapterTotalPages] = useState(1);
     const [chapterTransition, setChapterTransition] = useState('');
 
     const containerRef = useRef<HTMLDivElement | null>(null);
@@ -696,6 +700,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     } | null>(null);
     const pointerScrolledRef = useRef(false);
     const previousVisibleIndexRef = useRef(visibleIndex);
+    const pendingFractionRef = useRef<number | null>(null);
     const interactionHandler = onReaderDocumentInteract ?? onStagePointerDown;
 
     useEffect(() => {
@@ -1112,6 +1117,42 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       [visibleIndex, sectionsCount, preloadWindow]
     );
 
+    const goToBookFraction = useCallback((fraction: number) => {
+      const total = Math.max(1, sectionsCount);
+      const f = Math.max(0, Math.min(1, fraction));
+      const sectionsArr = (book as any)?.sections;
+      if (Array.isArray(sectionsArr) && sectionsArr.length > 0) {
+        const sizes = sectionsArr.map((sec: any) => Math.max(0, Number(sec?.size) || 0));
+        const totalSize = sizes.reduce((a: number, b: number) => a + b, 0);
+        if (totalSize > 0) {
+          let target = f * totalSize;
+          let acc = 0;
+          for (let i = 0; i < sizes.length; i++) {
+            const s = sizes[i] ?? 0;
+            if (target <= acc + s || i === sizes.length - 1) {
+              const within = s > 0 ? (target - acc) / s : 0;
+              const idx = Math.max(0, Math.min(total - 1, i));
+              pendingFractionRef.current = Math.max(0, Math.min(1, within));
+              if (idx === visibleIndexRef.current) {
+                const container = containerRef.current;
+                if (container) {
+                  const max = Math.max(1, container.scrollHeight - container.clientHeight);
+                  container.scrollTop = max * (pendingFractionRef.current ?? 0);
+                }
+                pendingFractionRef.current = null;
+              } else {
+                goToSection(idx, { reset: false });
+              }
+              return;
+            }
+            acc += s;
+          }
+        }
+      }
+      const targetSection = Math.floor(f * total);
+      goToSection(Math.max(0, Math.min(total - 1, targetSection)), { reset: false });
+    }, [book, sectionsCount, goToSection]);
+
     const navigateToHref = useCallback(
       (rawHref: string): boolean => {
         const raw = rawHref.trim();
@@ -1193,6 +1234,20 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       );
       return () => window.cancelAnimationFrame(raf);
     }, [htmlByIndex, visibleIndex, scrollToAnchor]);
+
+    useEffect(() => {
+      const pending = pendingFractionRef.current;
+      if (pending === null) return;
+      if (htmlByIndex[visibleIndex] === undefined) return;
+      const container = containerRef.current;
+      if (!container) return;
+      pendingFractionRef.current = null;
+      const raf = window.requestAnimationFrame(() => {
+        const max = Math.max(1, container.scrollHeight - container.clientHeight);
+        container.scrollTop = max * Math.max(0, Math.min(1, pending));
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }, [htmlByIndex, visibleIndex]);
 
     useEffect(() => {
       const generation = ++bookGenerationRef.current;
@@ -1311,6 +1366,20 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       el.scrollTop = 0;
     }, [visibleIndex]);
 
+    useEffect(() => {
+      const container = containerRef.current;
+      if (!container) return;
+      const update = () => {
+        const { scrollTop, scrollHeight, clientHeight } = container;
+        const total = Math.max(1, Math.ceil(scrollHeight / Math.max(1, clientHeight)));
+        const page = Math.max(1, Math.min(total, Math.floor(scrollTop / Math.max(1, clientHeight)) + 1));
+        setChapterTotalPages(total);
+        setChapterPage(page);
+      };
+      const raf = window.requestAnimationFrame(update);
+      return () => window.cancelAnimationFrame(raf);
+    }, [visibleIndex, htmlByIndex]);
+
     const getBookFraction = useCallback((chapterIdx: number, withinChapterPct: number) => {
       const total = Math.max(1, sectionsCount);
       const chapter = Math.max(0, Math.min(total - 1, Math.floor(chapterIdx) || 0));
@@ -1355,6 +1424,14 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     useEffect(() => {
       const container = containerRef.current;
       if (!container) return;
+      const updateChapterPages = () => {
+        const { scrollTop, scrollHeight, clientHeight } = container;
+        const total = Math.max(1, Math.ceil(scrollHeight / Math.max(1, clientHeight)));
+        const page = Math.max(1, Math.min(total, Math.floor(scrollTop / Math.max(1, clientHeight)) + 1));
+        setChapterTotalPages(total);
+        setChapterPage(page);
+      };
+      updateChapterPages();
       const onScroll = () => {
         if (pointerStartRef.current) pointerScrolledRef.current = true;
         if (scrollRafRef.current !== null) return;
@@ -1371,6 +1448,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             within,
             sameChapter ? currentCfiRef.current || undefined : undefined
           );
+          updateChapterPages();
           if (scrollIdleTimerRef.current !== null) {
             window.clearTimeout(scrollIdleTimerRef.current);
           }
@@ -1380,12 +1458,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             const m = Math.max(1, sh - ch);
             const w = Math.max(0, Math.min(100, (st / m) * 100));
             reportBookLocation(visibleIndexRef.current, w, computeCurrentCfi(visibleIndexRef.current));
+            updateChapterPages();
           }, 140);
         });
       };
       container.addEventListener('scroll', onScroll, { passive: true });
+      const ro = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => updateChapterPages())
+        : null;
+      ro?.observe(container);
       return () => {
         container.removeEventListener('scroll', onScroll);
+        ro?.disconnect();
         if (scrollRafRef.current !== null) {
           window.cancelAnimationFrame(scrollRafRef.current);
           scrollRafRef.current = null;
@@ -1478,7 +1562,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
         if (!offset) continue;
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
-        wrapRangeWithMark(content, offset.start, offset.end, palette.hex, ann.id, ann.cfi);
+        wrapRangeWithMark(content, offset.start, offset.end, palette.rgba, ann.id, ann.cfi);
       }
     }, [htmlByIndex, highlights, visibleIndex]);
 
@@ -1698,7 +1782,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             content,
             offset.start,
             offset.end,
-            palette.hex,
+            palette.rgba,
             markId,
             isCfi ? value : undefined
           );
@@ -1760,6 +1844,55 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const chapterLabel = settings.readerShowChapterLabel
       ? `${tocLabel} · ${visibleIndex + 1}/${sectionsCount}`
       : '';
+    const chapterPercent = Math.max(0, Math.min(100, Math.floor((chapterPage / Math.max(1, chapterTotalPages)) * 100)));
+    const pagesLeft = Math.max(0, chapterTotalPages - chapterPage);
+    const bookTitle = String((bookLike as any)?.metadata?.title ?? (bookLike as any)?.title ?? '').trim();
+    const footerParts = useMemo(() => {
+      const items: string[] = [];
+      const pushByMode = (mode: CRReaderSettings['footerPrimaryMode']) => {
+        if (mode === 'pageOfTotal' && settings.footerShowPageOfTotal) {
+          items.push(`Pág. ${chapterPage} / ${chapterTotalPages}`);
+        } else if (mode === 'pagesLeft' && settings.footerShowPagesLeft) {
+          items.push(`${pagesLeft} pág. restantes`);
+        } else if (mode === 'bookPercent' && settings.footerShowBookPercent) {
+          items.push(`${overallProgress}%`);
+        } else if (mode === 'chapter' && settings.footerShowChapter) {
+          items.push(`Cap. ${visibleIndex + 1} / ${sectionsCount}`);
+        } else if (mode === 'chapterPercent' && settings.footerShowChapterPercent) {
+          items.push(`Cap. ${chapterPercent}%`);
+        } else if (mode === 'bookTitle' && settings.footerShowBookTitle && bookTitle) {
+          items.push(bookTitle);
+        }
+      };
+      pushByMode(settings.footerPrimaryMode);
+      for (const m of [
+        'pageOfTotal',
+        'pagesLeft',
+        'bookPercent',
+        'chapter',
+        'chapterPercent',
+        'bookTitle',
+      ] as const) {
+        if (m !== settings.footerPrimaryMode) pushByMode(m);
+      }
+      return Array.from(new Set(items));
+    }, [
+      settings.footerPrimaryMode,
+      settings.footerShowPageOfTotal,
+      settings.footerShowPagesLeft,
+      settings.footerShowBookPercent,
+      settings.footerShowChapter,
+      settings.footerShowChapterPercent,
+      settings.footerShowBookTitle,
+      chapterPage,
+      chapterTotalPages,
+      pagesLeft,
+      overallProgress,
+      visibleIndex,
+      sectionsCount,
+      chapterPercent,
+      bookTitle,
+    ]);
 
     return (
       <div
@@ -1913,8 +2046,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                   0,
                   Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))
                 );
-                const targetSection = Math.floor(ratio * sectionsCount);
-                goToSection(Math.max(0, Math.min(sectionsCount - 1, targetSection)));
+                goToBookFraction(ratio);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
@@ -1947,15 +2079,28 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         )}
 
         {focusMode ? (
-          mobileChromeVisible || isMobile ? null : (
-            <button
-              type="button"
-              onClick={onToggleFocusMode}
-              className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
-            >
-              Salir de enfoque
-            </button>
-          )
+          <>
+            {!isMobile && !mobileChromeVisible ? (
+              <button
+                type="button"
+                onClick={onToggleFocusMode}
+                className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
+              >
+                Salir de enfoque
+              </button>
+            ) : null}
+            {isMobile && settings.readerShowFooter && footerParts.length > 0 ? (
+              <footer
+                style={{
+                  backgroundColor: themeSurface || 'var(--bg-surface)',
+                  borderColor: themeBorder || 'var(--border)',
+                }}
+                className="relative flex h-7 shrink-0 items-center justify-end border-t px-3 text-[11px] text-[var(--text-muted)]"
+              >
+                <span className="font-mono">{footerParts[0]}</span>
+              </footer>
+            ) : null}
+          </>
         ) : settings.readerShowFooter ? (
           <footer
             style={{
@@ -1964,9 +2109,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             }}
             className="relative flex h-9 shrink-0 items-center justify-between gap-3 border-t px-5 text-xs text-[var(--text-muted)]"
           >
-            <div className="min-w-0 flex-1 truncate">{chapterLabel}</div>
+            <div className="min-w-0 flex-1 truncate">
+              {chapterLabel}
+            </div>
             <div className="flex shrink-0 items-center gap-3 font-mono">
-              <span>{overallProgress}%</span>
+              {footerParts.map((part, index) => (
+                <span key={`${part}-${index}`}>{part}</span>
+              ))}
+              {initialLocation && (
+                <span className="hidden opacity-60 sm:inline" title="Ubicación">
+                  ·
+                </span>
+              )}
             </div>
           </footer>
         ) : null}

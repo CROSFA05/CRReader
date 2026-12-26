@@ -115,8 +115,8 @@ describe('mergeSyncPayload', () => {
         },
       ],
       themePrefs: {
-        libraryTheme: 'aquila-paper',
-        readerTheme: 'aquila-sepia',
+        libraryTheme: 'crreader-paper',
+        readerTheme: 'crreader-sepia',
         readerFollowLibrary: true,
         updatedAt: '2025-01-02T00:00:00.000Z',
       },
@@ -139,8 +139,8 @@ describe('parseSyncPayload', () => {
       customThemes: [{ id: 'custom-1', name: 'Tema' }],
       settings: { overrideMargins: true },
       themePrefs: {
-        libraryTheme: 'aquila-paper',
-        readerTheme: 'aquila-sepia',
+        libraryTheme: 'crreader-paper',
+        readerTheme: 'crreader-sepia',
         readerFollowLibrary: true,
         updatedAt: '2025-01-02T00:00:00.000Z',
       },

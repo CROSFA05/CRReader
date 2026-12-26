@@ -26,7 +26,7 @@ import {
 } from '../storage';
 import type {
   AnnotationRecord,
-  AquilaSettings,
+  CRReaderSettings,
   BookRecord,
   CustomTheme,
   ReaderTypography,
@@ -63,11 +63,11 @@ export function useLibraryStore() {
     () => customThemes.filter((t) => !t.deletedAt),
     [customThemes]
   );
-  const [settings, setSettings] = useState<AquilaSettings>(() => {
+  const [settings, setSettings] = useState<CRReaderSettings>(() => {
     try {
       const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (!raw) return DEFAULT_SETTINGS;
-      const parsed = JSON.parse(raw) as AquilaSettings & { _v?: number };
+      const parsed = JSON.parse(raw) as CRReaderSettings & { _v?: number };
       const merged = { ...DEFAULT_SETTINGS, ...parsed };
       if ((parsed._v ?? 1) < SETTINGS_VERSION) {
         merged.rememberLastBook = false;

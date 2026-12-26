@@ -1,5 +1,5 @@
 ﻿import type {
-  AquilaSettings,
+  CRReaderSettings,
   CustomTheme,
   LibraryTab,
   ReaderTypography,
@@ -26,9 +26,9 @@ export interface ThemeOption {
   custom?: CustomTheme;
 }
 
-export const SETTINGS_STORAGE_KEY = 'crreader.aquila.settings.v1';
+export const SETTINGS_STORAGE_KEY = 'crreader.crreader.settings.v1';
 export const SETTINGS_VERSION = 2;
-export const LAST_BOOK_KEY = 'crreader.aquila.lastBookId.v1';
+export const LAST_BOOK_KEY = 'crreader.crreader.lastBookId.v1';
 
 export const COVER_GRID_CLASS: Record<CoverSize, string> = {
   compact: 'grid-cols-3 gap-x-4 gap-y-5 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9',
@@ -37,7 +37,7 @@ export const COVER_GRID_CLASS: Record<CoverSize, string> = {
   xl: 'grid-cols-1 gap-x-7 gap-y-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
 };
 
-export const DEFAULT_SETTINGS: AquilaSettings = {
+export const DEFAULT_SETTINGS: CRReaderSettings = {
   overrideMargins: true,
   overrideAlignment: false,
   autoSingleColumnPortrait: false,
@@ -86,26 +86,26 @@ export const DEFAULT_TYPOGRAPHY: ReaderTypography = {
 };
 
 export const BUILT_IN_THEME_META = [
-  { id: 'aquila-obsidian', name: 'Obsidiana' },
-  { id: 'aquila-slate', name: 'Pizarra' },
-  { id: 'aquila-nord', name: 'Nord' },
-  { id: 'aquila-forest', name: 'Bosque' },
-  { id: 'aquila-lavender', name: 'Lavanda' },
-  { id: 'aquila-ember', name: 'Ámbar' },
-  { id: 'aquila-night', name: 'Noche' },
-  { id: 'aquila-paper', name: 'Papel' },
-  { id: 'aquila-ivory', name: 'Marfil' },
-  { id: 'aquila-sepia', name: 'Sepia' },
+  { id: 'crreader-obsidian', name: 'Obsidiana' },
+  { id: 'crreader-slate', name: 'Pizarra' },
+  { id: 'crreader-nord', name: 'Nord' },
+  { id: 'crreader-forest', name: 'Bosque' },
+  { id: 'crreader-lavender', name: 'Lavanda' },
+  { id: 'crreader-ember', name: 'Ámbar' },
+  { id: 'crreader-night', name: 'Noche' },
+  { id: 'crreader-paper', name: 'Papel' },
+  { id: 'crreader-ivory', name: 'Marfil' },
+  { id: 'crreader-sepia', name: 'Sepia' },
 ] as const satisfies readonly ThemeOption[];
 
 export const LEGACY_THEME_MAP: Record<string, ThemeId> = {
-  'aquila-turquoise': 'aquila-slate',
-  'aquila-black': 'aquila-night',
-  'aquila-white': 'aquila-ivory',
-  'aquila-silver': 'aquila-paper',
-  'aquila-amber': 'aquila-ember',
-  'aquila-matcha': 'aquila-forest',
-  'aquila-parchment': 'aquila-sepia',
+  'crreader-turquoise': 'crreader-slate',
+  'crreader-black': 'crreader-night',
+  'crreader-white': 'crreader-ivory',
+  'crreader-silver': 'crreader-paper',
+  'crreader-amber': 'crreader-ember',
+  'crreader-matcha': 'crreader-forest',
+  'crreader-parchment': 'crreader-sepia',
 };
 
 export const NON_CHAPTER_LABELS = new Set([

@@ -74,10 +74,19 @@ mark[data-cr-color="sky"],
   color: #111111 !important;
 }
 
+svg[data-cr-overlay] {
+  mix-blend-mode: normal !important;
+  opacity: 1 !important;
+}
+
+svg[data-cr-overlay] g {
+  mix-blend-mode: normal !important;
+  opacity: 1 !important;
+}
+
 svg[data-cr-overlay] rect,
 svg[data-cr-overlay] path,
 .foliate-highlight {
   mix-blend-mode: normal !important;
-  fill-opacity: 0.88 !important;
 }
 `;

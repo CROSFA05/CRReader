@@ -41,21 +41,21 @@ describe('migraciones de almacenamiento', () => {
   it('limpia demo, anotaciones demo y campos heredados de Drive', () => {
     const storage = new MemoryStorage();
     storage.setItem(
-      'crreader.aquila.books.v1',
+      'crreader.crreader.books.v1',
       JSON.stringify([
         baseBook,
         { ...baseBook, id: 'real-1', bookHash: 'hash-real', cloudSyncDisabled: true },
       ])
     );
     storage.setItem(
-      'crreader.aquila.annotations.v1',
+      'crreader.crreader.annotations.v1',
       JSON.stringify([
         { id: 'a1', bookHash: 'demo-subsuelo' },
         { id: 'a2', bookHash: 'hash-real' },
       ])
     );
     storage.setItem(
-      'crreader.aquila.settings.v1',
+      'crreader.crreader.settings.v1',
       JSON.stringify({ driveEnabled: true, driveFolderName: 'CRReaderSync', hyphenation: true })
     );
 
@@ -63,17 +63,17 @@ describe('migraciones de almacenamiento', () => {
     expect(version).toBe(STORAGE_SCHEMA_VERSION);
     expect(storage.getItem(STORAGE_SCHEMA_KEY)).toBe(String(STORAGE_SCHEMA_VERSION));
 
-    const books = JSON.parse(storage.getItem('crreader.aquila.books.v1') ?? '[]') as BookRecord[];
+    const books = JSON.parse(storage.getItem('crreader.crreader.books.v1') ?? '[]') as BookRecord[];
     expect(books).toHaveLength(1);
     expect(books[0]!.bookHash).toBe('hash-real');
     expect(books[0]).not.toHaveProperty('cloudSyncDisabled');
 
     const annotations = JSON.parse(
-      storage.getItem('crreader.aquila.annotations.v1') ?? '[]'
+      storage.getItem('crreader.crreader.annotations.v1') ?? '[]'
     ) as Array<{ id: string }>;
     expect(annotations.map((a) => a.id)).toEqual(['a2']);
 
-    const settings = JSON.parse(storage.getItem('crreader.aquila.settings.v1') ?? '{}') as Record<
+    const settings = JSON.parse(storage.getItem('crreader.crreader.settings.v1') ?? '{}') as Record<
       string,
       unknown
     >;
@@ -84,7 +84,7 @@ describe('migraciones de almacenamiento', () => {
 
   it('es idempotente y no falla con datos corruptos', () => {
     const storage = new MemoryStorage();
-    storage.setItem('crreader.aquila.books.v1', 'no-json');
+    storage.setItem('crreader.crreader.books.v1', 'no-json');
     expect(runStorageMigrations(storage)).toBe(STORAGE_SCHEMA_VERSION);
     expect(runStorageMigrations(storage)).toBe(STORAGE_SCHEMA_VERSION);
   });
@@ -92,7 +92,7 @@ describe('migraciones de almacenamiento', () => {
   it('loadBooksFromStorage filtra registros demo', () => {
     const storage = new MemoryStorage();
     storage.setItem(
-      'crreader.aquila.books.v1',
+      'crreader.crreader.books.v1',
       JSON.stringify([baseBook, { ...baseBook, id: 'real-1', bookHash: 'hash-real' }])
     );
     const previous = globalThis.localStorage;
@@ -118,27 +118,27 @@ describe('migraciones de almacenamiento', () => {
     const legacy = new MemoryStorage();
     legacy.setItem(STORAGE_SCHEMA_KEY, '2');
     legacy.setItem(
-      'crreader.aquila.books.v1',
+      'crreader.crreader.books.v1',
       JSON.stringify([
         { ...baseBook, id: 'r1', bookHash: 'hash-1', shelves: ['Importados', 'Real'] },
       ])
     );
     runStorageMigrations(legacy);
     const legacyBooks = JSON.parse(
-      legacy.getItem('crreader.aquila.books.v1') ?? '[]'
+      legacy.getItem('crreader.crreader.books.v1') ?? '[]'
     ) as BookRecord[];
     expect(legacyBooks[0]!.shelves).toEqual(['Real']);
 
     const explicit = new MemoryStorage();
     explicit.setItem(STORAGE_SCHEMA_KEY, '2');
     explicit.setItem(
-      'crreader.aquila.books.v1',
+      'crreader.crreader.books.v1',
       JSON.stringify([
         { ...baseBook, id: 'r2', bookHash: 'hash-2', shelves: ['Importados'] },
       ])
     );
     explicit.setItem(
-      'crreader.aquila.shelves.v1',
+      'crreader.crreader.shelves.v1',
       JSON.stringify([
         {
           id: 'importados',
@@ -150,7 +150,7 @@ describe('migraciones de almacenamiento', () => {
     );
     runStorageMigrations(explicit);
     const explicitBooks = JSON.parse(
-      explicit.getItem('crreader.aquila.books.v1') ?? '[]'
+      explicit.getItem('crreader.crreader.books.v1') ?? '[]'
     ) as BookRecord[];
     expect(explicitBooks[0]!.shelves).toEqual(['Importados']);
   });
