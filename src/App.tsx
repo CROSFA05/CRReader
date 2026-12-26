@@ -1478,7 +1478,7 @@ export function App() {
           onSyncCreate={() => void handleSyncLink(true)}
           onSyncUnlink={() => void handleSyncUnlink()}
           onSyncNow={() => void handleSyncNow()}
-          onScanEpubFolder={() => void scanEpubFolder({ silent: false })}
+          onScanEpubFolder={() => void (async () => { await scanEpubFolder({ silent: false }); await handleSyncNow(); })()}
           onGoToSyncSettings={handleGoToSyncSettings}
           onToggleMoreMenu={() => setShowMoreMenu((v) => !v)}
         />
@@ -1896,7 +1896,7 @@ export function App() {
               onSyncNow={() => void handleSyncNow()}
               onPickEpubFolder={() => void handlePickEpubFolder()}
               onUnlinkEpubFolder={() => void handleUnlinkEpubFolder()}
-              onScanEpubFolder={() => void scanEpubFolder()}
+              onScanEpubFolder={() => void (async () => { await scanEpubFolder(); await handleSyncNow(); })()}
               onResetApp={handleResetApp}
               />
             </Suspense>

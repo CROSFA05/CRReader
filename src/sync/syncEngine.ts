@@ -173,8 +173,27 @@ export function mergeBookRecords(localBooks: BookRecord[], incomingBooks: BookRe
           : progressSource === winnerByUpdatedAt
             ? merged.completed === true
             : progressSource.completed === true || merged.completed === true;
+      const pickText = (a?: string, b?: string) => {
+        const av = (a ?? '').trim();
+        const bv = (b ?? '').trim();
+        if (av && av.toLowerCase() !== 'autor desconocido') return av;
+        if (bv) return bv;
+        return av;
+      };
+      const pickList = (a?: string[], b?: string[]) => {
+        if (Array.isArray(a) && a.length > 0) return a;
+        if (Array.isArray(b) && b.length > 0) return b;
+        return Array.isArray(a) ? a : Array.isArray(b) ? b : undefined;
+      };
+      const other = winnerByUpdatedAt === current ? candidate : current;
+      const nextSubjects = pickList(winnerByUpdatedAt.subjects, other.subjects);
       return {
         ...merged,
+        title: pickText(winnerByUpdatedAt.title, other.title) || merged.title,
+        author: pickText(winnerByUpdatedAt.author, other.author) || merged.author,
+        description: pickText(winnerByUpdatedAt.description, other.description) || merged.description,
+        ...(nextSubjects ? { subjects: nextSubjects } : {}),
+
         ...(latestOpened ? { lastOpenedAt: latestOpened } : {}),
         ...(earliestAdded ? { addedAt: earliestAdded } : {}),
         ...(!merged.deletedAt

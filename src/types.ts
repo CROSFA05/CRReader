@@ -26,10 +26,7 @@ export type SortField =
   | 'lastOpenedAt'
   | 'title'
   | 'author'
-  | 'progress'
-  | 'readingStatus'
-  | 'shelves'
-  | 'favorite';
+  | 'progress';
 export type SortDirection = 'asc' | 'desc';
 export type FlowMode = 'paginated' | 'scroll';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';

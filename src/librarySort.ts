@@ -13,9 +13,6 @@ export const SORT_OPTIONS: readonly SortOption[] = [
   { value: 'title', label: 'Título', defaultDirection: 'asc' },
   { value: 'author', label: 'Autor', defaultDirection: 'asc' },
   { value: 'progress', label: 'Progreso', defaultDirection: 'desc' },
-  { value: 'readingStatus', label: 'Estado', defaultDirection: 'asc' },
-  { value: 'shelves', label: 'Estantería', defaultDirection: 'asc' },
-  { value: 'favorite', label: 'Favoritos', defaultDirection: 'desc' },
 ];
 
 const SORT_FIELDS = new Set<SortField>(SORT_OPTIONS.map((option) => option.value));
@@ -25,7 +22,7 @@ export function isSortField(value: unknown): value is SortField {
   return typeof value === 'string' && SORT_FIELDS.has(value as SortField);
 }
 
-export function normalizeSortField(value: unknown, fallback: SortField = 'updatedAt'): SortField {
+export function normalizeSortField(value: unknown, fallback: SortField = 'title'): SortField {
   return isSortField(value) ? value : fallback;
 }
 
@@ -65,6 +62,11 @@ function parseTimestamp(value?: string): number | null {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
+function normalizeText(value?: string): string | null {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text ? text : null;
+}
+
 function compareNullable<T>(
   a: T | null,
   b: T | null,
@@ -84,20 +86,7 @@ function bookProgress(book: BookRecord): number | null {
   return Math.max(0, Math.min(100, progress));
 }
 
-function readingStatusRank(book: BookRecord): number {
-  const progress = bookProgress(book);
-  if (book.completed || (progress !== null && progress >= 100)) return 2;
-  if (progress !== null && progress > 0) return 1;
-  return 0;
-}
 
-function shelfKey(book: BookRecord): string | null {
-  const shelves = (Array.isArray(book.shelves) ? book.shelves : [])
-    .map((shelf) => (typeof shelf === 'string' ? shelf.trim() : ''))
-    .filter(Boolean)
-    .sort(compareText);
-  return shelves.length ? shelves.join(' / ') : null;
-}
 
 function compareByField(
   a: BookRecord,
@@ -128,26 +117,20 @@ function compareByField(
         direction
       );
     case 'title':
-      return compareText(a.title ?? '', b.title ?? '') * directionSign(direction);
+      return compareNullable(normalizeText(a.title), normalizeText(b.title), compareText, direction);
     case 'author':
-      return compareText(a.author ?? '', b.author ?? '') * directionSign(direction);
+      return compareNullable(normalizeText(a.author), normalizeText(b.author), compareText, direction);
     case 'progress':
       return compareNullable(bookProgress(a), bookProgress(b), (left, right) => left - right, direction);
-    case 'readingStatus':
-      return (readingStatusRank(a) - readingStatusRank(b)) * directionSign(direction);
-    case 'shelves':
-      return compareNullable(shelfKey(a), shelfKey(b), compareText, direction);
-    case 'favorite':
-      return (Number(Boolean(a.favorite)) - Number(Boolean(b.favorite))) * directionSign(direction);
   }
 }
 
 function compareTieBreakers(a: BookRecord, b: BookRecord, field: SortField): number {
   if (field !== 'title') {
-    const byTitle = compareText(a.title ?? '', b.title ?? '');
+    const byTitle = compareNullable(normalizeText(a.title), normalizeText(b.title), compareText, 'asc');
     if (byTitle !== 0) return byTitle;
   }
-  const byAuthor = compareText(a.author ?? '', b.author ?? '');
+  const byAuthor = compareNullable(normalizeText(a.author), normalizeText(b.author), compareText, 'asc');
   if (byAuthor !== 0) return byAuthor;
   const byId = compareText(a.id ?? '', b.id ?? '');
   if (byId !== 0) return byId;

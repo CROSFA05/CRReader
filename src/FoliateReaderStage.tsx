@@ -208,6 +208,7 @@ function applyReaderLayoutToRenderer(
 function buildReaderDocumentCss({
   typography,
   overrideMargins,
+  overrideAlignment,
   hyphenation,
   bg,
   fg,
@@ -215,6 +216,7 @@ function buildReaderDocumentCss({
 }: {
   typography: ReaderTypography;
   overrideMargins: boolean;
+  overrideAlignment: boolean;
   hyphenation: boolean;
   bg: string;
   fg: string;
@@ -231,7 +233,7 @@ function buildReaderDocumentCss({
     body {
       color: ${fg} !important;
       background: ${bg} !important;
-      text-align: ${typography.textAlign ?? 'justify'} !important;
+      ${overrideAlignment ? `text-align: ${typography.textAlign ?? 'justify'} !important;` : ''}
       overflow-wrap: break-word !important;
       word-break: normal !important;
       hyphens: ${hyphenation ? 'auto' : 'none'} !important;
@@ -1316,6 +1318,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             buildReaderDocumentCss({
               typography,
               overrideMargins,
+              overrideAlignment,
               hyphenation,
               bg: resolvedBg,
               fg: resolvedFg,
@@ -1455,6 +1458,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             buildReaderDocumentCss({
               typography,
               overrideMargins,
+              overrideAlignment,
               hyphenation,
               bg: '#ffffff',
               fg: '#000000',
@@ -1810,30 +1814,42 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             let touchStartX = 0;
             let touchStartY = 0;
             let hadMultiTouch = false;
+            let touchStarted = false;
+            let touchMoved = false;
             let lastSwipeAt = 0;
             const onTouchStart = (ev: TouchEvent) => {
               if (ev.touches.length !== 1) {
                 hadMultiTouch = true;
+                touchStarted = false;
+                touchMoved = false;
                 return;
               }
               hadMultiTouch = false;
+              touchStarted = true;
+              touchMoved = false;
               touchStartX = ev.touches[0]!.clientX;
               touchStartY = ev.touches[0]!.clientY;
             };
+            const onTouchMove = (ev: TouchEvent) => {
+              if (!touchStarted || ev.touches.length !== 1) return;
+              const dx = ev.touches[0]!.clientX - touchStartX;
+              const dy = ev.touches[0]!.clientY - touchStartY;
+              if (Math.abs(dx) > 10 || Math.abs(dy) > 10) touchMoved = true;
+            };
             const onTouchEnd = (ev: TouchEvent) => {
-              if (hadMultiTouch || ev.changedTouches.length !== 1) return;
+              if (!touchStarted || hadMultiTouch || ev.changedTouches.length !== 1) {
+                touchStarted = false;
+                touchMoved = false;
+                return;
+              }
+              touchStarted = false;
+              const wasMoved = touchMoved;
+              touchMoved = false;
               const sel = doc.getSelection();
               if (sel && !sel.isCollapsed && sel.toString().trim()) return;
-              const dx = ev.changedTouches[0]!.clientX - touchStartX;
-              const dy = ev.changedTouches[0]!.clientY - touchStartY;
-              if (Math.abs(dx) < 25 || Math.abs(dx) < Math.abs(dy)) return;
-              lastSwipeAt = Date.now(); (window as any).__crreaderLastSwipeAt = lastSwipeAt;
-              if (typography.flowMode === 'scroll') {
-                void goToChapter(chapterIndexRef.current + (dx < 0 ? 1 : -1));
-              } else {
-                if (dx < 0) void handleNext();
-                else void handlePrev();
-              }
+              if (!wasMoved) return;
+              lastSwipeAt = Date.now();
+              (window as any).__crreaderLastSwipeAt = lastSwipeAt;
             };
 
             doc.addEventListener('contextmenu', onContextMenu, true);
@@ -1841,7 +1857,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             doc.addEventListener('pointerup', onPointerUp, true);
             doc.addEventListener('pointercancel', onPointerCancel, true);
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
+            doc.addEventListener('touchmove', onTouchMove, { passive: true });
             doc.addEventListener('touchend', onTouchEnd, { passive: true });
+            doc.addEventListener('touchcancel', () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; }, { passive: true });
             doc.addEventListener('selectionchange', onSelectionChange);
             docCleanupsRef.current.push(() => {
               if (selectionTimer !== null) window.clearTimeout(selectionTimer);
@@ -1850,6 +1868,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               doc.removeEventListener('pointerup', onPointerUp, true);
               doc.removeEventListener('pointercancel', onPointerCancel, true);
               doc.removeEventListener('touchstart', onTouchStart);
+              doc.removeEventListener('touchmove', onTouchMove);
               doc.removeEventListener('touchend', onTouchEnd);
               doc.removeEventListener('selectionchange', onSelectionChange);
             });

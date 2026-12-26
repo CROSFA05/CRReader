@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, screen } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -243,10 +243,68 @@ function registerSyncIpc() {
   });
 }
 
+function getWindowStatePath() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+function isWindowPositionVisible(x, y, width, height) {
+  const displays = screen.getAllDisplays();
+  if (!displays.length) return false;
+  const midX = x + Math.round(width / 2);
+  const midY = y + Math.round(height / 2);
+  return displays.some((display) => {
+    const area = display.workArea;
+    return midX >= area.x && midX < area.x + area.width && midY >= area.y && midY < area.y + area.height;
+  });
+}
+
+function loadWindowState() {
+  try {
+    const raw = fs.readFileSync(getWindowStatePath(), 'utf8');
+    const data = JSON.parse(raw);
+    const width = Number.isFinite(Number(data?.width)) && Number(data.width) >= 784 ? Math.round(Number(data.width)) : 1180;
+    const height = Number.isFinite(Number(data?.height)) && Number(data.height) >= 420 ? Math.round(Number(data.height)) : 820;
+    const x = Number.isFinite(Number(data?.x)) ? Math.round(Number(data.x)) : undefined;
+    const y = Number.isFinite(Number(data?.y)) ? Math.round(Number(data.y)) : undefined;
+    const hasPosition = typeof x === 'number' && typeof y === 'number' && isWindowPositionVisible(x, y, width, height);
+    return {
+      width,
+      height,
+      x: hasPosition ? x : undefined,
+      y: hasPosition ? y : undefined,
+      isMaximized: Boolean(data?.isMaximized),
+    };
+  } catch {
+    return { width: 1180, height: 820, isMaximized: false };
+  }
+}
+
+function saveWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const isMaximized = win.isMaximized();
+    const bounds = isMaximized ? win.getNormalBounds() : win.getBounds();
+    const state = {
+      width: bounds.width,
+      height: bounds.height,
+      x: bounds.x,
+      y: bounds.y,
+      isMaximized,
+    };
+    fs.mkdirSync(path.dirname(getWindowStatePath()), { recursive: true });
+    fs.writeFileSync(getWindowStatePath(), JSON.stringify(state), 'utf8');
+  } catch {
+    // ignore persistence errors
+  }
+}
+
 function createWindow() {
+  const windowState = loadWindowState();
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 820,
+    width: windowState.width,
+    height: windowState.height,
+    x: windowState.x,
+    y: windowState.y,
     useContentSize: true,
     minWidth: 784,
     minHeight: 420,
@@ -258,6 +316,31 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  if (windowState.isMaximized) {
+    mainWindow.maximize();
+  }
+
+  let saveWindowStateTimer = null;
+  const scheduleSaveWindowState = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (saveWindowStateTimer) clearTimeout(saveWindowStateTimer);
+    saveWindowStateTimer = setTimeout(() => {
+      saveWindowStateTimer = null;
+      saveWindowState(mainWindow);
+    }, 250);
+  };
+  mainWindow.on('resize', scheduleSaveWindowState);
+  mainWindow.on('move', scheduleSaveWindowState);
+  mainWindow.on('maximize', () => saveWindowState(mainWindow));
+  mainWindow.on('unmaximize', () => saveWindowState(mainWindow));
+  mainWindow.on('close', () => {
+    if (saveWindowStateTimer) {
+      clearTimeout(saveWindowStateTimer);
+      saveWindowStateTimer = null;
+    }
+    saveWindowState(mainWindow);
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

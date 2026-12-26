@@ -163,26 +163,80 @@ export function useBookImport({
           const existingByHash = nextBooks.find((b) => b.bookHash === bookHash);
           const hasBinary = localEpubHashes.has(bookHash);
           const hasCover = localCoverHashes.has(bookHash) || bookHash in nextCovers;
-          if (existingByHash?.deletedAt && options?.skipExisting) {
-            skipped += 1;
+          if (existingByHash?.deletedAt) {
+            if (options?.skipExisting) {
+              // restore soft-deleted book when user imports folder/file manually
+            } else {
+              // explicit import should restore too
+            }
+            setImportProgress({
+              active: true,
+              current: i + 1,
+              total: entries.length,
+              pct: Math.round(basePct + stepSpan * 0.45),
+              label: `${entry.name} - restaurando libro`,
+            });
+            await saveEpubBinary(bookHash, buffer);
+            localEpubHashes.add(bookHash);
+            let coverDataUrl: string | undefined;
+            if (!hasCover) {
+              try {
+                const coverFile = new File([buffer], entry.name, { type: 'application/epub+zip' });
+                const coverMetadata = await extractEpubMetadata(coverFile);
+                coverDataUrl = coverMetadata.coverDataUrl;
+                if (coverMetadata.title || coverMetadata.author || coverMetadata.description || coverMetadata.subjects.length > 0) {
+                  const idx = nextBooks.findIndex((b) => b.bookHash === bookHash);
+                  if (idx >= 0) {
+                    const prev = nextBooks[idx]!;
+                    nextBooks[idx] = {
+                      ...prev,
+                      title: prev.title?.trim() ? prev.title : (coverMetadata.title || prev.title),
+                      author: prev.author?.trim() && prev.author.trim().toLowerCase() !== 'autor desconocido' ? prev.author : (coverMetadata.author || prev.author),
+                      description: prev.description?.trim() ? prev.description : (coverMetadata.description || prev.description),
+                      subjects: prev.subjects && prev.subjects.length > 0 ? prev.subjects : coverMetadata.subjects,
+                    };
+                  }
+                }
+              } catch {}
+            }
+            if (coverDataUrl) {
+              await saveCoverImage(bookHash, coverDataUrl).catch(() => undefined);
+              nextCovers[bookHash] = coverDataUrl;
+              localCoverHashes.add(bookHash);
+              loadedCoverHashesRef.current.add(bookHash);
+            }
+            const idx = nextBooks.findIndex((b) => b.bookHash === bookHash);
+            if (idx >= 0) {
+              const prev = nextBooks[idx]!;
+              nextBooks[idx] = {
+                ...prev,
+                deletedAt: undefined,
+                updatedAt: new Date().toISOString(),
+              };
+            }
+            filled += 1;
             continue;
           }
           if (existingByHash && !existingByHash.deletedAt) {
-            if (hasBinary && (options?.skipExisting || hasCover)) {
-              skipped += 1;
-              continue;
-            }
-            if (hasBinary && !hasCover) {
+            if (hasBinary) {
               try {
-                const coverFile = new File([buffer], entry.name, {
-                  type: 'application/epub+zip',
-                });
-                const coverMetadata = await extractEpubMetadata(coverFile);
-                if (coverMetadata.coverDataUrl) {
-                  await saveCoverImage(bookHash, coverMetadata.coverDataUrl).catch(
-                    () => undefined
-                  );
-                  nextCovers[bookHash] = coverMetadata.coverDataUrl;
+                const metaFile = new File([buffer], entry.name, { type: 'application/epub+zip' });
+                const extracted = await extractEpubMetadata(metaFile);
+                const idx = nextBooks.findIndex((b) => b.bookHash === bookHash);
+                if (idx >= 0) {
+                  const prev = nextBooks[idx]!;
+                  nextBooks[idx] = {
+                    ...prev,
+                    title: extracted.title || prev.title,
+                    author: extracted.author || prev.author,
+                    description: extracted.description || prev.description,
+                    subjects: extracted.subjects && extracted.subjects.length > 0 ? extracted.subjects : prev.subjects,
+                    updatedAt: new Date().toISOString(),
+                  };
+                }
+                if (!hasCover && extracted.coverDataUrl) {
+                  await saveCoverImage(bookHash, extracted.coverDataUrl).catch(() => undefined);
+                  nextCovers[bookHash] = extracted.coverDataUrl;
                   localCoverHashes.add(bookHash);
                   loadedCoverHashesRef.current.add(bookHash);
                   filled += 1;

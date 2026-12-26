@@ -1504,23 +1504,46 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       let startY = 0;
       let hadMultiTouch = false;
       let blockedByTarget = false;
+      let touchStarted = false;
+      let touchMoved = false;
       const onTouchStart = (ev: TouchEvent) => {
         blockedByTarget = isInteractiveOrHorizontallyScrollable(ev.target, container);
         if (ev.touches.length !== 1) {
           hadMultiTouch = true;
+          touchStarted = false;
+          touchMoved = false;
           return;
         }
         hadMultiTouch = false;
+        touchStarted = true;
+        touchMoved = false;
         startX = ev.touches[0]!.clientX;
         startY = ev.touches[0]!.clientY;
       };
+      const onTouchMove = (ev: TouchEvent) => {
+        if (!touchStarted || ev.touches.length !== 1) return;
+        const dx = ev.touches[0]!.clientX - startX;
+        const dy = ev.touches[0]!.clientY - startY;
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) touchMoved = true;
+      };
       const onTouchEnd = (ev: TouchEvent) => {
-        if (blockedByTarget || hadMultiTouch || ev.changedTouches.length !== 1) return;
-        const sel = window.getSelection?.();
-        if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+        if (!touchStarted || blockedByTarget || hadMultiTouch || ev.changedTouches.length !== 1) {
+          touchStarted = false;
+          touchMoved = false;
+          return;
+        }
         const dx = ev.changedTouches[0]!.clientX - startX;
         const dy = ev.changedTouches[0]!.clientY - startY;
-        if (Math.abs(dx) < 30 || Math.abs(dx) < Math.abs(dy)) return;
+        touchStarted = false;
+        const wasMoved = touchMoved;
+        touchMoved = false;
+        const sel = window.getSelection?.();
+        if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+        if (!wasMoved) return;
+        (window as any).__crreaderLastSwipeAt = Date.now();
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        if (adx < 36 || adx < ady * 1.2) return;
         const nextIndex = visibleIndex + (dx < 0 ? 1 : -1);
         if (nextIndex < 0 || nextIndex >= sectionsCount) return;
         goToSection(nextIndex, { reset: false });
@@ -1528,12 +1551,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       const onTouchCancel = () => {
         hadMultiTouch = false;
         blockedByTarget = false;
+        touchStarted = false;
+        touchMoved = false;
       };
       container.addEventListener('touchstart', onTouchStart, { passive: true });
+      container.addEventListener('touchmove', onTouchMove, { passive: true });
       container.addEventListener('touchend', onTouchEnd, { passive: true });
       container.addEventListener('touchcancel', onTouchCancel, { passive: true });
       return () => {
         container.removeEventListener('touchstart', onTouchStart);
+        container.removeEventListener('touchmove', onTouchMove);
         container.removeEventListener('touchend', onTouchEnd);
         container.removeEventListener('touchcancel', onTouchCancel);
       };
@@ -1555,10 +1582,11 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       const doc = sectionCacheRef.current.get(visibleIndex)?.doc ?? docRef.current;
       for (const ann of sectionHighlights) {
         let offset: { start: number; end: number } | null = null;
-        if (typeof ann.offsetStart === 'number' && typeof ann.offsetEnd === 'number') {
-          offset = { start: ann.offsetStart, end: ann.offsetEnd };
-        } else if (ann.cfi && doc) {
+        if (ann.cfi && doc) {
           offset = cfiToOffset(ann.cfi, doc);
+        }
+        if (!offset && typeof ann.offsetStart === 'number' && typeof ann.offsetEnd === 'number') {
+          offset = { start: ann.offsetStart, end: ann.offsetEnd };
         }
         if (!offset) continue;
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
@@ -1768,11 +1796,12 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const idx = chapterIndex ?? visibleIndex;
           if (idx !== visibleIndex) return;
           let offset: { start: number; end: number } | null = null;
-          if (typeof offsetStart === 'number' && typeof offsetEnd === 'number') {
+          const doc = sectionCacheRef.current.get(idx)?.doc ?? docRef.current;
+          if (value && doc) {
+            offset = cfiToOffset(value, doc);
+          }
+          if (!offset && typeof offsetStart === 'number' && typeof offsetEnd === 'number') {
             offset = { start: offsetStart, end: offsetEnd };
-          } else if (value) {
-            const doc = sectionCacheRef.current.get(idx)?.doc ?? docRef.current;
-            if (doc) offset = cfiToOffset(value, doc);
           }
           if (!offset) return;
           const palette = HIGHLIGHT_PALETTE[color ?? 'amber'] ?? HIGHLIGHT_PALETTE.amber;
@@ -1930,6 +1959,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           pointerStartRef.current = null;
           const moved = Math.abs(e.clientX - s.x) + Math.abs(e.clientY - s.y);
           if (pointerScrolledRef.current || moved >= 14) return;
+          if (Date.now() - ((window as any).__crreaderLastSwipeAt ?? 0) < 450) return;
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
           interactionHandler?.(s.ratio);
@@ -2154,7 +2184,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section p {
             margin: 0 0 ${typography.paragraphGapPx}px 0 !important;
             text-indent: ${typography.textIndentPx}px !important;
-            text-align: ${typography.textAlign ?? 'justify'} !important;
+            ${settings.overrideAlignment ? `text-align: ${typography.textAlign ?? 'justify'} !important;` : ''}
           }
           .scrolled-section h1,.scrolled-section h2,.scrolled-section h3,.scrolled-section h4,.scrolled-section h5,.scrolled-section h6{
             font-weight: 700 !important;

@@ -97,18 +97,21 @@ describe('librarySort', () => {
     ]);
   });
 
-  it('ordena progreso, estado de lectura y favoritos', () => {
+  it('ordena progreso', () => {
     expect(ids(sortBooks(books, 'progress', 'desc'))).toEqual(['a', 'b', 'c']);
     expect(ids(sortBooks(books, 'progress', 'asc'))).toEqual(['c', 'b', 'a']);
-    expect(ids(sortBooks(books, 'readingStatus', 'asc'))).toEqual(['c', 'b', 'a']);
-    expect(ids(sortBooks(books, 'readingStatus', 'desc'))).toEqual(['a', 'b', 'c']);
-    expect(ids(sortBooks(books, 'favorite', 'desc'))).toEqual(['a', 'b', 'c']);
-    expect(ids(sortBooks(books, 'favorite', 'asc'))).toEqual(['b', 'c', 'a']);
   });
 
-  it('ordena por estantería y deja sin estantería al final', () => {
-    expect(ids(sortBooks(books, 'shelves', 'asc'))).toEqual(['c', 'b', 'a']);
-    expect(ids(sortBooks(books, 'shelves', 'desc'))).toEqual(['b', 'c', 'a']);
+  it('deja t?tulos y autores vac?os al final en ambos sentidos', () => {
+    const list = [
+      makeBook({ id: '1', title: 'Beta', author: 'Zed' }),
+      makeBook({ id: '2', title: '', author: '' }),
+      makeBook({ id: '3', title: 'Alfa', author: 'Ana' }),
+    ];
+    expect(ids(sortBooks(list, 'title', 'asc'))).toEqual(['3', '1', '2']);
+    expect(ids(sortBooks(list, 'title', 'desc'))).toEqual(['1', '3', '2']);
+    expect(ids(sortBooks(list, 'author', 'asc'))).toEqual(['3', '1', '2']);
+    expect(ids(sortBooks(list, 'author', 'desc'))).toEqual(['1', '3', '2']);
   });
 
   it('usa título como desempate estable sin alterar el orden solicitado', () => {
@@ -124,7 +127,7 @@ describe('librarySort', () => {
     expect(getDefaultSortDirection('updatedAt')).toBe('desc');
     expect(getDefaultSortDirection('addedAt')).toBe('desc');
     expect(normalizeSortField('lastOpenedAt')).toBe('lastOpenedAt');
-    expect(normalizeSortField('desconocido')).toBe('updatedAt');
+    expect(normalizeSortField('desconocido')).toBe('title');
     expect(normalizeSortDirection('asc')).toBe('asc');
     expect(normalizeSortDirection('otra', 'desc')).toBe('desc');
   });
@@ -137,7 +140,7 @@ describe('librarySort', () => {
       direction: 'desc',
     });
     expect(resolveInitialSort('desconocido', 'asc')).toEqual({
-      field: 'updatedAt',
+      field: 'title',
       direction: 'asc',
     });
   });

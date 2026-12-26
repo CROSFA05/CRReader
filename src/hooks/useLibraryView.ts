@@ -38,12 +38,13 @@ export function useLibraryView({
     loadSelectedShelfPreference('Todas')
   );
   const [sortBy, setSortBy] = useState<SortField>(() =>
-    normalizeSortField(loadSortPreference<SortField>('updatedAt'))
+    normalizeSortField(loadSortPreference<SortField>('title'), 'title')
   );
   const [sortDirection, setSortDirection] = useState<SortDirection>(() => {
-    const field = normalizeSortField(loadSortPreference<SortField>('updatedAt'));
+    const field = normalizeSortField(loadSortPreference<SortField>('title'), 'title');
     return normalizeSortDirection(
-      loadSortDirectionPreference(getDefaultSortDirection(field))
+      loadSortDirectionPreference(getDefaultSortDirection(field)),
+      getDefaultSortDirection(field)
     );
   });
   const [searchOpen, setSearchOpen] = useState(false);
