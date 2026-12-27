@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { BookCover } from '../BookCover';
 import { COVER_GRID_CLASS, type CoverSize } from '../constants/appConfig';
 import type { BookRecord, LibraryViewMode } from '../types';
@@ -106,6 +106,7 @@ export function BookGrid({
   };
 
   const visibleBooks = books.slice(0, visibleCount);
+  const selectedSet = useMemo(() => new Set(selectedBookIds), [selectedBookIds]);
 
   if (viewMode === 'list') {
     return (
@@ -133,11 +134,12 @@ export function BookGrid({
     <>
       <div className={`grid ${COVER_GRID_CLASS[coverSize]}`}>
         {visibleBooks.map((book) => {
-          const isSelected = selectedBookIds.includes(book.id);
+          const isSelected = selectedSet.has(book.id);
           const pct = Math.max(0, Math.min(100, Math.round(book.progress ?? 0)));
           return (
             <div
               key={book.id}
+              style={{ contentVisibility: 'auto', containIntrinsicSize: '220px 340px' }}
               onPointerDown={(e) => handlePointerDown(e, book)}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUpOrCancel}

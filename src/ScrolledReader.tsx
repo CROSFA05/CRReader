@@ -21,6 +21,7 @@ import type {
 import type { TocEntry } from './FoliateReaderStage';
 import { enrichTocWithIndex } from './readerToc';
 import { HIGHLIGHT_PALETTE } from './readerHighlightStyles';
+import { cfiToOffset, countRenderableText, createContentTextWalker, getBoundaryTextOffset, getDocTextRoot, getRangeTextOffset, getTextOffsetRangeInRoot, mapOffsetsByQuote, offsetToCfi, quoteMatchesAtOffsets, sectionIndexFromCfi } from './readerAnnotationDom';
 import { openExternalLink } from './externalLinks';
 import { SimpleIcon } from './components/Icons';
 
@@ -154,175 +155,6 @@ function resolveUrl(url: string, baseHref: string): string {
     return out.join('/');
   } catch {
     return url;
-  }
-}
-
-const NON_TEXT_SELECTOR = 'style, script, noscript, template';
-
-function isRenderableTextNode(node: Node): boolean {
-  if (!node.nodeValue) return false;
-  const parent = node.parentElement;
-  if (!parent) return true;
-  return !parent.closest(NON_TEXT_SELECTOR);
-}
-
-function createContentTextWalker(root: Node): TreeWalker {
-  const doc = root.ownerDocument ?? document;
-  return doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      return isRenderableTextNode(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-    },
-  });
-}
-
-function countRenderableText(root: Node): number {
-  const walker = createContentTextWalker(root);
-  let total = 0;
-  let node = walker.nextNode();
-  while (node) {
-    total += node.nodeValue?.length ?? 0;
-    node = walker.nextNode();
-  }
-  return total;
-}
-
-function getBoundaryTextOffset(root: Element, container: Node, offset: number): number | null {
-  if (container !== root && !root.contains(container)) return null;
-  try {
-    const doc = root.ownerDocument ?? document;
-    const prefix = doc.createRange();
-    prefix.setStart(root, 0);
-    prefix.setEnd(container, offset);
-    if (prefix.collapsed) return 0;
-    return countRenderableText(prefix.cloneContents());
-  } catch {
-    return null;
-  }
-}
-
-function getRangeTextOffset(
-  root: Element,
-  range: Range
-): { start: number; end: number } | null {
-  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
-  const start = getBoundaryTextOffset(root, range.startContainer, range.startOffset);
-  const end = getBoundaryTextOffset(root, range.endContainer, range.endOffset);
-  if (start === null || end === null) return null;
-  return start <= end ? { start, end } : { start: end, end: start };
-}
-
-function getDocTextRoot(doc: Document): Element | null {
-  return doc.body ?? doc.documentElement ?? null;
-}
-
-function cfiToOffset(cfi: string, doc: Document): { start: number; end: number } | null {
-  try {
-    const parsed = CFI.parse(cfi) as
-      | unknown[]
-      | { parent?: unknown[]; start?: unknown[]; end?: unknown[] };
-    let rangeParts: unknown;
-    if (Array.isArray(parsed)) {
-      rangeParts = parsed.length > 1 ? parsed.slice(1) : parsed;
-    } else if (parsed && typeof parsed === 'object') {
-      const parent = Array.isArray(parsed.parent) ? parsed.parent.slice() : [];
-      if (parent.length > 1) parent.shift();
-      rangeParts = { ...parsed, parent };
-    } else {
-      return null;
-    }
-    const range = CFI.toRange(doc, rangeParts);
-    if (!range || typeof range === 'number') return null;
-    const root = getDocTextRoot(doc);
-    if (!root) return null;
-    return getRangeTextOffset(root, range as Range);
-  } catch {
-    return null;
-  }
-}
-
-function getTextOffsetRangeInRoot(root: Element, start: number, end: number): Range | null {
-  if (end < start) return null;
-  const doc = root.ownerDocument ?? document;
-  const walker = createContentTextWalker(root);
-  let offset = 0;
-  let startNode: Text | null = null;
-  let startOffset = 0;
-  let endNode: Text | null = null;
-  let endOffset = 0;
-  let node = walker.nextNode() as Text | null;
-  while (node) {
-    const len = node.nodeValue?.length ?? 0;
-    if (len > 0) {
-      if (!startNode && offset + len >= start) {
-        startNode = node;
-        startOffset = Math.max(0, start - offset);
-      }
-      if (!endNode && offset + len >= end) {
-        endNode = node;
-        endOffset = Math.max(0, end - offset);
-        break;
-      }
-      offset += len;
-    }
-    node = walker.nextNode() as Text | null;
-  }
-  if (!startNode || !endNode) {
-    if (startNode && end >= offset) {
-      const range = doc.createRange();
-      const nodeLength = startNode.nodeValue?.length ?? 0;
-      range.setStart(startNode, Math.max(0, Math.min(startOffset, nodeLength)));
-      range.setEnd(startNode, nodeLength);
-      return range;
-    }
-    return null;
-  }
-  const range = doc.createRange();
-  range.setStart(startNode, Math.max(0, Math.min(startOffset, startNode.nodeValue!.length)));
-  range.setEnd(endNode, Math.max(0, Math.min(endOffset, endNode.nodeValue!.length)));
-  return range;
-}
-
-function getTextOffsetRange(doc: Document, start: number, end: number): Range | null {
-  const root = getDocTextRoot(doc);
-  if (!root) return null;
-  return getTextOffsetRangeInRoot(root, start, end);
-}
-
-function offsetToCfi(
-  offsetStart: number,
-  offsetEnd: number,
-  doc: Document,
-  sectionCfi: string
-): string | null {
-  try {
-    const range = getTextOffsetRange(doc, offsetStart, offsetEnd);
-    if (!range) return null;
-    const inner = CFI.fromRange(range);
-    if (!inner) return null;
-    return CFI.joinIndir(sectionCfi, inner);
-  } catch {
-    return null;
-  }
-}
-
-function sectionIndexFromCfi(cfi: string): number | null {
-  try {
-    const parsed = CFI.parse(cfi) as unknown;
-    if (!parsed) return null;
-    const paths = Array.isArray(parsed)
-      ? parsed
-      : (parsed as { parent?: unknown }).parent;
-    if (!Array.isArray(paths) || paths.length === 0) return null;
-    const first = paths[0];
-    if (!Array.isArray(first) || first.length === 0) return null;
-    const last = first[first.length - 1] as { index?: unknown } | undefined;
-    if (!last || typeof last.index !== 'number' || last.index < 2 || last.index % 2 !== 0) {
-      return null;
-    }
-    const idx = last.index / 2 - 1;
-    return idx >= 0 ? idx : null;
-  } catch {
-    return null;
   }
 }
 
@@ -526,37 +358,8 @@ function isInteractiveOrHorizontallyScrollable(
   return false;
 }
 
-function getTextAtOffsets(container: HTMLElement, start: number, end: number): string {
-  if (end <= start) return '';
-  const walker = createContentTextWalker(container);
-  let offset = 0;
-  let out = '';
-  let node = walker.nextNode() as Text | null;
-  while (node) {
-    const value = node.nodeValue ?? '';
-    const len = value.length;
-    const nStart = offset;
-    const nEnd = offset + len;
-    if (nEnd > start && nStart < end) {
-      out += value.slice(Math.max(0, start - nStart), Math.min(len, end - nStart));
-    }
-    offset = nEnd;
-    if (offset >= end) break;
-    node = walker.nextNode() as Text | null;
-  }
-  return out;
-}
-
-function normalizeQuoteText(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
-function quoteMatchesAtOffsets(container: HTMLElement, offset: { start: number; end: number }, quote?: string): boolean {
-  const expected = normalizeQuoteText(quote ?? '');
-  if (!expected) return true;
-  const actual = normalizeQuoteText(getTextAtOffsets(container, offset.start, offset.end));
-  if (!actual) return false;
-  return actual === expected || actual.includes(expected) || expected.includes(actual);
+function quoteMatchesAtOffsetsLocal(container: HTMLElement, offset: { start: number; end: number }, quote?: string): boolean {
+  return quoteMatchesAtOffsets(container, offset, quote);
 }
 
 function wrapRangeWithMark(
@@ -1119,13 +922,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       runNext();
     }, [startLoad, sectionsCount]);
 
+    const preloadTimerRef = useRef<number | null>(null);
     const preloadWindow = useCallback(
       (center: number) => {
-        wantedOrderRef.current = [center, center - 1, center + 1].filter(
-          (idx) => idx >= 0 && idx < sectionsCount
-        );
-        evictOutsideWindow(center);
-        pump();
+        if (preloadTimerRef.current !== null) window.clearTimeout(preloadTimerRef.current);
+        preloadTimerRef.current = window.setTimeout(() => {
+          preloadTimerRef.current = null;
+          wantedOrderRef.current = [center, center - 1, center + 1].filter(
+            (idx) => idx >= 0 && idx < sectionsCount
+          );
+          evictOutsideWindow(center);
+          pump();
+        }, 180);
       },
       [pump, sectionsCount, evictOutsideWindow]
     );
@@ -1727,12 +1535,13 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             : null;
 
         let offset: { start: number; end: number } | null = null;
-        if (cfiOffset && quoteMatchesAtOffsets(content, cfiOffset, ann.quote)) {
-          offset = cfiOffset;
-        } else if (storedOffset && quoteMatchesAtOffsets(content, storedOffset, ann.quote)) {
-          offset = storedOffset;
-        } else {
-          offset = cfiOffset ?? storedOffset;
+        const candidates = [cfiOffset, storedOffset].filter(Boolean) as Array<{ start: number; end: number }>;
+        for (const cand of candidates) {
+          if (quoteMatchesAtOffsetsLocal(content, cand, ann.quote)) { offset = cand; break; }
+        }
+        if (!offset) {
+          const base = cfiOffset ?? storedOffset;
+          if (base) offset = mapOffsetsByQuote(content, base, ann.quote);
         }
         if (!offset) continue;
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
@@ -1759,11 +1568,13 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         let cfi = '';
         const off = getRangeTextOffset(content, range);
         if (off) {
-          offsetStart = off.start;
-          offsetEnd = off.end;
+          const originalRoot = doc ? (getDocTextRoot(doc) ?? undefined) : undefined;
+          const mapped = originalRoot ? mapOffsetsByQuote(originalRoot, off, quote) : off;
+          offsetStart = mapped.start;
+          offsetEnd = mapped.end;
           if (doc) {
             const secCfi = sec?.cfi ?? CFI.fake.fromIndex(visibleIndex);
-            cfi = offsetToCfi(off.start, off.end, doc, secCfi) ?? '';
+            cfi = offsetToCfi(mapped.start, mapped.end, doc, secCfi) ?? '';
           }
         }
 
@@ -1782,41 +1593,90 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       };
 
       let selectionTimer: number | null = null;
-      const schedule = () => {
-        if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+      let touchActive = false;
+      let activePointerType: string | null = null;
+      const clearSelectionTimer = () => {
+        if (selectionTimer !== null) {
+          window.clearTimeout(selectionTimer);
+          selectionTimer = null;
+        }
+      };
+      const schedule = (delay = 450) => {
+        clearSelectionTimer();
         selectionTimer = window.setTimeout(() => {
           selectionTimer = null;
           handleSelection();
-        }, 450);
+        }, delay);
+      };
+      const openSelectionMenuNow = () => {
+        clearSelectionTimer();
+        handleSelection();
       };
       const onSelectionChange = () => {
         const sel = window.getSelection();
         const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
         if (!quote) {
-          if (selectionTimer !== null) {
-            window.clearTimeout(selectionTimer);
-            selectionTimer = null;
-          }
+          clearSelectionTimer();
           return;
         }
         const range = sel!.rangeCount ? sel!.getRangeAt(0) : null;
         if (range && !content.contains(range.commonAncestorContainer)) return;
-        schedule();
+        // On touch selection, wait for release; opening on a timer interrupts handle dragging.
+        if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+        schedule(450);
       };
       const onContextMenu = (ev: MouseEvent) => {
         ev.preventDefault();
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed && sel.rangeCount) {
           const range = sel.getRangeAt(0);
-          if (content.contains(range.commonAncestorContainer)) schedule();
+          if (content.contains(range.commonAncestorContainer)) {
+            if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+            schedule(0);
+          }
         }
       };
+      const onPointerDown = (ev: PointerEvent) => { activePointerType = ev.pointerType; };
+      const onPointerUp = (_ev: PointerEvent) => {
+        const type = activePointerType;
+        activePointerType = null;
+        const sel = window.getSelection();
+        const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+        const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        if (!quote || !range || !content.contains(range.commonAncestorContainer)) return;
+        if (type === 'touch' || type === 'pen') window.setTimeout(openSelectionMenuNow, 60);
+        else if (type === 'mouse') window.setTimeout(openSelectionMenuNow, 10);
+      };
+      const onPointerCancel = () => { activePointerType = null; };
+      const onTouchStart = () => { touchActive = true; };
+      const onTouchEnd = () => {
+        touchActive = false;
+        const sel = window.getSelection();
+        const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+        const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+        if (!quote || !range || !content.contains(range.commonAncestorContainer)) return;
+        window.setTimeout(openSelectionMenuNow, 60);
+      };
+      const onTouchCancel = () => { touchActive = false; };
+
       document.addEventListener('selectionchange', onSelectionChange);
       content.addEventListener('contextmenu', onContextMenu);
+      content.addEventListener('pointerdown', onPointerDown, true);
+      content.addEventListener('pointerup', onPointerUp, true);
+      content.addEventListener('pointercancel', onPointerCancel, true);
+      content.addEventListener('touchstart', onTouchStart, { passive: true });
+      content.addEventListener('touchend', onTouchEnd, { passive: true });
+      content.addEventListener('touchcancel', onTouchCancel, { passive: true });
       return () => {
-        if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+        clearSelectionTimer();
         document.removeEventListener('selectionchange', onSelectionChange);
         content.removeEventListener('contextmenu', onContextMenu);
+        content.removeEventListener('pointerdown', onPointerDown, true);
+        content.removeEventListener('pointerup', onPointerUp, true);
+        content.removeEventListener('pointercancel', onPointerCancel, true);
+        content.removeEventListener('touchstart', onTouchStart);
+        content.removeEventListener('touchend', onTouchEnd);
+        content.removeEventListener('touchcancel', onTouchCancel);
       };
     }, [htmlByIndex, visibleIndex, onContextMenuRequest, sections]);
 
@@ -1950,6 +1810,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             offset = { start: offsetStart, end: offsetEnd };
           }
           if (!offset) return;
+          const annForQuote = highlights.find((h) => h.id === annotationId || (value && h.cfi === value));
+          offset = mapOffsetsByQuote(content, offset, annForQuote?.quote);
           const palette = HIGHLIGHT_PALETTE[color ?? 'amber'] ?? HIGHLIGHT_PALETTE.amber;
           const isCfi = value.startsWith('epubcfi(');
           const markId = annotationId || (isCfi ? `ann-${Date.now()}` : value || `ann-${Date.now()}`);
@@ -1996,6 +1858,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         scrollToCfi,
         navigateToHref,
         computeCurrentCfi,
+        highlights,
       ]
     );
 

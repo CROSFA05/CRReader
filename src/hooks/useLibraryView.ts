@@ -86,12 +86,17 @@ export function useLibraryView({
     [activeBooks, hideCompletedBooks]
   );
 
+  const [recentlyAddedCutoff] = useState(() => Date.now() - 5 * 24 * 60 * 60 * 1000);
   const recentlyAddedBooks = useMemo(
     () =>
       [...activeBooks]
         .filter((b) => !hideCompletedBooks || !b.completed)
-        .sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? '')),
-    [activeBooks, hideCompletedBooks]
+        .filter((b) => {
+          const addedAt = Date.parse(b.addedAt ?? b.updatedAt ?? '');
+          return Number.isFinite(addedAt) && addedAt >= recentlyAddedCutoff;
+        })
+        .sort((a, b) => (Date.parse(b.addedAt ?? b.updatedAt ?? '') || 0) - (Date.parse(a.addedAt ?? a.updatedAt ?? '') || 0)),
+    [activeBooks, hideCompletedBooks, recentlyAddedCutoff]
   );
 
   const completedBooks = useMemo(

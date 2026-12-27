@@ -584,7 +584,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 1.3.2</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 1.3.3</div>
                 </div>
               </div>
 

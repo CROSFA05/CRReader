@@ -19,6 +19,7 @@ import './foliate-js/view.js';
 import { makeBook } from './foliate-js/view.js';
 import { Overlayer } from './foliate-js/overlayer.js';
 import { HIGHLIGHT_PALETTE, READER_HIGHLIGHT_CSS, normalizeHighlightColor, resolveHighlightColorName } from './readerHighlightStyles';
+import { cfiToOffset, getDocTextRoot, getRangeTextOffset, getTextOffsetRangeInRoot, isExactRangeCfi, offsetToCfi, quoteMatchesAtOffsets } from './readerAnnotationDom';
 import { enrichTocWithIndex } from './readerToc';
 import { ScrolledReader, type ScrolledReaderHandle } from './ScrolledReader';
 import { openExternalLink } from './externalLinks';
@@ -134,7 +135,7 @@ type FoliateViewLike = HTMLElement & {
     setAttribute?: (name: string, value: string) => void;
     goTo?: (target: { index: number; anchor?: unknown }) => Promise<void> | void;
   };
-  addAnnotation?: (ann: { value: string; color?: string; note?: string }) => Promise<void> | void;
+  addAnnotation?: (ann: { value: string; color?: string; note?: string; annotationId?: string; offsetStart?: number; offsetEnd?: number; chapterIndex?: number; quote?: string }) => Promise<void> | void;
   deleteAnnotation?: (ann: { value: string }) => Promise<void> | void;
   goTo?: (target: string | number) => Promise<void> | void;
   next?: () => Promise<void> | void;
@@ -611,11 +612,6 @@ function applyReaderThemeToDoc(
   });
 }
 
-function isExactRangeCfi(cfi: string): boolean {
-  const trimmed = cfi.trim();
-  return trimmed.startsWith('epubcfi(') && trimmed.includes(',');
-}
-
 function extractExactSelectionCfi(
   view: FoliateViewLike | null,
   doc: Document,
@@ -694,6 +690,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     } | null>(null);
     const docCleanupsRef = useRef<Array<() => void>>([]);
     const appliedHighlightsRef = useRef<Set<string>>(new Set());
+    const highlightsRef = useRef(highlights);
+    useEffect(() => {
+      highlightsRef.current = highlights;
+    }, [highlights]);
     const paginatedCssHighlightsRef = useRef<Map<string, CssHighlightRecord>>(new Map());
     const searchRunIdRef = useRef<number>(0);
     const scrolledReaderRef = useRef<ScrolledReaderHandle | null>(null);
@@ -1111,6 +1111,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               value: cfi,
               color: palette.rgba,
               note: note ?? '',
+              annotationId,
+              offsetStart,
+              offsetEnd,
+              chapterIndex,
             });
           }
 
@@ -1150,7 +1154,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       const onDrawAnnotation: EventListener = (event) => {
         const detail = (event as CustomEvent).detail as {
           draw: (func: unknown, opts: unknown) => void;
-          annotation: { value?: string; color?: string };
+          annotation: { value?: string; color?: string; annotationId?: string; offsetStart?: number; offsetEnd?: number; chapterIndex?: number; quote?: string };
           doc?: Document;
           range?: Range;
         };
@@ -1162,7 +1166,32 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
         const cfi = String(detail.annotation?.value ?? '');
         const doc = detail.doc ?? null;
-        const range = detail.range;
+        let range = detail.range ?? null;
+
+        // Prefer canonical offsets (same walker as scroll mode) to avoid CFI drift.
+        const ann = highlightsRef.current.find((h) => {
+          if (h.deletedAt) return false;
+          if (detail.annotation?.annotationId && h.id === detail.annotation.annotationId) return true;
+          return cfi && h.cfi === cfi;
+        }) ?? null;
+        const root = doc ? (getDocTextRoot(doc) ?? doc.body ?? doc.documentElement) : null;
+        if (doc && root) {
+          const fromOffsets = (typeof ann?.offsetStart === 'number' && typeof ann?.offsetEnd === 'number')
+            ? { start: ann.offsetStart, end: ann.offsetEnd }
+            : (typeof detail.annotation?.offsetStart === 'number' && typeof detail.annotation?.offsetEnd === 'number')
+              ? { start: detail.annotation.offsetStart, end: detail.annotation.offsetEnd }
+              : null;
+          const fromCfi = (!fromOffsets && cfi) ? cfiToOffset(cfi, doc) : null;
+          const candidate = fromOffsets ?? fromCfi;
+          if (candidate) {
+            const quote = ann?.quote ?? detail.annotation?.quote;
+            const canonicalRange = getTextOffsetRangeInRoot(root, candidate.start, candidate.end);
+            if (canonicalRange && (!quote || quoteMatchesAtOffsets(root, candidate, quote) || !range)) {
+              range = canonicalRange;
+            }
+          }
+        }
+
         const registryInfo = getCssHighlightRegistry(doc);
         if (
           registryInfo &&
@@ -1199,6 +1228,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           }
         }
 
+        // Fallback: draw canonical range if available.
+        if (range && doc) {
+          try {
+            detail.draw(Overlayer.highlight, { color: normalizeHighlightColor(detail.annotation.color) });
+            return;
+          } catch {}
+        }
         detail.draw(Overlayer.highlight, {
           color: normalizeHighlightColor(detail.annotation.color),
         });
@@ -1904,56 +1940,89 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               scheduleSelectionMenu();
             };
             let selectionTimer: number | null = null;
-            const scheduleSelectionMenu = () => {
-              if (selectionTimer !== null) window.clearTimeout(selectionTimer);
+            let touchActive = false;
+            let activePointerType: string | null = null;
+            const clearSelectionTimer = () => {
+              if (selectionTimer !== null) {
+                window.clearTimeout(selectionTimer);
+                selectionTimer = null;
+              }
+            };
+            const openSelectionMenuNow = () => {
+              clearSelectionTimer();
+              const sel = doc.getSelection();
+              const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+              if (!quote) return;
+              const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
+              const range = sel!.rangeCount > 0 ? sel!.getRangeAt(0) : null;
+              const r = range?.getBoundingClientRect();
+              const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
+              const fr = frameEl?.getBoundingClientRect();
+              const clientX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
+              const clientY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
+              const selOffsets = range ? getRangeTextOffset(getDocTextRoot(doc) ?? doc.body ?? doc.documentElement, range) : null;
+              const sec = (foliateBookRef.current?.sections ?? [])[secIdx] as any;
+              const secCfi = sec?.cfi ?? CFI.fake.fromIndex(secIdx);
+              const canonicalCfi = (selOffsets && doc)
+                ? (offsetToCfi(selOffsets.start, selOffsets.end, doc, secCfi) ?? exactCfi)
+                : exactCfi;
+              onContextMenuRequestRef.current({
+                clientX,
+                clientY,
+                quote,
+                cfi: canonicalCfi,
+                sectionIndex: secIdx,
+                offsetStart: selOffsets?.start,
+                offsetEnd: selOffsets?.end,
+              });
+            };
+            const scheduleSelectionMenu = (delay = 450) => {
+              clearSelectionTimer();
               selectionTimer = window.setTimeout(() => {
                 selectionTimer = null;
-                const sel = doc.getSelection();
-                const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-                if (!quote) return;
-                const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
-                const range = sel!.rangeCount > 0 ? sel!.getRangeAt(0) : null;
-                const r = range?.getBoundingClientRect();
-                const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
-                const fr = frameEl?.getBoundingClientRect();
-                const clientX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
-                const clientY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
-                onContextMenuRequestRef.current({
-                  clientX,
-                  clientY,
-                  quote,
-                  cfi: exactCfi,
-                  sectionIndex: secIdx,
-                });
-              }, 450);
+                openSelectionMenuNow();
+              }, delay);
             };
             const onSelectionChange = () => {
               const sel = doc.getSelection();
               const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
               if (!quote) {
-                if (selectionTimer !== null) { window.clearTimeout(selectionTimer); selectionTimer = null; }
+                clearSelectionTimer();
                 return;
               }
-              scheduleSelectionMenu();
+              // On touch selection, wait for release; opening on a timer interrupts handle dragging.
+              if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+              scheduleSelectionMenu(450);
             };
-            let pointerStart: { id: number; x: number; y: number } | null = null;
+            let pointerStart: { id: number; x: number; y: number; type: string } | null = null;
             const onPointerDown = (ev: PointerEvent) => {
               if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-              pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+              activePointerType = ev.pointerType;
+              pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, type: ev.pointerType };
             };
             let suppressClickUntil = 0;
             const onPointerUp = (ev: PointerEvent) => {
               const start = pointerStart;
               if (!start || start.id !== ev.pointerId) return;
               pointerStart = null;
+              const pointerType = activePointerType;
+              activePointerType = null;
               if (isScrollModeRef.current) return;
+              const sel = doc.getSelection();
+              const hasSelection = !!(sel && !sel.isCollapsed && sel.toString().trim());
+              if (hasSelection) {
+                if (pointerType === 'touch' || pointerType === 'pen') {
+                  window.setTimeout(() => openSelectionMenuNow(), 60);
+                } else if (pointerType === 'mouse') {
+                  window.setTimeout(() => openSelectionMenuNow(), 10);
+                }
+                return;
+              }
               const moved =
                 Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y);
               if (moved >= 14) return;
               if (Date.now() - lastSwipeAt < 450) return;
               if (Date.now() - lastAnnotationTapAtRef.current < 700) return;
-              const sel = doc.getSelection();
-              if (sel && !sel.isCollapsed && sel.toString().trim()) return;
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
               const frameRect = frameEl?.getBoundingClientRect();
               const stageRect = element.getBoundingClientRect();
@@ -1975,6 +2044,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             };
             const onPointerCancel = () => {
               pointerStart = null;
+              activePointerType = null;
             };
 
             let touchStartX = 0;
@@ -1988,11 +2058,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 hadMultiTouch = true;
                 touchStarted = false;
                 touchMoved = false;
+                touchActive = false;
                 return;
               }
               hadMultiTouch = false;
               touchStarted = true;
               touchMoved = false;
+              touchActive = true;
               touchStartX = ev.touches[0]!.clientX;
               touchStartY = ev.touches[0]!.clientY;
             };
@@ -2007,6 +2079,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               }
             };
             const onTouchEnd = (ev: TouchEvent) => {
+              touchActive = false;
               if (!touchStarted || hadMultiTouch || ev.changedTouches.length !== 1) {
                 touchStarted = false;
                 touchMoved = false;
@@ -2016,7 +2089,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const wasMoved = touchMoved;
               touchMoved = false;
               const sel = doc.getSelection();
-              if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+              if (sel && !sel.isCollapsed && sel.toString().trim()) {
+                // User released finger after selecting/adjusting selection: show menu now.
+                window.setTimeout(() => openSelectionMenuNow(), 60);
+                return;
+              }
               if (!wasMoved) return;
               lastSwipeAt = Date.now();
               (window as any).__crreaderLastSwipeAt = lastSwipeAt;
@@ -2030,7 +2107,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
             doc.addEventListener('touchmove', onTouchMove, { passive: true });
             doc.addEventListener('touchend', onTouchEnd, { passive: true });
-            const onTouchCancel = () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; };
+            const onTouchCancel = () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; touchActive = false; };
             doc.addEventListener('touchcancel', onTouchCancel, { passive: true });
             doc.addEventListener('selectionchange', onSelectionChange);
             docCleanupsRef.current.push(() => {
@@ -2096,6 +2173,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             value: cfi,
             color: palette.rgba,
             note: ann.note ?? '',
+            annotationId: ann.id,
+            offsetStart: ann.offsetStart,
+            offsetEnd: ann.offsetEnd,
+            chapterIndex: ann.chapterIndex,
+            quote: ann.quote ?? '',
           })
         ).catch((err) => {
           console.warn('No se pudo aplicar la anotación', cfi, err);
