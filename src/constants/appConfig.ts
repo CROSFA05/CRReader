@@ -12,8 +12,6 @@ export type SettingsSection =
   | 'folders'
   | 'personalization'
   | 'backup'
-  | 'cloud'
-  | 'experimental'
   | 'about';
 
 export type ReaderDrawerTab = 'toc' | 'notes';

@@ -49,6 +49,29 @@ function normalizeChannel(v: string): number {
   return Math.max(0, Math.min(255, Number(v)));
 }
 
+export function resolveHighlightColorName(
+  color: string | undefined | null
+): HighlightColor {
+  const normalized = normalizeHighlightColor(color);
+  if (normalized in HIGHLIGHT_PALETTE) {
+    return normalized as HighlightColor;
+  }
+  const rgbaMatch = normalized.match(/^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/i);
+  if (rgbaMatch) {
+    const r = normalizeChannel(rgbaMatch[1]);
+    const g = normalizeChannel(rgbaMatch[2]);
+    const b = normalizeChannel(rgbaMatch[3]);
+    for (const [name, entry] of Object.entries(HIGHLIGHT_PALETTE)) {
+      const m = entry.rgba.match(/^rgba\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/i);
+      if (!m) continue;
+      if (normalizeChannel(m[1]) === r && normalizeChannel(m[2]) === g && normalizeChannel(m[3]) === b) {
+        return name as HighlightColor;
+      }
+    }
+  }
+  return 'amber';
+}
+
 export function normalizeHighlightColor(color: string | undefined | null): string {
   if (!color) return HIGHLIGHT_PALETTE.amber.rgba;
   const raw = String(color).trim();
@@ -81,28 +104,32 @@ export const READER_HIGHLIGHT_CSS = `
 mark[data-cr-color="amber"],
 .cr-highlight-amber {
   background-color: rgba(255, 204, 0, 0.35) !important;
-  color: #111111 !important;
 }
 
 ::highlight(cr-rose),
 mark[data-cr-color="rose"],
 .cr-highlight-rose {
   background-color: rgba(255, 45, 117, 0.35) !important;
-  color: #ffffff !important;
 }
 
 ::highlight(cr-mint),
 mark[data-cr-color="mint"],
 .cr-highlight-mint {
   background-color: rgba(0, 230, 118, 0.35) !important;
-  color: #111111 !important;
 }
 
 ::highlight(cr-sky),
 mark[data-cr-color="sky"],
 .cr-highlight-sky {
   background-color: rgba(0, 176, 255, 0.35) !important;
-  color: #111111 !important;
+}
+
+mark[data-cr-color],
+.cr-highlight-amber,
+.cr-highlight-rose,
+.cr-highlight-mint,
+.cr-highlight-sky {
+  color: inherit !important;
 }
 
 svg[data-cr-overlay] {

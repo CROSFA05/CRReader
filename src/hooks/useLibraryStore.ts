@@ -14,12 +14,14 @@ import {
   loadAnnotationsFromStorage,
   loadBooksFromStorage,
   loadCoverSizePreference,
+  loadLibraryViewModePreference,
   loadCustomThemesFromStorage,
   loadReaderTypographyFromStorage,
   loadShelfRecordsFromStorage,
   saveAnnotationsToStorage,
   saveBooksToStorage,
   saveCoverSizePreference,
+  saveLibraryViewModePreference,
   saveCustomThemesToStorage,
   saveReaderTypographyToStorage,
   saveShelfRecordsToStorage,
@@ -29,6 +31,7 @@ import type {
   CRReaderSettings,
   BookRecord,
   CustomTheme,
+  LibraryViewMode,
   ReaderTypography,
   ShelfRecord,
 } from '../types';
@@ -81,6 +84,9 @@ export function useLibraryStore() {
     const saved = loadCoverSizePreference<CoverSize>('large');
     return saved in COVER_GRID_CLASS ? saved : 'large';
   });
+  const [viewMode, setViewMode] = useState<LibraryViewMode>(() =>
+    loadLibraryViewModePreference('grid')
+  );
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
@@ -132,6 +138,7 @@ export function useLibraryStore() {
   useEffect(() => saveAnnotationsToStorage(annotations), [annotations]);
   useEffect(() => saveCustomThemesToStorage(customThemes), [customThemes]);
   useEffect(() => saveCoverSizePreference(coverSize), [coverSize]);
+  useEffect(() => saveLibraryViewModePreference(viewMode), [viewMode]);
   useEffect(() => saveReaderTypographyToStorage(typography), [typography]);
   useEffect(() => {
     try {
@@ -191,6 +198,8 @@ export function useLibraryStore() {
     setSettings,
     coverSize,
     setCoverSize,
+    viewMode,
+    setViewMode,
     isMobile,
     effectiveCoverSize,
     typography,

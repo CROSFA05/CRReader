@@ -7,6 +7,10 @@ let mainWindow = null;
 const distDir = path.join(__dirname, '..', 'dist');
 const distIndexPath = path.join(distDir, 'index.html');
 const distUrlPrefix = `${pathToFileURL(distDir).href.replace(/\/?$/, '/')}`;
+const WINDOW_HEADER_HEIGHT = 60;
+const DEFAULT_CHROME_COLOR = '#17181d';
+const DEFAULT_CHROME_SYMBOL = '#f0ece4';
+const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 
 function isAppFileUrl(url) {
   return typeof url === 'string' && url.startsWith(distUrlPrefix);
@@ -150,6 +154,29 @@ function registerSyncIpc() {
       return { name: path.basename(filePath), lastModified: stat.mtimeMs };
     } catch {
       return null;
+    }
+  });
+
+  ipcMain.handle('crreader:window:set-chrome', async (_event, options) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const color = typeof options?.color === 'string' && HEX_COLOR_PATTERN.test(options.color)
+      ? options.color
+      : DEFAULT_CHROME_COLOR;
+    const symbolColor = typeof options?.symbolColor === 'string' && HEX_COLOR_PATTERN.test(options.symbolColor)
+      ? options.symbolColor
+      : DEFAULT_CHROME_SYMBOL;
+    try {
+      mainWindow.setBackgroundColor(color);
+      if (process.platform === 'win32') {
+        mainWindow.setTitleBarOverlay({
+          color,
+          symbolColor,
+          height: WINDOW_HEADER_HEIGHT,
+        });
+      }
+      return true;
+    } catch {
+      return false;
     }
   });
 
@@ -300,7 +327,8 @@ function saveWindowState(win) {
 
 function createWindow() {
   const windowState = loadWindowState();
-  mainWindow = new BrowserWindow({
+  const isWindows = process.platform === 'win32';
+  const windowOptions = {
     width: windowState.width,
     height: windowState.height,
     x: windowState.x,
@@ -310,13 +338,26 @@ function createWindow() {
     minHeight: 420,
     backgroundColor: '#111215',
     autoHideMenuBar: true,
+    ...(isWindows
+      ? {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: DEFAULT_CHROME_COLOR,
+            symbolColor: DEFAULT_CHROME_SYMBOL,
+            height: WINDOW_HEADER_HEIGHT,
+          },
+        }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
-  });
+  };
+  const iconPath = path.join(distDir, 'favicon.ico');
+  if (fs.existsSync(iconPath)) windowOptions.icon = iconPath;
+  mainWindow = new BrowserWindow(windowOptions);
 
   if (windowState.isMaximized) {
     mainWindow.maximize();
@@ -388,6 +429,9 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.crreader.app');
+    }
     Menu.setApplicationMenu(null);
     registerSyncIpc();
     createWindow();

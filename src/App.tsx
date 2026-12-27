@@ -1,5 +1,6 @@
 ﻿import { HIGHLIGHT_PALETTE } from './readerHighlightStyles';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { BookGrid } from './components/BookGrid';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
@@ -18,7 +19,7 @@ import {
   ReaderDrawer,
   ReaderSearchPopover,
 } from './components/ReaderOverlays';
-import { SimpleIcon } from './components/Icons';
+import { MenuCloseButton, SimpleIcon } from './components/Icons';
 import { ToastViewport } from './components/Toast';
 import {
   COVER_GRID_CLASS,
@@ -62,6 +63,7 @@ import type {
   ShelfRecord,
   ThemeId,
 } from './types';
+import { isDesktopShell, syncDesktopWindowChrome } from './windowChrome';
 
 const FoliateReaderStage = lazy(() =>
   import('./FoliateReaderStage').then((mod) => ({ default: mod.FoliateReaderStage }))
@@ -99,6 +101,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 export function App() {
   const isAndroid =
     typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  const isDesktopWindow = isDesktopShell();
   const {
     deviceId,
     books,
@@ -119,6 +122,8 @@ export function App() {
     setSettings,
     coverSize,
     setCoverSize,
+    viewMode,
+    setViewMode,
     isMobile,
     effectiveCoverSize,
     typography,
@@ -208,7 +213,12 @@ export function App() {
     themeOptions,
     libraryThemeOption,
     readerThemeOption,
+    activeThemeOption,
   } = useThemePreferences(customThemes, Boolean(activeBookId));
+
+  useLayoutEffect(() => {
+    syncDesktopWindowChrome();
+  }, [activeThemeOption]);
 
   const {
     importProgress,
@@ -655,6 +665,10 @@ export function App() {
     () => activeBooks.find((b) => b.id === activeBookId) ?? null,
     [activeBooks, activeBookId]
   );
+
+  useEffect(() => {
+    document.title = activeBook ? `${activeBook.title} · CRReader` : 'CRReader';
+  }, [activeBook]);
 
   const handleAnnotationClick = useCallback(
     ({ cfi, annotationId, clientX, clientY }: { cfi?: string; annotationId?: string; clientX: number; clientY: number }) => {
@@ -1213,6 +1227,7 @@ export function App() {
               exportedAt: now,
               settings,
               coverSize,
+              viewMode,
               libraryTheme,
               readerTheme,
               readerFollowLibrary,
@@ -1306,16 +1321,18 @@ export function App() {
       );
       const existing = annotations.find((a) => a.id === editingAnnotationId);
       if (existing?.cfi) {
-        void readerStageRef.current?.removeAnnotation(existing.cfi, existing.id);
-        void readerStageRef.current?.addAnnotation({
-          value: existing.cfi,
-          annotationId: existing.id,
-          color: noteColor,
-          note: noteDraft.trim(),
-          offsetStart: existing.offsetStart,
-          offsetEnd: existing.offsetEnd,
-          chapterIndex: existing.chapterIndex ?? chapterIndex,
-        });
+        void (async () => {
+          await readerStageRef.current?.removeAnnotation(existing.cfi, existing.id);
+          await readerStageRef.current?.addAnnotation({
+            value: existing.cfi,
+            annotationId: existing.id,
+            color: noteColor,
+            note: noteDraft.trim(),
+            offsetStart: existing.offsetStart,
+            offsetEnd: existing.offsetEnd,
+            chapterIndex: existing.chapterIndex ?? chapterIndex,
+          });
+        })();
       }
       setEditingAnnotationId('');
       setQuoteDraft('');
@@ -1332,7 +1349,7 @@ export function App() {
       bookHash: activeBook.bookHash,
       chapterIndex,
       cfi,
-      quote: quoteDraft.trim() || `Secci?n ${chapterIndex + 1}`,
+      quote: quoteDraft.trim() || `Sección ${chapterIndex + 1}`,
       note: noteDraft.trim(),
       color: noteColor,
       kind: 'note',
@@ -1441,6 +1458,7 @@ export function App() {
       books={list}
       covers={covers}
       coverSize={effectiveCoverSize}
+      viewMode={viewMode}
       selectionMode={selectionMode}
       selectedBookIds={selectedBookIds}
       onToggleSelection={toggleBookSelection}
@@ -1454,6 +1472,9 @@ export function App() {
   return (
     <div className="app-shell flex h-[100dvh] flex-col overflow-hidden bg-transparent text-[var(--text-primary)]">
       <style>{`.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}`}</style>
+      {isDesktopWindow && focusMode && (
+        <div className="desktop-window-drag-strip" aria-hidden="true" />
+      )}
       <input
         ref={fileInputRef}
         type="file"
@@ -1506,6 +1527,9 @@ export function App() {
             if (d.coverSize && d.coverSize in COVER_GRID_CLASS) {
               setCoverSize(d.coverSize as CoverSize);
             }
+            if (d.viewMode) {
+              setViewMode(d.viewMode);
+            }
             pushToast('Respaldo restaurado y fusionado con tu biblioteca.', 'success');
           } catch (err) {
             pushToast(
@@ -1525,13 +1549,14 @@ export function App() {
           headerTitle={headerTitle}
           showSearchPopover={showSearchPopover}
           showDesignPopover={showDesignPopover}
-          showDrawer={showTocPanel || showNotesPanel}
-          drawerTab={showNotesPanel ? 'notes' : 'toc'}
+          showTocPanel={showTocPanel}
+          showNotesPanel={showNotesPanel}
           searchOpen={searchOpen}
           searchQuery={searchQuery}
           selectionMode={selectionMode}
           selectedCount={selectedBookIds.length}
           coverSize={coverSize}
+          viewMode={viewMode}
           sortBy={sortBy}
           sortDirection={sortDirection}
           syncing={syncing}
@@ -1585,6 +1610,7 @@ export function App() {
             });
           }}
           onCoverSizeChange={setCoverSize}
+          onViewModeChange={setViewMode}
           onSortByChange={handleSortByChange}
           onSortDirectionToggle={toggleSortDirection}
           onImportClick={() => fileInputRef.current?.click()}
@@ -1683,7 +1709,7 @@ export function App() {
         )}
 
         <div
-          className={`no-scrollbar relative flex min-h-0 min-w-0 flex-1 flex-col ${
+          className={`app-main-scroll relative flex min-h-0 min-w-0 flex-1 flex-col ${
             activeBook ? 'overflow-hidden' : 'overflow-y-auto pb-20 md:pb-12'
           }`}
         >
@@ -1788,40 +1814,57 @@ export function App() {
               {(() => {
                 const ann = notePreviewId ? annotations.find((a) => a.id === notePreviewId && !a.deletedAt) ?? null : null;
                 if (!ann) return null;
+                const noteColorHex = HIGHLIGHT_PALETTE[ann.color]?.hex ?? HIGHLIGHT_PALETTE.amber.hex;
                 return (
                   <div
-                    className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4"
+                    className="reader-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4"
                     onPointerDown={(e) => { if (e.target === e.currentTarget) setNotePreviewId(''); }}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Nota"
                   >
-                    <div className="w-full max-w-2xl rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5 shadow-2xl">
+                    <div
+                      className="reader-note-modal max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl p-5 sm:p-6"
+                      style={{ '--note-color': noteColorHex } as CSSProperties}
+                    >
                       <div className="mb-4 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Nota / subrayado</div>
-                          <div className="mt-1 text-sm text-[var(--text-muted)]">Cap?tulo {(ann.chapterIndex ?? 0) + 1}</div>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="reader-menu-icon">
+                            <SimpleIcon name="edit" className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="reader-menu-eyebrow">Anotación</div>
+                            <div className="reader-menu-title text-sm">Nota / subrayado</div>
+                            <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                              Capítulo {(ann.chapterIndex ?? 0) + 1}
+                            </div>
+                          </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setNotePreviewId('')}
-                          className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          className="menu-close-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)]/75 md:h-9 md:w-9"
                           aria-label="Cerrar"
                           title="Cerrar"
                         >
-                          <span aria-hidden="true">X</span>
+                          <SimpleIcon name="close" className="h-4 w-4" />
                         </button>
                       </div>
                       {ann.quote ? (
-                        <div className="mb-4 rounded-xl border-l-4 border-[var(--accent)] bg-[var(--bg-card)]/60 px-4 py-3 text-base leading-relaxed text-[var(--text-primary)]">
-                          "{ann.quote}"
-                        </div>
+                        <blockquote className="reader-quote-card mb-4 px-4 py-3 text-[15px] leading-relaxed text-[var(--text-primary)] sm:text-base">
+                          “{ann.quote}”
+                        </blockquote>
                       ) : null}
                       {ann.note ? (
-                        <div className="whitespace-pre-wrap text-lg leading-relaxed text-[var(--text-primary)]">
+                        <div className="whitespace-pre-wrap text-[17px] leading-relaxed text-[var(--text-primary)] sm:text-lg">
                           {ann.note}
                         </div>
                       ) : (
-                        <div className="text-sm text-[var(--text-muted)]">Este subrayado no tiene nota.</div>
+                        <div className="rounded-xl border border-dashed border-[var(--border)] px-4 py-3 text-sm text-[var(--text-muted)]">
+                          Este subrayado no tiene nota.
+                        </div>
                       )}
-                      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+                      <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)]/55 pt-4">
                         <button
                           type="button"
                           onClick={() => {
@@ -1829,8 +1872,9 @@ export function App() {
                             void copyTextToClipboard(ann.quote);
                           }}
                           disabled={!typography.allowCopy || !ann.quote}
-                          className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-45"
+                          className="reader-ghost-btn min-h-11 px-4 py-2 text-sm"
                         >
+                          <SimpleIcon name="copy" className="h-4 w-4" />
                           Copiar texto
                         </button>
                         <button
@@ -1847,8 +1891,9 @@ export function App() {
                             setNoteEditor({ open: true, x: Math.max(12, window.innerWidth / 2 - 160), y: Math.max(80, window.innerHeight / 2 - 120) });
                             setNotePreviewId('');
                           }}
-                          className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                          className="reader-primary-btn min-h-11 px-4 py-2 text-sm"
                         >
+                          <SimpleIcon name="edit" className="h-4 w-4" />
                           {ann.note ? 'Editar nota' : 'Agregar nota'}
                         </button>
                       </div>
@@ -1896,55 +1941,85 @@ export function App() {
               {noteEditor.open ? (
                 <div
                   ref={noteEditorRef}
-                  className="fixed z-[60] w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 shadow-2xl"
-                  style={{ left: Math.max(12, Math.min(noteEditor.x, window.innerWidth - 340)), top: Math.max(56, Math.min(noteEditor.y, window.innerHeight - 320)) }}
+                  className="reader-menu fixed z-[60] w-[min(23rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--border)]/80 p-3.5 text-xs shadow-2xl"
+                  style={{
+                    left: Math.max(12, Math.min(noteEditor.x, Math.max(12, window.innerWidth - 384))),
+                    top: Math.max(56, Math.min(noteEditor.y, Math.max(56, window.innerHeight - 380))),
+                    '--note-color': HIGHLIGHT_PALETTE[noteColor]?.hex ?? HIGHLIGHT_PALETTE.amber.hex,
+                  } as CSSProperties}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <div className="text-sm font-semibold text-[var(--text-primary)]">{editingAnnotationId ? 'Editar nota' : 'Nueva nota'}</div>
-                    <button
-                      type="button"
-                      onClick={() => { setNoteEditor((m) => ({ ...m, open: false })); setEditingAnnotationId(''); }}
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-white/10 hover:text-[var(--text-primary)]"
-                      aria-label="Cerrar"
-                      title="Cerrar"
-                    >X</button>
+                  <div className="reader-menu-header mb-3">
+                    <span className="reader-menu-icon">
+                      <SimpleIcon name={editingAnnotationId ? 'edit' : 'plus'} className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="reader-menu-eyebrow">
+                        {editingAnnotationId ? 'Editar' : 'Nueva'}
+                      </div>
+                      <div className="reader-menu-title">
+                        {editingAnnotationId ? 'Editar nota' : 'Nueva nota'}
+                      </div>
+                    </div>
+                    <MenuCloseButton
+                      onClick={() => {
+                        setNoteEditor((m) => ({ ...m, open: false }));
+                        setEditingAnnotationId('');
+                      }}
+                      label="Cerrar"
+                    />
                   </div>
                   {quoteDraft ? (
-                    <div className="mb-2 rounded-md border-l-2 border-[var(--accent)] bg-[var(--bg-card)]/60 px-2 py-1.5 text-xs italic text-[var(--text-muted)] line-clamp-3">
-                      "{quoteDraft}"
+                    <div className="reader-quote-card mb-3 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-muted)] italic">
+                      <span className="line-clamp-3">“{quoteDraft}”</span>
                     </div>
                   ) : null}
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        saveNote();
+                        setNoteEditor((m) => ({ ...m, open: false }));
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setNoteEditor((m) => ({ ...m, open: false }));
+                        setEditingAnnotationId('');
+                      }
+                    }}
                     placeholder="Escribe una nota..."
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-2 text-sm outline-none focus:border-[var(--accent)]"
+                    className="reader-textarea min-h-[6rem] w-full resize-y p-2.5 text-sm leading-relaxed outline-none"
                     autoFocus
                   />
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
                       {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((c) => (
                         <button
                           key={c}
                           type="button"
                           onClick={() => setNoteColor(c)}
                           aria-label={`Color ${HIGHLIGHT_PALETTE[c].label}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-full"
+                          title={`Color ${HIGHLIGHT_PALETTE[c].label}`}
+                          aria-pressed={noteColor === c}
+                          className={`reader-color-dot-btn ${noteColor === c ? 'is-active' : ''}`}
+                          style={{ '--swatch': HIGHLIGHT_PALETTE[c].hex } as CSSProperties}
                         >
-                          <span
-                            className={`block h-5 w-5 rounded-full border border-black/40 ${noteColor === c ? 'scale-110 ring-2 ring-white' : 'opacity-80'}`}
-                            style={{ backgroundColor: HIGHLIGHT_PALETTE[c].hex }}
-                          />
+                          <span />
                         </button>
                       ))}
                     </div>
                     <button
                       type="button"
-                      onClick={() => { saveNote(); setNoteEditor((m) => ({ ...m, open: false })); }}
-                      className="min-h-9 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-black"
+                      onClick={() => {
+                        saveNote();
+                        setNoteEditor((m) => ({ ...m, open: false }));
+                      }}
+                      disabled={!quoteDraft.trim() && !noteDraft.trim()}
+                      className="reader-primary-btn min-h-11 px-3.5 py-2 text-[13px] md:min-h-10"
                     >
+                      <SimpleIcon name="check" className="h-3.5 w-3.5" />
                       Guardar
                     </button>
                   </div>
@@ -2007,43 +2082,6 @@ export function App() {
                 onPreviewAnnotation={(a) => setNotePreviewId(a.id)}
               />
 
-              <ReaderDesignPopover
-                open={showDesignPopover && (!focusMode || mobileReaderUiVisible)}
-                typography={typography}
-                settings={settings}
-                themeOptions={themeOptions}
-                readerThemeId={readerThemeOption.id}
-                panelRef={designPanelRef}
-                onClose={() => setShowDesignPopover(false)}
-                onTypographyChange={setTypography}
-                onSettingsChange={setSettings}
-                onSelectReaderTheme={(id) => {
-                  updateReaderFollowLibrary(false);
-                  updateReaderTheme(id);
-                }}
-              />
-
-              <ReaderSearchPopover
-                open={showSearchPopover && (!focusMode || mobileReaderUiVisible)}
-                query={readerSearch}
-                searching={readerSearching}
-                hits={searchHits}
-                panelRef={searchPanelRef}
-                onClose={clearReaderSearch}
-                onQueryChange={handleReaderSearchChange}
-                onSelectHit={async (h) => {
-                  const targetCfi = h.cfi;
-                  const targetSection = h.sectionIndex;
-                  clearReaderSearch();
-                  if (targetCfi) {
-                    await readerStageRef.current?.goTo(targetCfi);
-                  } else if (typeof targetSection === 'number') {
-                    await readerStageRef.current?.goTo(targetSection);
-                  }
-                }}
-              />
-
-
               {isMobile && focusMode && (
                 <div
                   className={`pointer-events-none absolute inset-x-0 top-0 z-40 transition-all duration-200 ease-out ${
@@ -2053,19 +2091,18 @@ export function App() {
                   <div
                     role="toolbar"
                     aria-label="Controles del lector"
-                    className={`flex w-full items-center justify-between gap-1 border-b border-[var(--border)]/80 bg-[color-mix(in_srgb,var(--bg-surface)_94%,transparent)] px-3 pb-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] shadow-lg backdrop-blur-md ${
+                    className={`reader-focus-toolbar flex w-full items-center justify-between gap-1 px-3 pb-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] ${
                       mobileReaderUiVisible ? 'pointer-events-auto' : 'pointer-events-none'
                     }`}
                   >
-                    <div className="flex items-center gap-1">
+                    <div className="reader-focus-group">
                       <button
                         type="button"
                         onClick={toggleReaderSearch}
                         aria-label="Buscar en el libro"
                         title="Buscar en el libro"
-                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                          showSearchPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                        }`}
+                        data-active={showSearchPopover}
+                        className="reader-focus-btn"
                       >
                         <SimpleIcon name="search" />
                       </button>
@@ -2079,13 +2116,12 @@ export function App() {
                         }}
                         aria-label="Diseño del lector"
                         title="Diseño del lector"
-                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                          showDesignPopover ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                        }`}
+                        data-active={showDesignPopover}
+                        className="reader-focus-btn"
                       >
                         <SimpleIcon name="Aa" />
                       </button>
-                                            <button
+                      <button
                         type="button"
                         onClick={() => {
                           setShowDesignPopover(false);
@@ -2094,11 +2130,10 @@ export function App() {
                           setAnnotationMenu((m) => ({ ...m, open: false }));
                           setShowTocPanel((v) => !v);
                         }}
-                        aria-label="?ndice"
-                        title="?ndice"
-                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                          showTocPanel ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                        }`}
+                        aria-label="Índice"
+                        title="Índice"
+                        data-active={showTocPanel}
+                        className="reader-focus-btn"
                       >
                         <SimpleIcon name="toc" />
                       </button>
@@ -2113,9 +2148,8 @@ export function App() {
                         }}
                         aria-label="Notas y subrayados"
                         title="Notas y subrayados"
-                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                          showNotesPanel ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
-                        }`}
+                        data-active={showNotesPanel}
+                        className="reader-focus-btn"
                       >
                         <SimpleIcon name="edit" />
                       </button>
@@ -2125,7 +2159,7 @@ export function App() {
                       onClick={() => setMobileReaderUiVisible(false)}
                       aria-label="Ocultar controles"
                       title="Ocultar controles"
-                      className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15"
+                      className="reader-focus-btn reader-focus-btn--surface"
                     >
                       <SimpleIcon name="close" />
                     </button>
@@ -2238,7 +2272,6 @@ export function App() {
               <SettingsView
               settingsSection={settingsSection}
               settings={settings}
-              coverSize={coverSize}
               customThemes={activeCustomThemes}
               themeOptions={themeOptions}
               libraryThemeOption={libraryThemeOption}
@@ -2247,8 +2280,6 @@ export function App() {
               syncing={syncing}
               onSelectSection={setSettingsSection}
               onUpdateSettings={setSettings}
-              onImportClick={() => fileInputRef.current?.click()}
-              onCoverSizeChange={setCoverSize}
               onOpenCustomThemeModal={(draft) => {
                 setCustomThemeDraft(draft);
                 setShowCustomThemeModal(true);
@@ -2282,6 +2313,7 @@ export function App() {
               favoriteBooks={favoriteBooks}
               recentlyAddedBooks={recentlyAddedBooks}
               covers={covers}
+              viewMode={viewMode}
               onOpenBook={(book) => void openBook(book)}
               onContextMenu={openLibraryContextMenu}
               onLongPressBook={handleLongPressBook}
@@ -2298,14 +2330,14 @@ export function App() {
               }}
             />
           ) : tab === 'completed' ? (
-            <main className="p-6 pb-28 md:pb-6">
+            <main className="mx-auto w-full max-w-7xl p-4 pb-28 sm:p-6 md:pb-8">
               {visibleBooks.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
+                <div className="rounded-2xl border border-dashed border-[var(--border)]/65 bg-[color-mix(in_srgb,var(--bg-surface)_40%,transparent)] px-6 py-10 text-center text-sm text-[var(--text-muted)] shadow-[0_16px_40px_-34px_rgba(0,0,0,0.75)]">
                   <p>Aún no hay libros marcados como completados.</p>
                   <button
                     type="button"
                     onClick={() => setTab('all')}
-                    className="mt-3 rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-black"
+                    className="mt-4 inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black shadow-[0_10px_24px_-14px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition hover:brightness-105"
                   >
                     Ver todos los libros
                   </button>
@@ -2315,9 +2347,9 @@ export function App() {
               )}
             </main>
           ) : tab === 'shelves' ? (
-            <main className="p-6 pb-28 md:pb-6">
+            <main className="mx-auto w-full max-w-7xl p-4 pb-28 sm:p-6 md:pb-8">
               {renderMobileLibraryFilters(true)}
-              <div className="mb-4 flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:flex-row sm:items-center">
+              <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-surface)_78%,transparent)] p-3 shadow-[0_12px_28px_-24px_rgba(0,0,0,0.7)] sm:flex-row sm:items-center">
                 <input
                   type="text"
                   value={newShelfName}
@@ -2326,12 +2358,12 @@ export function App() {
                     if (e.key === 'Enter') createShelf();
                   }}
                   placeholder="Nueva estantería..."
-                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-app)]/80 px-3 py-2 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
                 />
                 <button
                   type="button"
                   onClick={createShelf}
-                  className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                  className="min-h-11 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black shadow-[0_10px_24px_-14px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition hover:brightness-105"
                 >
                   Crear estantería
                 </button>
@@ -2339,7 +2371,7 @@ export function App() {
               {selectedShelf === 'Todas' ? (
                 <div className="space-y-8">
                   {groupedShelves.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
+                    <div className="rounded-2xl border border-dashed border-[var(--border)]/65 bg-[color-mix(in_srgb,var(--bg-surface)_40%,transparent)] px-6 py-10 text-center text-sm text-[var(--text-muted)] shadow-[0_16px_40px_-34px_rgba(0,0,0,0.75)]">
                       No hay estanterías ni libros para mostrar.
                     </div>
                   ) : (
@@ -2390,17 +2422,17 @@ export function App() {
               )}
             </main>
           ) : (
-            <main className="p-6 pb-28 md:pb-6">
+            <main className="mx-auto w-full max-w-7xl p-4 pb-28 sm:p-6 md:pb-8">
               {renderMobileLibraryFilters()}
               {visibleBooks.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
+                <div className="rounded-2xl border border-dashed border-[var(--border)]/65 bg-[color-mix(in_srgb,var(--bg-surface)_40%,transparent)] px-6 py-10 text-center text-sm text-[var(--text-muted)] shadow-[0_16px_40px_-34px_rgba(0,0,0,0.75)]">
                   {activeBooks.length === 0 ? (
                     <>
                       <p>Tu biblioteca está vacía. Importa tus primeros EPUBs para empezar.</p>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="mt-3 rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-black"
+                        className="mt-4 inline-flex min-h-10 items-center justify-center rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black shadow-[0_10px_24px_-14px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition hover:brightness-105"
                       >
                         Importar EPUBs
                       </button>
@@ -2423,6 +2455,7 @@ export function App() {
           allShelves={allShelves}
           bulkShelfName={bulkShelfName}
           tab={tab}
+          sidebarOffset={focusMode ? 24 : railExpanded ? 256 : 84}
           onSelectAllVisible={() => setSelectedBookIds(visibleBooks.map((b) => b.id))}
           onBulkShelfNameChange={setBulkShelfName}
           onApplyBulkShelf={applyBulkShelf}

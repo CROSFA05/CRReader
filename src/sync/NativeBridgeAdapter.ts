@@ -25,6 +25,13 @@ export interface NativeSyncBridge {
     name?: string;
   }) => Promise<{ dataBase64: string; name: string } | null>;
   openExternalUrl?: (url: string) => void | Promise<void>;
+  isDesktop?: boolean;
+  platform?: string;
+  setWindowChrome?: (options: {
+    color?: string;
+    symbolColor?: string;
+    height?: number;
+  }) => Promise<boolean> | boolean;
 }
 
 declare global {

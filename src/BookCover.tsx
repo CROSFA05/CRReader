@@ -4,6 +4,7 @@ interface BookCoverProps {
   author: string;
   coverUrl?: string;
   className?: string;
+  compact?: boolean;
 }
 
 function hashSeed(input: string): number {
@@ -21,6 +22,7 @@ export function BookCover({
   author,
   coverUrl,
   className = 'aspect-[2/3] w-full',
+  compact = false,
 }: BookCoverProps) {
   const seed = hashSeed(bookHash || title);
   const gradId = `cover-grad-${seed.toString(36)}`;
@@ -39,7 +41,11 @@ export function BookCover({
           className="h-full w-full object-cover"
         />
       ) : (
-        <div className="relative flex h-full w-full flex-col justify-between p-3.5 text-left">
+        <div
+          className={`relative flex h-full w-full flex-col justify-between text-left ${
+            compact ? '' : 'p-3.5'
+          }`}
+        >
           <svg
             viewBox="0 0 240 360"
             aria-hidden="true"
@@ -71,14 +77,24 @@ export function BookCover({
             />
           </svg>
 
-          <div className="relative z-10 text-[10px] font-semibold tracking-widest uppercase text-[var(--accent)]">
-            EPUB
-          </div>
+          {compact ? (
+            <div className="relative z-10 flex h-full w-full items-center justify-center">
+              <span className="text-lg font-semibold text-[var(--text-primary)]">
+                {(title.trim().charAt(0) || '?').toUpperCase()}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="relative z-10 text-[10px] font-semibold tracking-widest uppercase text-[var(--accent)]">
+                EPUB
+              </div>
 
-          <div className="relative z-10">
-            <div className="line-clamp-3 text-sm leading-snug font-semibold">{title}</div>
-            <div className="mt-1.5 line-clamp-1 text-xs text-[var(--text-muted)]">{author}</div>
-          </div>
+              <div className="relative z-10">
+                <div className="line-clamp-3 text-sm leading-snug font-semibold">{title}</div>
+                <div className="mt-1.5 line-clamp-1 text-xs text-[var(--text-muted)]">{author}</div>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -25,7 +25,12 @@ export type IconName =
   | 'sortAsc'
   | 'sortDesc'
   | 'close'
-  | 'sync';
+  | 'sync'
+  | 'grid'
+  | 'list'
+  | 'more'
+  | 'chevron'
+  | 'copy';
 
 export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {
   switch (name) {
@@ -203,6 +208,45 @@ export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; cl
           <path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6M18 3v4h-4M6 21v-4h4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
+    case 'grid':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        </svg>
+      );
+    case 'list':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <path d="M9 6.5h11M9 12h11M9 17.5h11" strokeLinecap="round" />
+          <circle cx="4.5" cy="6.5" r="1.2" fill="currentColor" />
+          <circle cx="4.5" cy="12" r="1.2" fill="currentColor" />
+          <circle cx="4.5" cy="17.5" r="1.2" fill="currentColor" />
+        </svg>
+      );
+    case 'more':
+      return (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </svg>
+      );
+    case 'chevron':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+          <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'copy':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className}>
+          <rect x="9" y="9" width="11" height="11" rx="2.5" />
+          <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" strokeLinecap="round" />
+        </svg>
+      );
   }
 }
 
@@ -244,7 +288,7 @@ export function ToggleRow({
 
 export function MenuCloseButton({
   onClick,
-  label = 'Cerrar men?',
+  label = 'Cerrar menú',
 }: {
   onClick: () => void;
   label?: string;
@@ -254,7 +298,10 @@ export function MenuCloseButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-base font-semibold text-[var(--text-muted)] transition hover:bg-white/10 active:bg-white/15 hover:text-[var(--text-primary)] md:h-7 md:w-7"
-    >X</button>
+      title={label}
+      className="menu-close-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8"
+    >
+      <SimpleIcon name="close" className="h-4 w-4" />
+    </button>
   );
 }

@@ -1,18 +1,357 @@
-import { useRef, type Dispatch, type SetStateAction } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { MENU_SURFACE_CLASS } from '../constants/appConfig';
 import { useModalA11y } from '../hooks/useModalA11y';
+import {
+  contrastLevel,
+  contrastRatio,
+  readableTextColor,
+  type ContrastTone,
+  type ThemeColorKey,
+} from '../themeColors';
 import type { BookRecord, CustomTheme } from '../types';
 import { MenuCloseButton } from './Icons';
+import { ThemeColorPicker } from './ThemeColorPicker';
 
-const THEME_COLOR_FIELDS: Array<[keyof Omit<CustomTheme, 'id' | 'name'>, string]> = [
-  ['bg', 'Fondo app'],
-  ['surface', 'Superficie'],
-  ['card', 'Tarjeta'],
-  ['text', 'Texto'],
-  ['muted', 'Texto tenue'],
-  ['accent', 'Acento'],
-  ['border', 'Borde'],
+interface ThemeColorField {
+  key: ThemeColorKey;
+  label: string;
+  hint: string;
+}
+
+const THEME_COLOR_FIELDS: ThemeColorField[] = [
+  { key: 'bg', label: 'Fondo app', hint: 'Fondo general de la aplicación' },
+  { key: 'surface', label: 'Superficie', hint: 'Barras, paneles y menús' },
+  { key: 'card', label: 'Tarjeta', hint: 'Libros y bloques de contenido' },
+  { key: 'text', label: 'Texto', hint: 'Texto principal' },
+  { key: 'muted', label: 'Texto tenue', hint: 'Texto secundario y ayudas' },
+  { key: 'accent', label: 'Acento', hint: 'Botones, enlaces y selección' },
+  { key: 'border', label: 'Borde', hint: 'Separadores y contornos' },
 ];
+
+const THEME_COLOR_PRESETS: Record<ThemeColorKey, string[]> = {
+  bg: [
+    '#111215',
+    '#141312',
+    '#0f1419',
+    '#0b0c0e',
+    '#161a22',
+    '#15131c',
+    '#171210',
+    '#1d1b18',
+    '#f4f1ea',
+    '#eceae4',
+    '#e7dcc8',
+    '#ffffff',
+  ],
+  surface: [
+    '#17181d',
+    '#1c1a18',
+    '#151e27',
+    '#111317',
+    '#1d222c',
+    '#1c1926',
+    '#201815',
+    '#24211e',
+    '#faf8f4',
+    '#f4f2ed',
+    '#efe6d6',
+    '#ffffff',
+  ],
+  card: [
+    '#1f2128',
+    '#24211e',
+    '#1c2834',
+    '#171a20',
+    '#252c39',
+    '#252133',
+    '#2b201c',
+    '#2b2a27',
+    '#ebe6dc',
+    '#e3e0d8',
+    '#dccdb4',
+    '#f5f5f5',
+  ],
+  text: [
+    '#f0ece4',
+    '#eceff4',
+    '#e8eef4',
+    '#f4ece7',
+    '#efecf9',
+    '#e7e9ee',
+    '#1d1f24',
+    '#211f1c',
+    '#2b2118',
+    '#ffffff',
+    '#111111',
+  ],
+  muted: [
+    '#9f9ca8',
+    '#94a5b6',
+    '#9aa5b8',
+    '#95a89f',
+    '#a49cb8',
+    '#b09f96',
+    '#8d93a1',
+    '#5d626e',
+    '#686259',
+    '#6e5b49',
+  ],
+  accent: [
+    '#e3b362',
+    '#6cb8cf',
+    '#88c0d0',
+    '#7ec49b',
+    '#b89cf5',
+    '#eb9b68',
+    '#9bb4ff',
+    '#ff7a90',
+    '#3d6b8c',
+    '#8c4f27',
+    '#e07a5f',
+    '#81b29a',
+  ],
+  border: [
+    '#2c2f3a',
+    '#342f2a',
+    '#2a3947',
+    '#242933',
+    '#333c4d',
+    '#352f47',
+    '#3d2f29',
+    '#45413a',
+    '#d0ccc2',
+    '#dcd5c8',
+    '#cbb99d',
+    '#e5e5e5',
+  ],
+};
+
+type ThemePalette = Pick<CustomTheme, ThemeColorKey>;
+
+const STARTING_PALETTES: Array<{ name: string; colors: ThemePalette }> = [
+  {
+    name: 'Obsidiana',
+    colors: {
+      bg: '#111215',
+      surface: '#17181d',
+      card: '#1f2128',
+      text: '#f0ece4',
+      muted: '#9f9ca8',
+      accent: '#e3b362',
+      border: '#2c2f3a',
+    },
+  },
+  {
+    name: 'Pizarra',
+    colors: {
+      bg: '#10161d',
+      surface: '#151e27',
+      card: '#1c2834',
+      text: '#e8eef4',
+      muted: '#94a5b6',
+      accent: '#6cb8cf',
+      border: '#2a3947',
+    },
+  },
+  {
+    name: 'Bosque',
+    colors: {
+      bg: '#111815',
+      surface: '#16201c',
+      card: '#1d2a25',
+      text: '#e8f0ec',
+      muted: '#95a89f',
+      accent: '#7ec49b',
+      border: '#2b3c35',
+    },
+  },
+  {
+    name: 'Lavanda',
+    colors: {
+      bg: '#15131c',
+      surface: '#1c1926',
+      card: '#252133',
+      text: '#efecf9',
+      muted: '#a49cb8',
+      accent: '#b89cf5',
+      border: '#352f47',
+    },
+  },
+  {
+    name: 'Papel',
+    colors: {
+      bg: '#eceae4',
+      surface: '#f4f2ed',
+      card: '#e3e0d8',
+      text: '#1d1f24',
+      muted: '#5d626e',
+      accent: '#3d6b8c',
+      border: '#d0ccc2',
+    },
+  },
+  {
+    name: 'Sepia',
+    colors: {
+      bg: '#e7dcc8',
+      surface: '#efe6d6',
+      card: '#dccdb4',
+      text: '#2b2118',
+      muted: '#6e5b49',
+      accent: '#8c4f27',
+      border: '#cbb99d',
+    },
+  },
+];
+
+const CONTRAST_TONE_CLASS: Record<ContrastTone, string> = {
+  good: 'bg-emerald-500/10 text-emerald-500',
+  warn: 'bg-amber-500/10 text-amber-500',
+  bad: 'bg-red-500/10 text-red-400',
+};
+
+function ThemePreview({ draft }: { draft: CustomTheme }) {
+  const accentText = readableTextColor(draft.accent);
+  return (
+    <div
+      className="overflow-hidden rounded-xl border shadow-sm"
+      style={{ backgroundColor: draft.bg, borderColor: draft.border }}
+    >
+      <div
+        className="flex items-center justify-between border-b px-3 py-2"
+        style={{ backgroundColor: draft.surface, borderColor: draft.border }}
+      >
+        <span className="text-xs font-semibold" style={{ color: draft.text }}>
+          CRReader
+        </span>
+        <span
+          className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+          style={{ backgroundColor: draft.accent, color: accentText }}
+        >
+          Acento
+        </span>
+      </div>
+      <div className="p-3">
+        <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-3">
+          <div
+            className="flex h-28 flex-col justify-end rounded-lg p-2"
+            style={{
+              background: `linear-gradient(145deg, ${draft.accent}, ${draft.card})`,
+            }}
+          >
+            <span
+              className="text-[9px] font-bold uppercase tracking-wider"
+              style={{ color: readableTextColor(draft.accent) }}
+            >
+              Libro
+            </span>
+          </div>
+          <div
+            className="min-w-0 rounded-lg border p-2.5"
+            style={{ backgroundColor: draft.card, borderColor: draft.border }}
+          >
+            <div
+              className="truncate text-sm font-semibold"
+              style={{ color: draft.text }}
+            >
+              Título de ejemplo
+            </div>
+            <div
+              className="mb-2 truncate text-[10px]"
+              style={{ color: draft.muted }}
+            >
+              Autor · 42% leído
+            </div>
+            <p
+              className="line-clamp-2 text-[11px] leading-relaxed"
+              style={{ color: draft.text }}
+            >
+              Así se verá el texto principal dentro de tus libros y tarjetas.
+            </p>
+            <div className="mt-2.5 flex items-center gap-2">
+              <span
+                className="rounded-md px-2 py-1 text-[10px] font-semibold"
+                style={{ backgroundColor: draft.accent, color: accentText }}
+              >
+                Continuar
+              </span>
+              <span
+                className="rounded-md border px-2 py-1 text-[10px]"
+                style={{ borderColor: draft.border, color: draft.muted }}
+              >
+                Detalles
+              </span>
+            </div>
+          </div>
+        </div>
+        <div
+          className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-2.5 py-2 text-[11px]"
+          style={{ backgroundColor: draft.surface, borderColor: draft.border }}
+        >
+          <span style={{ color: draft.text }}>Texto principal</span>
+          <span style={{ color: draft.muted }}>Texto tenue</span>
+          <span style={{ color: draft.accent }}>Acento</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ThemeContrastHints({ draft }: { draft: CustomTheme }) {
+  const rows = useMemo(
+    () => [
+      { label: 'Texto sobre fondo', fg: draft.text, bg: draft.bg, min: 4.5 },
+      { label: 'Texto sobre tarjeta', fg: draft.text, bg: draft.card, min: 4.5 },
+      { label: 'Texto tenue sobre fondo', fg: draft.muted, bg: draft.bg, min: 4.5 },
+      { label: 'Acento sobre fondo', fg: draft.accent, bg: draft.bg, min: 3 },
+    ],
+    [draft.text, draft.bg, draft.card, draft.muted, draft.accent]
+  );
+  const hasWarnings = rows.some(
+    (row) => contrastRatio(row.fg, row.bg) < row.min
+  );
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-app)] p-3 text-[11px]">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="font-medium text-[var(--text-primary)]">
+          Contraste y legibilidad
+        </span>
+        <span className="text-[10px] text-[var(--text-muted)]">WCAG</span>
+      </div>
+      <div className="space-y-1.5">
+        {rows.map((row) => {
+          const ratio = contrastRatio(row.fg, row.bg);
+          const level = contrastLevel(ratio, row.min);
+          return (
+            <div
+              key={row.label}
+              className="flex items-center justify-between gap-2"
+            >
+              <span className="truncate text-[var(--text-muted)]">
+                {row.label}
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${CONTRAST_TONE_CLASS[level.tone]}`}
+              >
+                {ratio.toFixed(1)}:1 · {level.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {hasWarnings && (
+        <p className="mt-2 text-[10px] leading-relaxed text-[var(--text-muted)]">
+          Ajusta los colores marcados para que el texto se lea con comodidad.
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface CustomThemeModalProps {
   open: boolean;
@@ -30,26 +369,35 @@ export function CustomThemeModal({
   onSave,
 }: CustomThemeModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  useModalA11y(open, onClose, dialogRef);
+  const [activeField, setActiveField] = useState<ThemeColorKey | null>(null);
+  const handleClose = () => {
+    setActiveField(null);
+    onClose();
+  };
+  const handleSave = () => {
+    setActiveField(null);
+    onSave();
+  };
+  useModalA11y(open, handleClose, dialogRef);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={draft.id ? 'Editar tema personalizado' : 'Nuevo tema personalizado'}
         tabIndex={-1}
-        className={`${MENU_SURFACE_CLASS} flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden text-sm`}
+        className={`${MENU_SURFACE_CLASS} flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden text-sm`}
       >
         <div className="flex items-center justify-between border-b border-[var(--border)]/70 p-4 md:p-5">
           <h2 className="text-base font-semibold">
             {draft.id ? 'Editar tema personalizado' : 'Nuevo tema personalizado'}
           </h2>
-          <MenuCloseButton onClick={onClose} label="Cerrar editor de tema" />
+          <MenuCloseButton onClick={handleClose} label="Cerrar editor de tema" />
         </div>
 
-        <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4 text-xs md:p-5">
+        <div className="no-scrollbar flex-1 space-y-4 overflow-y-auto p-4 text-xs md:p-5">
           <div>
             <label className="mb-1 block text-[var(--text-muted)]">Nombre</label>
             <input
@@ -61,36 +409,139 @@ export function CustomThemeModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            {THEME_COLOR_FIELDS.map(([key, label]) => (
-              <label
-                key={key}
-                className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-2.5 py-1.5"
-              >
-                <span className="text-[var(--text-muted)]">{label}</span>
-                <input
-                  type="color"
-                  value={draft[key]}
-                  onChange={(e) => onChangeDraft((d) => ({ ...d, [key]: e.target.value }))}
-                  className="h-6 w-8 cursor-pointer border-0 bg-transparent"
-                />
-              </label>
-            ))}
+          <div className="grid gap-5 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
+            <div className="space-y-4 md:order-1">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    Paletas de inicio
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    Toca para aplicar
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {STARTING_PALETTES.map((palette) => (
+                    <button
+                      key={palette.name}
+                      type="button"
+                      onClick={() =>
+                        onChangeDraft((d) => ({ ...d, ...palette.colors }))
+                      }
+                      className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] transition hover:border-[var(--accent)]/60 md:min-h-9"
+                    >
+                      <span className="flex -space-x-1">
+                        <span
+                          className="h-4 w-4 rounded-full border border-black/20"
+                          style={{ backgroundColor: palette.colors.bg }}
+                        />
+                        <span
+                          className="h-4 w-4 rounded-full border border-black/20"
+                          style={{ backgroundColor: palette.colors.card }}
+                        />
+                        <span
+                          className="h-4 w-4 rounded-full border border-black/20"
+                          style={{ backgroundColor: palette.colors.accent }}
+                        />
+                      </span>
+                      {palette.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-[11px] text-[var(--text-muted)]">
+                  Colores del tema
+                </div>
+                <div className="space-y-2">
+                  {THEME_COLOR_FIELDS.map(({ key, label, hint }) => {
+                    const active = activeField === key;
+                    return (
+                      <div key={key}>
+                        <button
+                          type="button"
+                          aria-expanded={active}
+                          onClick={() =>
+                            setActiveField((current) =>
+                              current === key ? null : key
+                            )
+                          }
+                          className={`flex min-h-12 w-full items-center gap-3 rounded-lg border px-2.5 py-2 text-left transition ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/10'
+                              : 'border-[var(--border)] bg-[var(--bg-app)] hover:border-[var(--accent)]/50'
+                          }`}
+                        >
+                          <span
+                            className="h-8 w-8 shrink-0 rounded-lg border border-black/25 shadow-inner"
+                            style={{ backgroundColor: draft[key] }}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] font-medium text-[var(--text-primary)]">
+                              {label}
+                            </span>
+                            <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                              {hint}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] uppercase text-[var(--text-muted)]">
+                            {draft[key]}
+                          </span>
+                          <span
+                            className={`shrink-0 text-[10px] text-[var(--text-muted)] transition-transform ${
+                              active ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          >
+                            ▾
+                          </span>
+                        </button>
+                        {active && (
+                          <div className="mt-2">
+                            <ThemeColorPicker
+                              label={label}
+                              value={draft[key]}
+                              presets={THEME_COLOR_PRESETS[key]}
+                              onChange={(value) =>
+                                onChangeDraft((d) => ({ ...d, [key]: value }))
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3 md:order-2 md:sticky md:top-0 md:self-start">
+              <div>
+                <div className="mb-1.5 text-[11px] text-[var(--text-muted)]">
+                  Vista previa en vivo
+                </div>
+                <ThemePreview draft={draft} />
+              </div>
+              <ThemeContrastHints draft={draft} />
+            </div>
           </div>
         </div>
 
         <div className="flex justify-end gap-2 border-t border-[var(--border)]/70 p-4 md:p-5">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-lg border border-[var(--border)] px-4 py-2 hover:bg-white/5"
           >
             Cancelar
           </button>
           <button
             type="button"
-            onClick={onSave}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-black"
+            onClick={handleSave}
+            disabled={!draft.name.trim()}
+            title={!draft.name.trim() ? 'Escribe un nombre para el tema' : undefined}
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 font-semibold text-black transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             Guardar tema
           </button>
@@ -121,7 +572,7 @@ export function CantookModal({
   useModalA11y(open, onClose, dialogRef);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"
@@ -201,7 +652,7 @@ export function EditBookModal({
   useModalA11y(Boolean(book), onClose, dialogRef);
   if (!book) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"
@@ -330,7 +781,7 @@ export function BookInfoModal({
   if (!book) return null;
   const description = book.description?.trim() ? plainTextDescription(book.description) : '';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"

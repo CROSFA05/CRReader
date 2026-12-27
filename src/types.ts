@@ -28,6 +28,7 @@ export type SortField =
   | 'author'
   | 'progress';
 export type SortDirection = 'asc' | 'desc';
+export type LibraryViewMode = 'grid' | 'list';
 export type FlowMode = 'paginated' | 'scroll';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';

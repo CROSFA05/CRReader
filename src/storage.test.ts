@@ -3,9 +3,12 @@ import {
   STORAGE_SCHEMA_KEY,
   STORAGE_SCHEMA_VERSION,
   loadBooksFromStorage,
+  loadLibraryViewModePreference,
   loadShelfRecordsFromStorage,
   mergeBackupState,
+  parseBackupPayload,
   runStorageMigrations,
+  saveLibraryViewModePreference,
   type StorageLike,
 } from './storage';
 import type { BookRecord } from './types';
@@ -187,5 +190,36 @@ describe('migraciones de almacenamiento', () => {
     );
     expect(merged.books).toHaveLength(1);
     expect(merged.books[0]!.bookHash).toBe('hash-real');
+  });
+
+  it('persiste la vista de biblioteca y valida el valor en respaldos', () => {
+    const storage = new MemoryStorage();
+    const previous = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: storage,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(loadLibraryViewModePreference('grid')).toBe('grid');
+      saveLibraryViewModePreference('list');
+      expect(loadLibraryViewModePreference('grid')).toBe('list');
+      storage.setItem('crreader.crreader.viewMode.v1', JSON.stringify('mosaic'));
+      expect(loadLibraryViewModePreference('grid')).toBe('grid');
+      expect(loadLibraryViewModePreference('list')).toBe('list');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: previous,
+        configurable: true,
+        writable: true,
+      });
+    }
+
+    expect(parseBackupPayload(JSON.stringify({ version: 3, viewMode: 'list' }))?.viewMode).toBe(
+      'list'
+    );
+    expect(
+      parseBackupPayload(JSON.stringify({ version: 3, viewMode: 'invalida' }))?.viewMode
+    ).toBeUndefined();
   });
 });

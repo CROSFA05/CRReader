@@ -1,4 +1,5 @@
 import { MENU_SURFACE_CLASS } from '../constants/appConfig';
+import type { CSSProperties } from 'react';
 import type { LibraryTab } from '../types';
 
 interface BulkSelectionBarProps {
@@ -6,6 +7,7 @@ interface BulkSelectionBarProps {
   allShelves: string[];
   bulkShelfName: string;
   tab: LibraryTab;
+  sidebarOffset?: number;
   onSelectAllVisible: () => void;
   onBulkShelfNameChange: (value: string) => void;
   onApplyBulkShelf: (shelf: string, mode: 'add' | 'remove') => void;
@@ -20,6 +22,7 @@ export function BulkSelectionBar({
   allShelves,
   bulkShelfName,
   tab,
+  sidebarOffset = 84,
   onSelectAllVisible,
   onBulkShelfNameChange,
   onApplyBulkShelf,
@@ -30,7 +33,8 @@ export function BulkSelectionBar({
 }: BulkSelectionBarProps) {
   return (
     <div
-           className={`${MENU_SURFACE_CLASS} fixed right-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 z-40 flex flex-nowrap items-center justify-between gap-3 overflow-x-auto px-4 py-3 text-xs md:right-6 md:bottom-5 md:left-20 md:flex-wrap md:overflow-visible`}
+      style={{ '--bulk-left': `${sidebarOffset}px` } as CSSProperties}
+      className={`${MENU_SURFACE_CLASS} fixed right-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 z-40 flex flex-nowrap items-center justify-between gap-3 overflow-x-auto px-4 py-3 text-xs transition-[left] duration-150 md:right-6 md:bottom-5 md:left-[var(--bulk-left)] md:flex-wrap md:overflow-visible`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-[var(--accent)]">

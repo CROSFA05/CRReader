@@ -13,6 +13,7 @@ import type {
   CustomTheme,
   ReaderTypography,
   ShelfRecord,
+  LibraryViewMode,
   SortDirection,
   SyncedThemePrefs,
   ThemeId,
@@ -41,6 +42,7 @@ const KEYS = {
   lastSyncAt: 'crreader.crreader.lastSyncAt.v1',
   typography: 'crreader.crreader.typography.v1',
   coverSize: 'crreader.crreader.coverSize.v1',
+  viewMode: 'crreader.crreader.viewMode.v1',
   sortBy: 'crreader.crreader.sortBy.v1',
   sortDir: 'crreader.crreader.sortDir.v1',
   selectedShelf: 'crreader.crreader.selectedShelf.v1',
@@ -58,6 +60,7 @@ export interface BackupPayload {
   exportedAt: string;
   settings?: Record<string, unknown>;
   coverSize?: string;
+  viewMode?: LibraryViewMode;
   libraryTheme?: string;
   readerTheme?: string;
   readerFollowLibrary?: boolean;
@@ -323,6 +326,17 @@ export function saveCoverSizePreference<T extends string>(value: T): void {
   writeJson(KEYS.coverSize, value);
 }
 
+export function loadLibraryViewModePreference(
+  fallback: LibraryViewMode = 'grid'
+): LibraryViewMode {
+  const value = readJson<unknown>(KEYS.viewMode, fallback);
+  return value === 'grid' || value === 'list' ? value : fallback;
+}
+
+export function saveLibraryViewModePreference(value: LibraryViewMode): void {
+  writeJson(KEYS.viewMode, value);
+}
+
 export function loadSortPreference<T extends string>(fallback: T): T {
   const value = readJson<T>(KEYS.sortBy, fallback);
   return value && typeof value === 'string' ? value : fallback;
@@ -379,6 +393,8 @@ if (version > 3) {
           ? (parsed.settings as Record<string, unknown>)
           : undefined,
       coverSize: typeof parsed.coverSize === 'string' ? parsed.coverSize : undefined,
+      viewMode:
+        parsed.viewMode === 'grid' || parsed.viewMode === 'list' ? parsed.viewMode : undefined,
       libraryTheme: typeof parsed.libraryTheme === 'string' ? parsed.libraryTheme : undefined,
       readerTheme: typeof parsed.readerTheme === 'string' ? parsed.readerTheme : undefined,
       readerFollowLibrary:

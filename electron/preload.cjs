@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('CRReaderNative', {
+  isDesktop: true,
+  platform: process.platform,
+  setWindowChrome: (options) => ipcRenderer.invoke('crreader:window:set-chrome', options),
   pickSyncFile: (options) => ipcRenderer.invoke('crreader:sync:pick', options),
   readSyncFile: () => ipcRenderer.invoke('crreader:sync:read'),
   writeSyncFile: (content) => ipcRenderer.invoke('crreader:sync:write', content),

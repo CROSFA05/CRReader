@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
 import {
   FONT_OPTIONS,
   MENU_SURFACE_CLASS,
@@ -16,7 +16,67 @@ import type {
   SearchEngineId,
   ThemeId,
 } from '../types';
-import { MenuCloseButton } from './Icons';
+import { MenuCloseButton, SimpleIcon } from './Icons';
+
+const PALETTE_ENTRIES = (Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map(
+  (id) => ({ id, ...HIGHLIGHT_PALETTE[id] })
+);
+
+function swatchStyle(hex: string): CSSProperties {
+  return { '--swatch': hex } as CSSProperties;
+}
+
+function noteStyle(hex: string): CSSProperties {
+  return { '--note-color': hex } as CSSProperties;
+}
+
+function rangeStyle(value: number, min: number, max: number): CSSProperties {
+  const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
+  return { '--fill': `${pct}%` } as CSSProperties;
+}
+
+function themeButtonStyle(theme: ThemeOption): CSSProperties | undefined {
+  if (!theme.custom) return undefined;
+  return {
+    '--bg-app': theme.custom.bg,
+    '--bg-surface': theme.custom.surface,
+    '--bg-card': theme.custom.card,
+    '--text-primary': theme.custom.text,
+    '--text-muted': theme.custom.muted,
+    '--accent': theme.custom.accent,
+    '--border': theme.custom.border,
+  } as CSSProperties;
+}
+
+function useClampedMenuPosition<T extends HTMLElement>(
+  ref: RefObject<T | null>,
+  x: number,
+  y: number,
+  open: boolean
+): { x: number; y: number } {
+  const [pos, setPos] = useState({ x, y });
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      const margin = 8;
+      const maxX = Math.max(margin, window.innerWidth - width - margin);
+      const maxY = Math.max(margin, window.innerHeight - height - margin);
+      const nx = Math.max(margin, Math.min(x, maxX));
+      const ny = Math.max(margin, Math.min(y, maxY));
+      setPos((prev) => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }));
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, ref, x, y]);
+
+  return open ? pos : { x, y };
+}
 
 interface ReaderContextMenuProps {
   open: boolean;
@@ -47,73 +107,90 @@ export function ReaderContextMenu({
   onWebSearch,
   onCopy,
 }: ReaderContextMenuProps) {
+  const pos = useClampedMenuPosition(menuRef, x, y, open);
   if (!open) return null;
   return (
     <div
       ref={menuRef}
       onPointerDown={(e) => e.stopPropagation()}
-      style={{ left: x, top: y }}
-      className={`${MENU_SURFACE_CLASS} fixed z-50 w-72 p-2.5 text-xs`}
+      style={{ left: pos.x, top: pos.y }}
+      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu fixed z-50 w-[19rem] max-w-[calc(100vw-1.5rem)] p-3 text-xs`}
     >
-      <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border)]/70 px-2 pb-1.5">
-        <span className="truncate font-semibold text-[var(--text-primary)]">
-          {quote ? `"${quote}"` : 'Acciones del lector'}
+      <div className="reader-menu-header mb-3 border-b border-[var(--border)]/60 pb-2.5">
+        <span className="reader-menu-icon">
+          <SimpleIcon name="edit" className="h-4 w-4" />
         </span>
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">Selección</div>
+          <div className="reader-menu-title truncate">
+            {quote ? 'Acciones del texto' : 'Acciones del lector'}
+          </div>
+        </div>
         <MenuCloseButton onClick={onClose} label="Cerrar menú contextual" />
       </div>
 
-      <div className="mb-1.5 px-2 py-1">
-        <div className="mb-1.5 text-[11px] text-[var(--text-muted)]">Subrayar</div>
+      {quote ? (
+        <div className="reader-quote-card mb-3 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-primary)]">
+          <span className="line-clamp-2">“{quote}”</span>
+        </div>
+      ) : null}
+
+      <div className="mb-2.5">
+        <div className="reader-menu-label mb-1.5 px-0.5">Subrayar</div>
         <div className="grid grid-cols-4 gap-1.5">
-          {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((color) => {
-            const meta = HIGHLIGHT_PALETTE[color];
-            return (
-              <button
-                key={color}
-                type="button"
-                onClick={() => onHighlight(color)}
-                className="flex items-center justify-center gap-1 rounded-md border border-[var(--border)]/70 bg-[var(--bg-card)]/80 py-1.5 text-[11px] font-medium transition hover:border-[var(--accent)]"
-                title={`Subrayar en ${meta.label}`}
-              >
-                <span
-                  className="h-3 w-3 rounded-full border border-black/40"
-                  style={{ backgroundColor: meta.hex }}
-                />
-                <span>{meta.label}</span>
-              </button>
-            );
-          })}
+          {PALETTE_ENTRIES.map((color) => (
+            <button
+              key={color.id}
+              type="button"
+              onClick={() => onHighlight(color.id)}
+              style={swatchStyle(color.hex)}
+              className="reader-color-btn"
+              title={`Subrayar en ${color.label}`}
+            >
+              <span className="reader-color-dot" aria-hidden="true" />
+              <span>{color.label}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="space-y-0.5">
+      <div className="space-y-0.5 border-t border-[var(--border)]/55 pt-2">
         <button
           type="button"
           onClick={onAddNote}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>Agregar nota</span>
-          <span className="text-[11px] text-[var(--text-muted)]">Notas</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="edit" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">Agregar nota</span>
+          <span className="reader-menu-hint">Nota</span>
         </button>
 
         <button
           type="button"
           disabled={!quote}
           onClick={onWebSearch}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:cursor-not-allowed disabled:opacity-45"
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>Buscar en la web</span>
-          <span className="text-[11px] text-[var(--accent)] uppercase">{searchEngine}</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="search" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">Buscar en la web</span>
+          <span className="reader-menu-hint">{searchEngine}</span>
         </button>
 
         <button
           type="button"
           disabled={!quote || !allowCopy}
           onClick={onCopy}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:cursor-not-allowed disabled:opacity-45"
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>Copiar texto</span>
-          <span className="text-[11px] text-[var(--text-muted)]">Ctrl+C</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="copy" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">Copiar texto</span>
+          <span className="reader-menu-kbd hidden sm:inline">Ctrl+C</span>
         </button>
       </div>
     </div>
@@ -153,86 +230,112 @@ export function AnnotationContextMenu({
   onDelete,
   onCopy,
 }: AnnotationContextMenuProps) {
+  const pos = useClampedMenuPosition(menuRef, x, y, open);
   if (!open) return null;
+  const colorMeta = HIGHLIGHT_PALETTE[color] ?? HIGHLIGHT_PALETTE.amber;
   return (
     <div
       ref={menuRef}
       onPointerDown={(e) => e.stopPropagation()}
-      style={{ left: x, top: y }}
-      className={`${MENU_SURFACE_CLASS} fixed z-50 w-72 p-2.5 text-xs`}
+      style={{ left: pos.x, top: pos.y, ...noteStyle(colorMeta.hex) }}
+      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu fixed z-50 w-[19rem] max-w-[calc(100vw-1.5rem)] p-3 text-xs`}
     >
-      <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border)]/70 px-2 pb-1.5">
-        <span className="truncate font-semibold text-[var(--text-primary)]">
-          {quote ? `"${quote}"` : 'Nota / subrayado'}
+      <div className="reader-menu-header mb-3 border-b border-[var(--border)]/60 pb-2.5">
+        <span className="reader-menu-icon">
+          <SimpleIcon name="edit" className="h-4 w-4" />
         </span>
-        <MenuCloseButton onClick={onClose} label="Cerrar men? de nota" />
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">Anotación</div>
+          <div className="reader-menu-title truncate">Nota / subrayado</div>
+        </div>
+        <MenuCloseButton onClick={onClose} label="Cerrar menú de nota" />
       </div>
 
-      {note ? (
-        <div className="mb-2 rounded-md border border-[var(--border)]/60 bg-[var(--bg-card)]/60 px-2 py-1.5 text-[11px] text-[var(--text-muted)]">
-          <div className="mb-0.5 font-medium text-[var(--text-primary)]">Nota</div>
-          <div className="line-clamp-3 whitespace-pre-wrap">{note}</div>
+      {quote ? (
+        <div className="reader-quote-card mb-2.5 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-primary)]">
+          <span className="line-clamp-2">“{quote}”</span>
         </div>
       ) : null}
 
-      <div className="mb-1.5 px-2 py-1">
-        <div className="mb-1.5 text-[11px] text-[var(--text-muted)]">Color</div>
+      {note ? (
+        <div className="mb-2.5 rounded-xl border border-[var(--border)]/60 bg-[var(--bg-card)]/55 px-3 py-2">
+          <div className="reader-menu-label mb-1">Nota</div>
+          <div className="line-clamp-3 whitespace-pre-wrap text-[11.5px] leading-relaxed text-[var(--text-primary)]">
+            {note}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mb-2.5">
+        <div className="reader-menu-label mb-1.5 px-0.5">Color</div>
         <div className="grid grid-cols-4 gap-1.5">
-          {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((c) => {
-            const meta = HIGHLIGHT_PALETTE[c];
-            const selected = c === color;
+          {PALETTE_ENTRIES.map((c) => {
+            const selected = c.id === color;
             return (
               <button
-                key={c}
+                key={c.id}
                 type="button"
-                onClick={() => onChangeColor(c)}
-                className={`flex items-center justify-center gap-1 rounded-md border py-1.5 text-[11px] font-medium transition hover:border-[var(--accent)] ${selected ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)]/70 bg-[var(--bg-card)]/80'}`}
-                title={`Color ${meta.label}`}
+                onClick={() => onChangeColor(c.id)}
+                style={swatchStyle(c.hex)}
+                className={`reader-color-btn ${selected ? 'is-active' : ''}`}
+                title={`Color ${c.label}`}
+                aria-pressed={selected}
               >
-                <span
-                  className="h-3 w-3 rounded-full border border-black/40"
-                  style={{ backgroundColor: meta.hex }}
-                />
-                <span>{meta.label}</span>
+                <span className="reader-color-dot" aria-hidden="true" />
+                <span>{c.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="space-y-0.5">
+      <div className="space-y-0.5 border-t border-[var(--border)]/55 pt-2">
         <button
           type="button"
           onClick={onEditNote}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>{note ? 'Editar nota' : 'Agregar nota'}</span>
-          <span className="text-[11px] text-[var(--text-muted)]">Nota</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="edit" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">
+            {note ? 'Editar nota' : 'Agregar nota'}
+          </span>
+          <span className="reader-menu-hint">Nota</span>
         </button>
         <button
           type="button"
           onClick={onExpand}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>Ver en grande</span>
-          <span className="text-[11px] text-[var(--text-muted)]">Abrir</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="expand" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">Ver en grande</span>
+          <span className="reader-menu-hint">Abrir</span>
         </button>
         <button
           type="button"
           disabled={!allowCopy || !quote}
           onClick={onCopy}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:cursor-not-allowed disabled:opacity-45"
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>Copiar texto</span>
-          <span className="text-[11px] text-[var(--text-muted)]">Texto</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="copy" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">Copiar texto</span>
+          <span className="reader-menu-kbd hidden sm:inline">Ctrl+C</span>
         </button>
         <button
           type="button"
           onClick={onDelete}
-          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm text-red-400 transition hover:bg-red-500/10 active:bg-red-500/15 md:min-h-0 md:py-2 md:text-xs"
+          className="reader-menu-item reader-menu-item--danger min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
-          <span>Borrar</span>
-          <span className="text-[11px] text-red-400/80">Eliminar</span>
+          <span className="reader-menu-item-icon">
+            <SimpleIcon name="trash" className="h-4 w-4" />
+          </span>
+          <span className="flex-1 text-left text-[13px] font-medium">Borrar</span>
+          <span className="reader-menu-hint">Eliminar</span>
         </button>
       </div>
     </div>
@@ -241,8 +344,8 @@ export function AnnotationContextMenu({
 
 function SheetHandle() {
   return (
-    <div className="mb-1 flex h-7 items-center justify-center md:hidden">
-      <div className="h-1.5 w-12 rounded-full bg-white/30" />
+    <div className="mb-1 flex h-6 items-center justify-center md:hidden">
+      <div className="h-1.5 w-12 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_22%,transparent)]" />
     </div>
   );
 }
@@ -274,134 +377,126 @@ export function ReaderDesignPopover({
 }: ReaderDesignPopoverProps) {
   if (!open) return null;
 
+  const horizontalMargin = Math.max(
+    10,
+    Math.min(50, Number.isFinite(typography.horizontalMarginPx) ? typography.horizontalMarginPx : 20)
+  );
+  const verticalMargin = Math.max(
+    0,
+    Math.min(60, Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24)
+  );
+
+  const ranges = [
+    {
+      key: 'fontSizePx',
+      label: 'Tamaño de texto',
+      display: `${typography.fontSizePx}px`,
+      min: 14,
+      max: 34,
+      step: 1,
+      value: typography.fontSizePx,
+      onChange: (value: number) =>
+        onTypographyChange((t) => ({ ...t, fontSizePx: value })),
+    },
+    {
+      key: 'lineHeight',
+      label: 'Espaciado de línea',
+      display: typography.lineHeight.toFixed(1),
+      min: 1.3,
+      max: 2.4,
+      step: 0.1,
+      value: typography.lineHeight,
+      onChange: (value: number) =>
+        onTypographyChange((t) => ({ ...t, lineHeight: value })),
+    },
+    {
+      key: 'paragraphGapPx',
+      label: 'Espaciado de párrafo',
+      display: `${typography.paragraphGapPx}px`,
+      min: 6,
+      max: 40,
+      step: 2,
+      value: typography.paragraphGapPx,
+      onChange: (value: number) =>
+        onTypographyChange((t) => ({ ...t, paragraphGapPx: value })),
+    },
+    {
+      key: 'horizontalMarginPx',
+      label: 'Margen horizontal',
+      display: `${horizontalMargin}`,
+      min: 10,
+      max: 50,
+      step: 1,
+      value: horizontalMargin,
+      onChange: (value: number) =>
+        onTypographyChange((t) => ({
+          ...t,
+          horizontalMarginPx: Math.max(10, Math.min(50, value)),
+        })),
+    },
+    {
+      key: 'verticalMarginPx',
+      label: 'Margen vertical',
+      display: `${verticalMargin}`,
+      min: 0,
+      max: 60,
+      step: 1,
+      value: verticalMargin,
+      onChange: (value: number) =>
+        onTypographyChange((t) => ({
+          ...t,
+          verticalMarginPx: Math.max(0, Math.min(60, value)),
+        })),
+    },
+  ];
+
   return (
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} mobile-sheet no-scrollbar fixed inset-x-2 bottom-2 top-auto z-40 max-h-[78vh] overflow-y-auto rounded-2xl px-3 py-4 text-xs md:absolute md:inset-auto md:top-3 md:right-4 md:max-h-[calc(100vh-6rem)] md:w-[300px] md:rounded-xl md:px-4 md:py-5`}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed inset-x-2 bottom-2 top-auto z-40 flex max-h-[82vh] flex-col overflow-hidden rounded-2xl text-xs md:absolute md:inset-auto md:top-3 md:right-4 md:max-h-[calc(100vh-6rem)] md:w-[320px] md:rounded-2xl`}
     >
-      <SheetHandle />
-      <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
-        <div>
-          <div className="text-sm font-semibold">Diseño del lector</div>
-          <div className="text-[11px] text-[var(--text-muted)]">Tipografía, columnas y tema</div>
+      <div className="shrink-0 px-3 pt-2 md:hidden">
+        <SheetHandle />
+      </div>
+      <div className="reader-menu-header shrink-0 border-b border-[var(--border)]/60 px-4 pb-3 pt-1 md:pt-4">
+        <span className="reader-menu-icon">
+          <SimpleIcon name="theme" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">Personalizar</div>
+          <div className="reader-menu-title">Diseño del lector</div>
         </div>
         <MenuCloseButton onClick={onClose} label="Cerrar diseño" />
       </div>
 
-      <div className="space-y-2.5">
-        <div className="space-y-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-2.5">
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[var(--text-muted)]">Tamaño de texto</span>
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {typography.fontSizePx}px
-              </span>
+      <div className="reader-mobile-sheet-scroll flex-1 space-y-3.5 overflow-y-auto px-4 pb-4 pt-3">
+        <div className="space-y-2.5 rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] p-3">
+          {ranges.map((range) => (
+            <div key={range.key}>
+              <div className="mb-0.5 flex items-center justify-between gap-2">
+                <span className="text-[11.5px] text-[var(--text-muted)]">{range.label}</span>
+                <span className="rounded-md bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--accent)]">
+                  {range.display}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={range.min}
+                max={range.max}
+                step={range.step}
+                value={range.value}
+                aria-label={range.label}
+                onChange={(e) => range.onChange(Number(e.target.value))}
+                className="reader-range h-11 w-full md:h-5"
+                style={rangeStyle(range.value, range.min, range.max)}
+              />
             </div>
-            <input
-              type="range"
-              min={14}
-              max={34}
-              value={typography.fontSizePx}
-              onChange={(e) =>
-                onTypographyChange((t) => ({ ...t, fontSizePx: Number(e.target.value) }))
-              }
-              className="h-11 w-full accent-[var(--accent)] md:h-auto"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[var(--text-muted)]">Espaciado de línea</span>
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {typography.lineHeight.toFixed(1)}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={1.3}
-              max={2.4}
-              step={0.1}
-              value={typography.lineHeight}
-              onChange={(e) =>
-                onTypographyChange((t) => ({ ...t, lineHeight: Number(e.target.value) }))
-              }
-              className="h-11 w-full accent-[var(--accent)] md:h-auto"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[var(--text-muted)]">Espaciado de párrafo</span>
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {typography.paragraphGapPx}px
-              </span>
-            </div>
-            <input
-              type="range"
-              min={6}
-              max={40}
-              step={2}
-              value={typography.paragraphGapPx}
-              onChange={(e) =>
-                onTypographyChange((t) => ({ ...t, paragraphGapPx: Number(e.target.value) }))
-              }
-              className="h-11 w-full accent-[var(--accent)] md:h-auto"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[var(--text-muted)]">Margen horizontal</span>
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {typography.horizontalMarginPx}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={10}
-              max={50}
-              step={1}
-              value={Math.max(10, Math.min(50, typography.horizontalMarginPx))}
-              onChange={(e) =>
-                onTypographyChange((t) => ({
-                  ...t,
-                  horizontalMarginPx: Math.max(10, Math.min(50, Number(e.target.value))),
-                }))
-              }
-              className="h-11 w-full accent-[var(--accent)] md:h-auto"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[var(--text-muted)]">Margen vertical</span>
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={60}
-              step={1}
-              value={Math.max(
-                0,
-                Math.min(60, Number.isFinite(typography.verticalMarginPx) ? typography.verticalMarginPx : 24)
-              )}
-              onChange={(e) =>
-                onTypographyChange((t) => ({
-                  ...t,
-                  verticalMarginPx: Math.max(0, Math.min(60, Number(e.target.value))),
-                }))
-              }
-              className="h-11 w-full accent-[var(--accent)] md:h-auto"
-            />
-          </div>
+          ))}
         </div>
 
         <div>
-          <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">Fuente</div>
+          <div className="reader-menu-label mb-1.5 px-0.5">Fuente</div>
           <div className="grid grid-cols-2 gap-1.5">
             {FONT_OPTIONS.map((o) => {
               const active = typography.fontFamily === o.value;
@@ -410,10 +505,10 @@ export function ReaderDesignPopover({
                   key={o.label}
                   type="button"
                   onClick={() => onTypographyChange((t) => ({ ...t, fontFamily: o.value }))}
-                  className={`min-h-11 rounded-lg border px-3 py-2.5 text-left text-sm transition active:bg-white/10 md:min-h-0 md:py-1 md:text-xs ${
-                    active
-                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 font-semibold text-[var(--accent)]'
-                      : 'border-[var(--border)] bg-[var(--bg-card)]/70 hover:bg-white/5'
+                  style={{ fontFamily: o.value }}
+                  aria-pressed={active}
+                  className={`reader-choice-btn min-h-11 rounded-xl border px-3 py-2.5 text-left text-[13px] md:min-h-0 md:py-2 ${
+                    active ? 'is-active' : ''
                   }`}
                 >
                   {o.label}
@@ -424,7 +519,7 @@ export function ReaderDesignPopover({
         </div>
 
         <div>
-          <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">Alineación</div>
+          <div className="reader-menu-label mb-1.5 px-0.5">Alineación</div>
           <div className="grid grid-cols-3 gap-1.5">
             {([
               { id: 'left', label: 'Izquierda' },
@@ -436,11 +531,13 @@ export function ReaderDesignPopover({
                 <button
                   key={o.id}
                   type="button"
-                  onClick={() => onTypographyChange((t) => ({ ...t, textAlign: o.id }))}
-                  className={`min-h-11 rounded-lg border px-2 py-2.5 text-center text-sm transition active:bg-white/10 md:min-h-0 md:py-1 md:text-xs ${
-                    active
-                      ? 'border-[var(--accent)] bg-[var(--accent)]/15 font-semibold text-[var(--accent)]'
-                      : 'border-[var(--border)] bg-[var(--bg-card)]/70 hover:bg-white/5'
+                  onClick={() => {
+                    onTypographyChange((t) => ({ ...t, textAlign: o.id }));
+                    onSettingsChange((s) => ({ ...s, overrideAlignment: true }));
+                  }}
+                  aria-pressed={active}
+                  className={`reader-choice-btn min-h-11 rounded-xl border px-2 py-2.5 text-center text-[12px] md:min-h-0 md:py-2 ${
+                    active ? 'is-active' : ''
                   }`}
                 >
                   {o.label}
@@ -451,129 +548,134 @@ export function ReaderDesignPopover({
         </div>
 
         <div>
-          <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">
-            Temas de página
-          </div>
+          <div className="reader-menu-label mb-1.5 px-0.5">Tema de página</div>
           <div className="grid grid-cols-2 gap-1.5">
-            {themeOptions.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                data-theme-swatch={t.id}
-                onClick={() => onSelectReaderTheme(t.id)}
-                className={`theme-swatch-card min-h-11 rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition active:bg-white/10 md:min-h-0 md:py-1 md:text-xs ${
-                  readerThemeId === t.id
-                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
-                    : 'border-[var(--border)] opacity-85 hover:opacity-100'
-                }`}
-              >
-                {t.name}
-              </button>
-            ))}
+            {themeOptions.map((t) => {
+              const active = readerThemeId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-theme-swatch={t.id}
+                  onClick={() => onSelectReaderTheme(t.id)}
+                  style={themeButtonStyle(t)}
+                  aria-pressed={active}
+                  className={`reader-theme-btn min-h-11 rounded-xl border px-2.5 py-2 text-left text-[12px] font-medium md:min-h-0 ${
+                    active ? 'is-active' : ''
+                  }`}
+                >
+                  <span className="reader-theme-preview" aria-hidden="true">
+                    <span className="reader-theme-preview-dot" />
+                    <span className="reader-theme-preview-lines">
+                      <span />
+                      <span />
+                    </span>
+                  </span>
+                  <span className="truncate">{t.name}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div>
+        <div className="space-y-3">
           <div className="hidden md:block">
-            <div className="rounded-lg bg-white/5 p-1">
-              <div className="grid grid-cols-2 gap-1">
-                <button
-                  type="button"
-                  onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
-                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
-                    typography.columns === 1
-                      ? 'bg-[var(--accent)] text-black'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <span aria-hidden="true" className="h-3 w-2 border border-current" />1 col
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
-                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
-                    typography.columns === 2
-                      ? 'bg-[var(--accent)] text-black'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
-                    <span className="flex-1 border border-current" />
-                    <span className="flex-1 border border-current" />
-                  </span>
-                  2 cols
-                </button>
-              </div>
+            <div className="reader-menu-label mb-1.5 px-0.5">Columnas</div>
+            <div className="reader-segment">
+              <button
+                type="button"
+                onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
+                aria-pressed={typography.columns === 1}
+                className={`reader-segment-btn min-h-11 md:min-h-0 ${
+                  typography.columns === 1 ? 'is-active' : ''
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-2.5 rounded-[2px] border border-current"
+                />
+                1 col
+              </button>
+              <button
+                type="button"
+                onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
+                aria-pressed={typography.columns === 2}
+                className={`reader-segment-btn min-h-11 md:min-h-0 ${
+                  typography.columns === 2 ? 'is-active' : ''
+                }`}
+              >
+                <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
+                  <span className="flex-1 rounded-[1px] border border-current" />
+                  <span className="flex-1 rounded-[1px] border border-current" />
+                </span>
+                2 cols
+              </button>
             </div>
           </div>
 
           <div>
-            <div className="mb-1 text-[11px] font-medium text-[var(--text-muted)]">Modo de lectura</div>
-            <div className="rounded-lg bg-white/5 p-1">
-              <div className="grid grid-cols-2 gap-1">
-                <button
-                  type="button"
-                  onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
-                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
-                    typography.flowMode === 'paginated'
-                      ? 'bg-[var(--accent)] text-black'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Paginado
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
-                  className={`flex min-h-11 items-center justify-center gap-2 rounded-md py-2.5 text-[11px] font-medium transition active:bg-white/10 md:min-h-0 md:py-1 ${
-                    typography.flowMode === 'scroll'
-                      ? 'bg-[var(--accent)] text-black'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Desplazamiento
-                </button>
-              </div>
+            <div className="reader-menu-label mb-1.5 px-0.5">Modo de lectura</div>
+            <div className="reader-segment">
+              <button
+                type="button"
+                onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
+                aria-pressed={typography.flowMode === 'paginated'}
+                className={`reader-segment-btn min-h-11 md:min-h-0 ${
+                  typography.flowMode === 'paginated' ? 'is-active' : ''
+                }`}
+              >
+                Paginado
+              </button>
+              <button
+                type="button"
+                onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
+                aria-pressed={typography.flowMode === 'scroll'}
+                className={`reader-segment-btn min-h-11 md:min-h-0 ${
+                  typography.flowMode === 'scroll' ? 'is-active' : ''
+                }`}
+              >
+                Desplazamiento
+              </button>
             </div>
           </div>
         </div>
 
-        <div className="space-y-2 rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-2.5">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">Pie de página del lector</div>
-          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] p-2.5">
+          <div className="reader-menu-label mb-1 px-1.5">Pie de página del lector</div>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Mostrar pie de página</span>
             <input
               type="checkbox"
               checked={settings.readerShowFooter}
               onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowFooter: e.target.checked }))}
-              className="h-5 w-5 accent-[var(--accent)]"
+              className="reader-switch"
             />
           </label>
-          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Páginas restantes del capítulo</span>
             <input
               type="checkbox"
               checked={settings.footerShowPagesLeft}
               onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPagesLeft: e.target.checked }))}
-              className="h-5 w-5 accent-[var(--accent)]"
+              className="reader-switch"
             />
           </label>
-          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Página actual / total</span>
             <input
               type="checkbox"
               checked={settings.footerShowPageOfTotal}
               onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPageOfTotal: e.target.checked }))}
-              className="h-5 w-5 accent-[var(--accent)]"
+              className="reader-switch"
             />
           </label>
-          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-1 text-sm md:min-h-0 md:text-xs">
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Porcentaje del libro</span>
             <input
               type="checkbox"
               checked={settings.footerShowBookPercent}
               onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookPercent: e.target.checked }))}
-              className="h-5 w-5 accent-[var(--accent)]"
+              className="reader-switch"
             />
           </label>
         </div>
@@ -608,42 +710,82 @@ export function ReaderSearchPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} mobile-sheet fixed right-2 bottom-2 left-2 z-40 max-h-[72vh] overflow-y-auto rounded-2xl p-3 text-xs md:absolute md:top-3 md:right-14 md:bottom-auto md:left-auto md:max-h-none md:w-80 md:overflow-visible md:rounded-xl md:p-3.5`}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[74vh] flex-col overflow-hidden rounded-2xl text-xs md:absolute md:top-3 md:right-14 md:bottom-auto md:left-auto md:max-h-none md:w-[21rem] md:rounded-2xl`}
     >
-      <SheetHandle />
-      <div className="mb-2.5 flex items-center justify-between border-b border-[var(--border)]/70 pb-2">
-        <span className="text-sm font-semibold">Buscar en el libro</span>
+      <div className="shrink-0 px-3 pt-2 md:hidden">
+        <SheetHandle />
+      </div>
+      <div className="reader-menu-header shrink-0 border-b border-[var(--border)]/60 px-4 pb-3 pt-1 md:pt-4">
+        <span className="reader-menu-icon">
+          <SimpleIcon name="search" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">Dentro del libro</div>
+          <div className="reader-menu-title">Buscar en el libro</div>
+        </div>
         <MenuCloseButton onClick={onClose} label="Cerrar búsqueda" />
       </div>
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => onQueryChange(e.target.value)}
-        placeholder="Escribe al menos 2 letras..."
-        className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-3 py-2 text-xs outline-none focus:border-[var(--accent)]"
-      />
-      <div className="no-scrollbar mt-2.5 max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
-        {searching && (
-          <div className="rounded-lg border border-dashed border-[var(--border)] p-3 text-center text-[var(--text-muted)]">
-            Buscando en el libro...
-          </div>
-        )}
-        {!searching && query.trim().length >= 2 && hits.length === 0 && (
-          <div className="rounded-lg border border-dashed border-[var(--border)] p-3 text-center text-[var(--text-muted)]">
-            Sin coincidencias en este libro.
-          </div>
-        )}
-        {hits.map((h, i) => (
-          <button
-            key={`${h.cfi}-${i}`}
-            type="button"
-            onClick={() => onSelectHit(h)}
-            className="block w-full rounded-lg border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-2.5 text-left transition hover:border-[var(--accent)]/60 hover:bg-[var(--bg-card)]"
-          >
-            {h.label && <div className="font-semibold text-[var(--accent)]">{h.label}</div>}
-            <div className="mt-0.5 line-clamp-2 text-[var(--text-muted)]">"{h.excerpt}"</div>
-          </button>
-        ))}
+
+      <div className="flex min-h-0 flex-1 flex-col p-3.5">
+        <div className="relative">
+          <SimpleIcon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Escribe al menos 2 letras..."
+            className="reader-input h-11 w-full py-2 pr-3 pl-9 text-[13px] outline-none md:h-10"
+          />
+        </div>
+
+        <div className="reader-mobile-sheet-scroll mt-3 max-h-[min(17rem,45vh)] space-y-1.5 overflow-y-auto pr-0.5">
+          {searching && (
+            <div className="reader-empty-state">
+              <span
+                aria-hidden="true"
+                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent"
+              />
+              <span>Buscando en el libro...</span>
+            </div>
+          )}
+          {!searching && query.trim().length < 2 && (
+            <div className="reader-empty-state">
+              <SimpleIcon name="search" className="h-6 w-6 opacity-50" />
+              <span>Escribe al menos 2 letras para buscar dentro del libro.</span>
+            </div>
+          )}
+          {!searching && query.trim().length >= 2 && hits.length === 0 && (
+            <div className="reader-empty-state">
+              <SimpleIcon name="search" className="h-6 w-6 opacity-50" />
+              <span>Sin coincidencias en este libro.</span>
+            </div>
+          )}
+          {!searching && hits.length > 0 && (
+            <div className="reader-menu-label px-0.5 pb-0.5">
+              {hits.length} resultado{hits.length === 1 ? '' : 's'}
+            </div>
+          )}
+          {hits.map((h, i) => (
+            <button
+              key={`${h.cfi}-${i}`}
+              type="button"
+              onClick={() => onSelectHit(h)}
+              className="reader-result-card"
+            >
+              {h.label && (
+                <span className="mb-1 inline-flex rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                  {h.label}
+                </span>
+              )}
+              <span className="line-clamp-2 block text-[12px] leading-relaxed text-[var(--text-primary)]">
+                “{h.excerpt}”
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -691,8 +833,8 @@ export function ReaderDrawer({
         chapterIndex,
         label:
           chapterIndex >= 0
-            ? chapterLabelByIndex[chapterIndex] || `Cap?tulo ${chapterIndex + 1}`
-            : 'Sin cap?tulo',
+            ? chapterLabelByIndex[chapterIndex] || `Capítulo ${chapterIndex + 1}`
+            : 'Sin capítulo',
         items,
       }))
       .sort((a, b) => a.chapterIndex - b.chapterIndex);
@@ -705,50 +847,63 @@ export function ReaderDrawer({
     <aside
       ref={drawerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[78vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:bottom-auto md:max-h-[calc(100vh-6rem)] md:w-[350px] md:rounded-xl ${drawerTab === 'notes' ? 'md:left-4 md:right-auto' : 'md:right-4 md:left-auto'}`}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[80vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:bottom-auto md:max-h-[calc(100vh-6rem)] md:w-[360px] md:rounded-2xl ${
+        drawerTab === 'notes' ? 'md:left-4 md:right-auto' : 'md:right-4 md:left-auto'
+      }`}
     >
-      <div className="px-3 pt-2 md:hidden">
+      <div className="shrink-0 px-3 pt-2 md:hidden">
         <SheetHandle />
       </div>
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 px-3 py-2.5">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
-            {drawerTab === 'toc' ? '?ndice' : 'Notas y subrayados'}
+      <div className="reader-menu-header shrink-0 border-b border-[var(--border)]/60 px-4 pb-3 pt-1 md:pt-3.5">
+        <span className="reader-menu-icon">
+          <SimpleIcon name={drawerTab === 'toc' ? 'toc' : 'edit'} className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">
+            {drawerTab === 'toc' ? 'Navegación' : 'Anotaciones'}
           </div>
-          {drawerTab === 'notes' ? (
-            <div className="text-[11px] text-[var(--text-muted)]">{annotations.length} elemento(s)</div>
-          ) : null}
+          <div className="reader-menu-title flex items-center gap-2">
+            <span className="truncate">
+              {drawerTab === 'toc' ? 'Índice' : 'Notas y subrayados'}
+            </span>
+            <span className="reader-count-pill">
+              {drawerTab === 'toc' ? namedChaptersToc.length : annotations.length}
+            </span>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-white/10 hover:text-[var(--text-primary)]"
-          aria-label="Cerrar"
-          title="Cerrar"
-        >
-          <span aria-hidden="true" className="text-lg leading-none">X</span>
-        </button>
+        <MenuCloseButton onClick={onClose} label="Cerrar" />
       </div>
 
-      <div className="no-scrollbar flex-1 overflow-y-auto p-3 [&>*]:min-h-full">
+      <div className="reader-mobile-sheet-scroll flex-1 overflow-y-auto p-2.5">
         {drawerTab === 'toc' && (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {namedChaptersToc.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                No se detectaron cap?tulos nombrados en el ?ndice.
+              <div className="reader-empty-state">
+                <SimpleIcon name="toc" className="h-6 w-6 opacity-50" />
+                <span>No se detectaron capítulos nombrados en el índice.</span>
               </div>
             ) : (
-              namedChaptersToc.map((item) => (
+              namedChaptersToc.map((item, index) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onNavigateToc(item.href)}
-                  className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-[13px]"
+                  className="reader-toc-item min-h-11 md:min-h-0"
                 >
-                  <span className="min-w-0 flex-1">{item.label}</span>
+                  <span className="reader-toc-index" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="min-w-0 flex-1 text-left text-[13px] leading-snug">
+                    {item.label}
+                  </span>
                   {typeof item.page === 'number' ? (
-                    <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)]">p. {item.page}</span>
-                  ) : null}
+                    <span className="reader-toc-page">p. {item.page}</span>
+                  ) : (
+                    <SimpleIcon
+                      name="chevron"
+                      className="h-3.5 w-3.5 shrink-0 opacity-35 transition-all duration-150"
+                    />
+                  )}
                 </button>
               ))
             )}
@@ -756,73 +911,107 @@ export function ReaderDrawer({
         )}
 
         {drawerTab === 'notes' && (
-          <div className="space-y-3">
+          <div className="space-y-2">
             {groups.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                A?n no hay notas en este libro.
+              <div className="reader-empty-state">
+                <SimpleIcon name="edit" className="h-6 w-6 opacity-50" />
+                <span>Aún no hay notas en este libro.</span>
               </div>
             ) : (
               groups.map((group) => {
-                const isOpen = openChapters[group.chapterIndex] ?? group.chapterIndex === currentChapterIndex;
+                const isOpen =
+                  openChapters[group.chapterIndex] ?? group.chapterIndex === currentChapterIndex;
                 return (
-                  <div key={group.chapterIndex} className="rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/40">
+                  <div key={group.chapterIndex} className="reader-note-group">
                     <button
                       type="button"
                       onClick={() =>
                         setOpenChapters((prev) => ({
                           ...prev,
-                          [group.chapterIndex]: !(prev[group.chapterIndex] ?? group.chapterIndex === currentChapterIndex),
+                          [group.chapterIndex]: !(
+                            prev[group.chapterIndex] ??
+                            group.chapterIndex === currentChapterIndex
+                          ),
                         }))
                       }
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+                      className="reader-note-group-btn min-h-11 md:min-h-0"
+                      aria-expanded={isOpen}
                     >
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-primary)]">
+                      <SimpleIcon
+                        name="chevron"
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-90 text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-left text-[12.5px] font-semibold text-[var(--text-primary)]">
                         {group.label}
                       </span>
-                      <span className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-                        <span>{group.items.length}</span>
-                        <span aria-hidden="true" className={`inline-block text-base leading-none transition-transform ${isOpen ? 'rotate-90' : ''}`}>⇝</span>
-                      </span>
+                      <span className="reader-count-pill">{group.items.length}</span>
                     </button>
                     {isOpen ? (
-                      <div className="space-y-2 border-t border-[var(--border)]/60 p-2">
-                        {group.items.map((a) => (
-                          <div
-                            key={a.id}
-                            className="rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/70 p-3 text-xs"
-                          >
-                            <button
-                              type="button"
-                              className="w-full text-left"
-                              onClick={() => onPreviewAnnotation(a)}
-                              title="Ver nota en grande"
+                      <div className="space-y-2 border-t border-[var(--border)]/55 p-2">
+                        {group.items.map((a) => {
+                          const colorHex =
+                            HIGHLIGHT_PALETTE[a.color]?.hex ?? HIGHLIGHT_PALETTE.amber.hex;
+                          return (
+                            <div
+                              key={a.id}
+                              className="reader-note-card"
+                              style={noteStyle(colorHex)}
                             >
-                              {a.quote && (
-                                <p className="border-l-2 border-[var(--accent)] pl-2 text-[var(--text-muted)] italic">
-                                  "{a.quote}"
-                                </p>
-                              )}
-                              {a.note && <p className="mt-1.5 font-medium">{a.note}</p>}
-                              {!a.quote && !a.note && <p className="text-[var(--text-muted)]">Subrayado</p>}
-                            </button>
-                            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                               <button
                                 type="button"
-                                className="min-h-11 px-3 py-2 hover:text-[var(--accent)] active:bg-white/10 md:min-h-0 md:py-1"
-                                onClick={() => onJumpToAnnotation(a)}
+                                className="block w-full text-left"
+                                onClick={() => onPreviewAnnotation(a)}
+                                title="Ver nota en grande"
                               >
-                                Ir
+                                {a.quote && (
+                                  <p className="reader-note-quote line-clamp-3 text-[12px]">
+                                    “{a.quote}”
+                                  </p>
+                                )}
+                                {a.note && (
+                                  <p className="reader-note-body line-clamp-4 whitespace-pre-wrap text-[12.5px]">
+                                    {a.note}
+                                  </p>
+                                )}
+                                {!a.quote && !a.note && (
+                                  <p className="text-xs text-[var(--text-muted)]">Subrayado</p>
+                                )}
                               </button>
-                              <button
-                                type="button"
-                                className="min-h-11 px-3 py-2 hover:text-red-400 active:bg-white/10 md:min-h-0 md:py-1"
-                                onClick={() => onDeleteAnnotation(a)}
-                              >
-                                Borrar
-                              </button>
+                              <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)]/45 pt-1.5">
+                                <span className="flex items-center gap-1.5 text-[10px] font-medium text-[var(--text-muted)]">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: colorHex }}
+                                  />
+                                  {a.note ? 'Nota' : 'Subrayado'}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    className="reader-mini-btn min-h-11 md:min-h-0"
+                                    onClick={() => onJumpToAnnotation(a)}
+                                    title="Ir al texto"
+                                  >
+                                    <SimpleIcon name="chevron" className="h-3 w-3" />
+                                    Ir
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="reader-mini-btn reader-mini-btn--danger min-h-11 md:min-h-0"
+                                    onClick={() => onDeleteAnnotation(a)}
+                                    title="Borrar anotación"
+                                  >
+                                    <SimpleIcon name="trash" className="h-3 w-3" />
+                                    Borrar
+                                  </button>
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : null}
                   </div>

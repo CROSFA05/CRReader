@@ -18,9 +18,11 @@ import * as CFI from './foliate-js/epubcfi.js';
 import './foliate-js/view.js';
 import { makeBook } from './foliate-js/view.js';
 import { Overlayer } from './foliate-js/overlayer.js';
-import { HIGHLIGHT_PALETTE, READER_HIGHLIGHT_CSS, normalizeHighlightColor } from './readerHighlightStyles';
+import { HIGHLIGHT_PALETTE, READER_HIGHLIGHT_CSS, normalizeHighlightColor, resolveHighlightColorName } from './readerHighlightStyles';
+import { enrichTocWithIndex } from './readerToc';
 import { ScrolledReader, type ScrolledReaderHandle } from './ScrolledReader';
 import { openExternalLink } from './externalLinks';
+import { SimpleIcon } from './components/Icons';
 
 export interface TocEntry {
   label: string;
@@ -143,6 +145,60 @@ type FoliateViewLike = HTMLElement & {
 const VALID_HIGHLIGHT_COLORS: HighlightColor[] = ['amber', 'rose', 'mint', 'sky'];
 const MAX_SEARCH_HITS = 40;
 
+interface CssHighlightLike {
+  add: (range: Range) => void;
+  delete: (range: Range) => void;
+}
+
+interface CssHighlightRegistryLike {
+  get: (key: string) => CssHighlightLike | undefined;
+  set: (key: string, value: CssHighlightLike) => void;
+  delete: (key: string) => void;
+}
+
+interface CssHighlightRecord {
+  doc: Document;
+  key: string;
+  range: Range;
+  highlight: CssHighlightLike;
+}
+
+type CssHighlightWindow = Window & {
+  Highlight?: new (...ranges: Range[]) => CssHighlightLike;
+  CSS?: { highlights?: CssHighlightRegistryLike };
+};
+
+function getCssHighlightRegistry(doc: Document | null | undefined): {
+  registry: CssHighlightRegistryLike;
+  HighlightCtor: new (...ranges: Range[]) => CssHighlightLike;
+} | null {
+  const win = doc?.defaultView as CssHighlightWindow | null;
+  const registry = win?.CSS?.highlights;
+  const HighlightCtor = win?.Highlight;
+  if (!win || !registry || typeof HighlightCtor !== 'function') return null;
+  return { registry, HighlightCtor };
+}
+
+function removeCssHighlightRecord(
+  records: Map<string, CssHighlightRecord>,
+  value: string
+) {
+  const record = records.get(value);
+  if (!record) return;
+  records.delete(value);
+  try {
+    record.highlight.delete(record.range);
+    const stillUsed = Array.from(records.values()).some(
+      (item) => item.doc === record.doc && item.key === record.key
+    );
+    if (!stillUsed) {
+      getCssHighlightRegistry(record.doc)?.registry.delete(record.key);
+    }
+  } catch {
+    // The document may already be detached; nothing else to clean up.
+  }
+}
+
 function resolveHighlightColor(color?: HighlightColor | string): HighlightColor {
   if (color && (VALID_HIGHLIGHT_COLORS as string[]).includes(color)) {
     return color as HighlightColor;
@@ -258,6 +314,7 @@ function buildReaderDocumentCss({
     h1, h2, h3, h4, h5, h6 {
       text-align: center !important;
       text-indent: 0 !important;
+      font-weight: 700 !important;
     }
     ${overrideAlignment ? `
     body p, body li, body blockquote, body dd, body dt, body div {
@@ -442,6 +499,11 @@ function applyReaderThemeToDoc(
     }
     body *:not(mark):not([data-cr-highlight="true"]) {
       background-color: transparent !important;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      font-weight: 700 !important;
+      text-align: center !important;
+      text-indent: 0 !important;
     }
     a, a * {
       color: ${accent} !important;
@@ -632,6 +694,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     } | null>(null);
     const docCleanupsRef = useRef<Array<() => void>>([]);
     const appliedHighlightsRef = useRef<Set<string>>(new Set());
+    const paginatedCssHighlightsRef = useRef<Map<string, CssHighlightRecord>>(new Map());
     const searchRunIdRef = useRef<number>(0);
     const scrolledReaderRef = useRef<ScrolledReaderHandle | null>(null);
     const tocMeasureRef = useRef<TocMeasureEntry | null>(null);
@@ -1060,6 +1123,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             return;
           }
           const cfi = (value ?? '').trim();
+          removeCssHighlightRecord(paginatedCssHighlightsRef.current, cfi || value || '');
           if (!isExactRangeCfi(cfi)) return;
           if (viewRef.current?.deleteAnnotation) {
             await viewRef.current.deleteAnnotation({ value: cfi });
@@ -1076,6 +1140,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
     useEffect(() => {
       let cancelled = false;
+      const cssHighlights = paginatedCssHighlightsRef.current;
       appliedHighlightsRef.current.clear();
 
       const viewElement = viewElementRef.current as FoliateViewLike | null;
@@ -1085,13 +1150,55 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       const onDrawAnnotation: EventListener = (event) => {
         const detail = (event as CustomEvent).detail as {
           draw: (func: unknown, opts: unknown) => void;
-          annotation: { color?: string };
+          annotation: { value?: string; color?: string };
+          doc?: Document;
+          range?: Range;
         };
         const contents = viewRef.current?.renderer?.getContents?.() ?? [];
         for (const item of contents) {
           const overlayerSvg = (item as any)?.overlayer?.element as SVGElement | undefined;
           if (overlayerSvg) applyOverlayOpacity(overlayerSvg);
         }
+
+        const cfi = String(detail.annotation?.value ?? '');
+        const doc = detail.doc ?? null;
+        const range = detail.range;
+        const registryInfo = getCssHighlightRegistry(doc);
+        if (
+          registryInfo &&
+          doc &&
+          range &&
+          typeof (range as Range).getClientRects === 'function'
+        ) {
+          try {
+            if (cfi) removeCssHighlightRecord(paginatedCssHighlightsRef.current, cfi);
+            const key = `cr-${resolveHighlightColorName(detail.annotation.color)}`;
+            let highlight = registryInfo.registry.get(key);
+            if (!highlight) {
+              highlight = new registryInfo.HighlightCtor();
+              registryInfo.registry.set(key, highlight);
+            }
+            highlight.add(range);
+            if (cfi) {
+              paginatedCssHighlightsRef.current.set(cfi, {
+                doc,
+                key,
+                range,
+                highlight,
+              });
+            }
+            // Keep an empty overlay group so foliate's overlay hit-testing
+            // still detects taps on highlights and opens the annotation menu.
+            detail.draw(
+              () => doc.createElementNS('http://www.w3.org/2000/svg', 'g'),
+              {}
+            );
+            return;
+          } catch {
+            // Fall back to the SVG overlay below.
+          }
+        }
+
         detail.draw(Overlayer.highlight, {
           color: normalizeHighlightColor(detail.annotation.color),
         });
@@ -1297,23 +1404,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             }
           }
 
-          const enrichToc = (items: TocEntry[]): TocEntry[] =>
-            items.map((item) => {
-              let index = typeof item.index === 'number' ? item.index : undefined;
-              if (index == null && item.href && typeof foliateBook.resolveHref === 'function') {
-                try {
-                  const resolved = foliateBook.resolveHref(item.href);
-                  if (resolved && typeof (resolved as any).index === 'number') index = (resolved as any).index;
-                  else if (Array.isArray(resolved) && typeof resolved[0] === 'number') index = resolved[0];
-                } catch {}
-              }
-              return {
-                ...item,
-                index,
-                subitems: Array.isArray(item.subitems) ? enrichToc(item.subitems) : item.subitems,
-              };
-            });
-          const foliateToc = Array.isArray(foliateBook.toc) ? enrichToc(foliateBook.toc as TocEntry[]) : [];
+          const foliateToc = Array.isArray(foliateBook.toc)
+            ? enrichTocWithIndex(foliateBook.toc as TocEntry[], foliateBook)
+            : [];
           onReadyRef.current?.({
             toc: applyTocPagesByHref(foliateToc, tocPagesByHrefRef.current),
             sectionsCount,
@@ -1332,6 +1425,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
       return () => {
         cancelled = true;
+        cssHighlights.clear();
         searchRunIdRef.current += 1;
         viewElement.removeEventListener('draw-annotation', onDrawAnnotation);
         viewElement.removeEventListener('show-annotation', onShowAnnotation);
@@ -1485,7 +1579,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           measureView.style.width = `${rect.width}px`;
           measureView.style.height = `${rect.height}px`;
 
-          const toc = Array.isArray(foliateBook.toc) ? foliateBook.toc : [];
+          const toc = Array.isArray(foliateBook.toc)
+            ? enrichTocWithIndex(foliateBook.toc as TocEntry[], foliateBook)
+            : [];
           const sectionsCount = Math.max(1, foliateBook.sections?.length ?? 1);
           const renderer = measureView.renderer;
           if (
@@ -2224,8 +2320,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 <button
                   type="button"
                   onClick={onToggleFocusMode}
-                  className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
+                  title="Salir del modo enfoque"
+                  className="reader-focus-exit fixed right-4 bottom-4 z-30"
                 >
+                  <SimpleIcon name="close" className="h-3.5 w-3.5" />
                   Salir de enfoque
                 </button>
               ) : null}

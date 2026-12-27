@@ -19,8 +19,10 @@ import type {
   ThemeId,
 } from './types';
 import type { TocEntry } from './FoliateReaderStage';
+import { enrichTocWithIndex } from './readerToc';
 import { HIGHLIGHT_PALETTE } from './readerHighlightStyles';
 import { openExternalLink } from './externalLinks';
+import { SimpleIcon } from './components/Icons';
 
 export interface ScrolledReaderHandle {
   goTo: (target: string | number) => Promise<void>;
@@ -643,7 +645,13 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const bookLike = book as BookLike | null;
     const sections = useMemo(() => bookLike?.sections ?? [], [bookLike]);
     const sectionsCount = Math.max(1, sections.length);
-    const bookToc = bookLike?.toc;
+    const bookToc = useMemo(
+      () =>
+        Array.isArray(bookLike?.toc)
+          ? enrichTocWithIndex(bookLike.toc, bookLike)
+          : [],
+      [bookLike]
+    );
 
     const [requestedVisibleIndex, setVisibleIndex] = useState(() =>
       Math.max(0, Math.trunc(Number(initialChapterIndex)) || 0)
@@ -881,6 +889,67 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             }
             return resolveUrl(raw, baseHref);
           };
+          const cssUrlPattern = /url\(\s*(['"]?)([^)'"]+?)\1\s*\)/gi;
+          const rewriteCssUrls = async (
+            css: string,
+            baseFile: string
+          ): Promise<string> => {
+            if (!css || !css.includes('url(') || !loadBlob) return css;
+            const matches = Array.from(css.matchAll(cssUrlPattern));
+            if (matches.length === 0) return css;
+            const replacements = await Promise.all(
+              matches.map(async (match) => {
+                const raw = (match[2] ?? '').trim();
+                if (
+                  !raw ||
+                  /^(data:|blob:|https?:|mailto:|#|\/\/)/i.test(raw)
+                ) {
+                  return match[0];
+                }
+                const cleaned = raw.replace(/[?#].*$/, '');
+                if (!cleaned) return match[0];
+                const absHref = safeDecodeURI(resolveUrl(cleaned, baseFile));
+                const item =
+                  manifest.find((m) => m.href === absHref) ??
+                  manifest.find((m) => {
+                    const href = m.href ?? '';
+                    return href !== '' && (absHref.endsWith(href) || href.endsWith(absHref));
+                  });
+                const mediaType = item?.mediaType ?? '';
+                try {
+                  const blob = await Promise.race([
+                    loadBlob(absHref),
+                    new Promise<never>((_, reject) =>
+                      window.setTimeout(
+                        () => reject(new Error('Tiempo agotado cargando recurso CSS')),
+                        4000
+                      )
+                    ),
+                  ]);
+                  if (isStale()) return match[0];
+                  const resolvedBlob =
+                    blob instanceof Blob
+                      ? blob
+                      : new Blob([blob as BlobPart], mediaType ? { type: mediaType } : undefined);
+                  const url = URL.createObjectURL(resolvedBlob);
+                  blobUrls.push(url);
+                  const quote = match[1] || '';
+                  return `url(${quote}${url}${quote})`;
+                } catch (err) {
+                  console.warn('No se pudo cargar recurso CSS', absHref, err);
+                  return match[0];
+                }
+              })
+            );
+            let output = '';
+            let lastIndex = 0;
+            matches.forEach((match, index) => {
+              const start = match.index ?? 0;
+              output += css.slice(lastIndex, start) + replacements[index];
+              lastIndex = start + match[0].length;
+            });
+            return output + css.slice(lastIndex);
+          };
           const imgs = Array.from(doc.querySelectorAll('img, image'));
           for (let i = 0; i < imgs.length; i += 4) {
             if (isStale()) {
@@ -938,6 +1007,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             releaseBlobUrls(blobUrls);
             return null;
           }
+          const styleElements = Array.from(doc.querySelectorAll('style'));
           const links = Array.from(
             doc.querySelectorAll('link[rel~="stylesheet"][href], link[rel="stylesheet"][href]')
           ) as HTMLLinkElement[];
@@ -963,13 +1033,24 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 cssText = await (b as Blob).text();
               }
               if (cssText) {
+                const rewrittenCss = await rewriteCssUrls(cssText, absHref);
                 const styleEl = doc.createElement('style');
-                styleEl.textContent = cssText;
+                styleEl.textContent = rewrittenCss;
                 doc.head?.appendChild(styleEl);
                 link.remove();
               }
             } catch {
             }
+          }
+          for (const styleEl of styleElements) {
+            if (isStale()) {
+              releaseBlobUrls(blobUrls);
+              return null;
+            }
+            const cssText = styleEl.textContent ?? '';
+            if (!cssText) continue;
+            const rewrittenCss = await rewriteCssUrls(cssText, baseHref);
+            if (rewrittenCss !== cssText) styleEl.textContent = rewrittenCss;
           }
 
           if (isStale()) {
@@ -2158,8 +2239,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
               <button
                 type="button"
                 onClick={onToggleFocusMode}
-                className="fixed right-4 bottom-4 z-30 rounded-full border border-[var(--border)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-xs text-[var(--text-muted)] shadow backdrop-blur hover:text-[var(--text-primary)]"
+                title="Salir del modo enfoque"
+                className="reader-focus-exit fixed right-4 bottom-4 z-30"
               >
+                <SimpleIcon name="close" className="h-3.5 w-3.5" />
                 Salir de enfoque
               </button>
             ) : null}
@@ -2253,6 +2336,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           ${settings.overrideAlignment ? `
           .scrolled-section,
           .scrolled-section p,
+          .scrolled-section div,
           .scrolled-section li,
           .scrolled-section blockquote,
           .scrolled-section dd,
@@ -2306,7 +2390,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section img, .scrolled-section svg, .scrolled-section video { display: block; margin: 0.9em auto; }
           .scrolled-section figure { margin: 1em 0; }
           .scrolled-section figcaption { font-size: 0.9em; opacity: 0.8; text-align: center; margin-top: 0.4em; }
-          .scrolled-section mark[data-cr-highlight="true"] { color: inherit !important; border-radius: 2px; padding: 0 1px; }
+          .scrolled-section mark[data-cr-highlight="true"] { color: inherit !important; padding: 0 !important; border-radius: 0 !important; }
         `}</style>
       </div>
     );

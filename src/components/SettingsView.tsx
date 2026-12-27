@@ -2,7 +2,6 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import logoUrl from '../assets/logo.png';
 import {
   DEFAULT_CUSTOM_THEME_DRAFT,
-  type CoverSize,
   type SettingsSection,
   type ThemeOption,
 } from '../constants/appConfig';
@@ -18,7 +17,6 @@ import { SimpleIcon, ToggleRow } from './Icons';
 interface SettingsViewProps {
   settingsSection: SettingsSection;
   settings: CRReaderSettings;
-  coverSize: CoverSize;
   customThemes: CustomTheme[];
   themeOptions: ThemeOption[];
   libraryThemeOption: ThemeOption;
@@ -27,8 +25,6 @@ interface SettingsViewProps {
   syncing: boolean;
   onSelectSection: (section: SettingsSection) => void;
   onUpdateSettings: Dispatch<SetStateAction<CRReaderSettings>>;
-  onImportClick: () => void;
-  onCoverSizeChange: (size: CoverSize) => void;
   onOpenCustomThemeModal: (draft: CustomTheme) => void;
   onDeleteCustomTheme: (id: string) => void;
   onLibraryThemeChange: (id: ThemeId) => void;
@@ -59,14 +55,12 @@ const SECTIONS: Array<[SettingsSection, string]> = [
   ['folders', 'Sincronización'],
   ['personalization', 'Personalización'],
   ['backup', 'Respaldo y restauración'],
-  ['experimental', 'Experimental'],
   ['about', 'Acerca de'],
 ];
 
 export function SettingsView({
   settingsSection,
   settings,
-  coverSize,
   customThemes,
   themeOptions,
   libraryThemeOption,
@@ -75,8 +69,6 @@ export function SettingsView({
   syncing,
   onSelectSection,
   onUpdateSettings,
-  onImportClick,
-  onCoverSizeChange,
   onOpenCustomThemeModal,
   onDeleteCustomTheme,
   onLibraryThemeChange,
@@ -103,13 +95,13 @@ export function SettingsView({
   const [mobileShowContent, setMobileShowContent] = useState(false);
 
   return (
-    <div className="flex min-h-full flex-col md:grid md:grid-cols-[230px_1fr]">
+    <div className="mx-auto flex min-h-full w-full max-w-7xl flex-col md:grid md:grid-cols-[260px_minmax(0,1fr)] md:gap-0">
       <aside
-        className={`no-scrollbar border-[var(--border)] bg-[var(--bg-surface)] p-3 text-sm md:block md:border-r ${
+        className={`no-scrollbar border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-surface)_72%,transparent)] p-3 text-sm md:block md:min-h-full md:border-r md:p-4 ${
           mobileShowContent ? 'hidden md:block' : 'block'
         }`}
       >
-        <div className="mb-3 px-2.5 text-base font-semibold">Configuración</div>
+        <div className="mb-3 px-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">Configuración</div>
         {SECTIONS.map(([key, label]) => (
           <button
             key={key}
@@ -131,14 +123,14 @@ export function SettingsView({
       </aside>
 
       <section
-        className={`min-w-0 max-w-3xl p-4 pb-28 md:block md:p-6 md:pb-6 ${
+        className={`min-w-0 max-w-4xl p-4 pb-28 sm:p-6 md:block md:px-8 md:py-7 md:pb-8 ${
           mobileShowContent ? 'block' : 'hidden md:block'
         }`}
       >
         <button
           type="button"
           onClick={() => setMobileShowContent(false)}
-          className="mb-3 flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm text-[var(--text-muted)] transition hover:bg-white/5 active:bg-white/10 hover:text-[var(--text-primary)] md:hidden"
+          className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-surface)_70%,transparent)] px-3 py-2 text-sm text-[var(--text-muted)] transition hover:text-[var(--text-primary)] md:hidden"
         >
           <span aria-hidden="true">←</span>
           <span>Configuración</span>
@@ -154,16 +146,16 @@ export function SettingsView({
               onChange={(v) => onUpdateSettings((s) => ({ ...s, overrideMargins: v }))}
             />
             <ToggleRow
-              title="Anular alineación de texto"
-              description="Fuerza la alineación elegida en el diseño del lector."
-              checked={settings.overrideAlignment}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, overrideAlignment: v }))}
-            />
-            <ToggleRow
               title="Cambio automático a diseño de 1 columna"
               description="En modo vertical cambia automáticamente a 1 columna."
               checked={settings.autoSingleColumnPortrait}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, autoSingleColumnPortrait: v }))}
+            />
+            <ToggleRow
+              title="Partición silábica"
+              description="Mejora el corte de palabras largas."
+              checked={settings.hyphenation}
+              onChange={(v) => onUpdateSettings((s) => ({ ...s, hyphenation: v }))}
             />
             <ToggleRow
               title="Mostrar barra de progreso del libro"
@@ -172,34 +164,10 @@ export function SettingsView({
               onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowProgressBar: v }))}
             />
             <ToggleRow
-              title="Mostrar pie de página"
-              description="Muestra el pie con el capítulo actual y los indicadores de lectura."
-              checked={settings.readerShowFooter}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowFooter: v }))}
-            />
-            <ToggleRow
               title="Mostrar nombre del capítulo en el pie"
               description="Muestra el título del capítulo actual en el pie de página."
               checked={settings.readerShowChapterLabel}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowChapterLabel: v }))}
-            />
-            <ToggleRow
-              title="Barra inferior: página actual / total"
-              description="Muestra Pág. X / Y en el modo paginado."
-              checked={settings.footerShowPageOfTotal}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowPageOfTotal: v }))}
-            />
-            <ToggleRow
-              title="Barra inferior: páginas restantes del capítulo"
-              description="Muestra cuántas páginas faltan para terminar el capítulo."
-              checked={settings.footerShowPagesLeft}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowPagesLeft: v }))}
-            />
-            <ToggleRow
-              title="Barra inferior: porcentaje del libro"
-              description="Muestra el avance porcentual total del EPUB."
-              checked={settings.footerShowBookPercent}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowBookPercent: v }))}
             />
             <ToggleRow
               title="Barra inferior: capítulo actual / total"
@@ -370,7 +338,7 @@ export function SettingsView({
             <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2 text-base font-semibold">Carpeta de EPUBs</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
-                Vincula una carpeta para importar autom?ticamente los EPUBs que tenga dentro al abrir
+                Vincula una carpeta para importar automáticamente los EPUBs que tenga dentro al abrir
                 la app. Los libros ya importados se detectan y no se duplican.
               </p>
 
@@ -389,7 +357,7 @@ export function SettingsView({
 
               {!epubFolderSupported ? (
                 <div className="rounded-lg border border-dashed border-[var(--border)]/70 bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-muted)]">
-                  Esta plataforma no soporta vincular una carpeta autom?ticamente. Puedes importar EPUBs manualmente.
+                  Esta plataforma no soporta vincular una carpeta automáticamente. Puedes importar EPUBs manualmente.
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
@@ -431,21 +399,6 @@ export function SettingsView({
               )}
             </div>
 
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
-              <div className="mb-2 text-base font-semibold">Importar libros</div>
-              <p className="mb-3 text-xs text-[var(--text-muted)]">
-                Importa archivos EPUB a tu biblioteca local. Se guardan en IndexedDB y se
-                sincronizan con el archivo de sincronización al cerrar un libro.
-              </p>
-              <button
-                type="button"
-                onClick={onImportClick}
-                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
-              >
-                Importar EPUBs
-              </button>
-            </div>
-
             <div className="rounded-xl border border-dashed border-[var(--border)]/60 p-4 text-xs text-[var(--text-muted)]">
               <div className="mb-1 font-semibold text-[var(--text-primary)]">Qué se sincroniza</div>
               <ul className="list-inside list-disc space-y-0.5">
@@ -475,25 +428,6 @@ export function SettingsView({
                 + Tema personalizado
               </button>
             </div>
-            <div className="mb-6 hidden items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-sm md:flex">
-              <div>
-                <div className="font-medium">Tamaño de carátulas</div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  Ajusta qué tan grandes se ven las portadas en la biblioteca.
-                </div>
-              </div>
-              <select
-                value={coverSize}
-                onChange={(e) => onCoverSizeChange(e.target.value as CoverSize)}
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5"
-              >
-                <option value="compact">Compacto (S)</option>
-                <option value="normal">Normal (M)</option>
-                <option value="large">Grande (L)</option>
-                <option value="xl">Extra grande (XL)</option>
-              </select>
-            </div>
-
             {customThemes.length > 0 && (
               <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-xs">
                 <div className="mb-2 text-sm font-semibold">Temas personalizados</div>
@@ -638,17 +572,6 @@ export function SettingsView({
             </div>
           </>
         )}
-        {settingsSection === 'experimental' && (
-          <>
-            <h1 className="mb-4 text-xl font-semibold">Experimental</h1>
-            <ToggleRow
-              title="Partición silábica"
-              description="Mejora el corte de palabras largas."
-              checked={settings.hyphenation}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, hyphenation: v }))}
-            />
-          </>
-        )}
         {settingsSection === 'about' && (
           <>
             <h1 className="mb-4 text-xl font-semibold">Acerca de</h1>
@@ -661,7 +584,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 1.2.14</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 1.3.2</div>
                 </div>
               </div>
 
