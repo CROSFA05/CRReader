@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import {
   FONT_OPTIONS,
@@ -113,6 +114,125 @@ export function ReaderContextMenu({
         >
           <span>Copiar texto</span>
           <span className="text-[11px] text-[var(--text-muted)]">Ctrl+C</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface AnnotationContextMenuProps {
+  open: boolean;
+  x: number;
+  y: number;
+  quote: string;
+  note: string;
+  color: HighlightColor;
+  allowCopy: boolean;
+  menuRef: RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+  onChangeColor: (color: HighlightColor) => void;
+  onEditNote: () => void;
+  onExpand: () => void;
+  onDelete: () => void;
+  onCopy: () => void;
+}
+
+export function AnnotationContextMenu({
+  open,
+  x,
+  y,
+  quote,
+  note,
+  color,
+  allowCopy,
+  menuRef,
+  onClose,
+  onChangeColor,
+  onEditNote,
+  onExpand,
+  onDelete,
+  onCopy,
+}: AnnotationContextMenuProps) {
+  if (!open) return null;
+  return (
+    <div
+      ref={menuRef}
+      onPointerDown={(e) => e.stopPropagation()}
+      style={{ left: x, top: y }}
+      className={`${MENU_SURFACE_CLASS} fixed z-50 w-72 p-2.5 text-xs`}
+    >
+      <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border)]/70 px-2 pb-1.5">
+        <span className="truncate font-semibold text-[var(--text-primary)]">
+          {quote ? `"${quote}"` : 'Nota / subrayado'}
+        </span>
+        <MenuCloseButton onClick={onClose} label="Cerrar men? de nota" />
+      </div>
+
+      {note ? (
+        <div className="mb-2 rounded-md border border-[var(--border)]/60 bg-[var(--bg-card)]/60 px-2 py-1.5 text-[11px] text-[var(--text-muted)]">
+          <div className="mb-0.5 font-medium text-[var(--text-primary)]">Nota</div>
+          <div className="line-clamp-3 whitespace-pre-wrap">{note}</div>
+        </div>
+      ) : null}
+
+      <div className="mb-1.5 px-2 py-1">
+        <div className="mb-1.5 text-[11px] text-[var(--text-muted)]">Color</div>
+        <div className="grid grid-cols-4 gap-1.5">
+          {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((c) => {
+            const meta = HIGHLIGHT_PALETTE[c];
+            const selected = c === color;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => onChangeColor(c)}
+                className={`flex items-center justify-center gap-1 rounded-md border py-1.5 text-[11px] font-medium transition hover:border-[var(--accent)] ${selected ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border)]/70 bg-[var(--bg-card)]/80'}`}
+                title={`Color ${meta.label}`}
+              >
+                <span
+                  className="h-3 w-3 rounded-full border border-black/40"
+                  style={{ backgroundColor: meta.hex }}
+                />
+                <span>{meta.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-0.5">
+        <button
+          type="button"
+          onClick={onEditNote}
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
+        >
+          <span>{note ? 'Editar nota' : 'Agregar nota'}</span>
+          <span className="text-[11px] text-[var(--text-muted)]">Nota</span>
+        </button>
+        <button
+          type="button"
+          onClick={onExpand}
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs"
+        >
+          <span>Ver en grande</span>
+          <span className="text-[11px] text-[var(--text-muted)]">Abrir</span>
+        </button>
+        <button
+          type="button"
+          disabled={!allowCopy || !quote}
+          onClick={onCopy}
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-white/10 active:bg-white/15 md:min-h-0 md:py-2 md:text-xs disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <span>Copiar texto</span>
+          <span className="text-[11px] text-[var(--text-muted)]">Texto</span>
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="flex w-full items-center justify-between min-h-11 rounded-lg px-3 py-2.5 text-left text-sm text-red-400 transition hover:bg-red-500/10 active:bg-red-500/15 md:min-h-0 md:py-2 md:text-xs"
+        >
+          <span>Borrar</span>
+          <span className="text-[11px] text-red-400/80">Eliminar</span>
         </button>
       </div>
     </div>
@@ -534,19 +654,14 @@ interface ReaderDrawerProps {
   drawerTab: ReaderDrawerTab;
   namedChaptersToc: Array<{ id: string; label: string; href: string; page?: number }>;
   annotations: AnnotationRecord[];
-  quoteDraft: string;
-  noteDraft: string;
-  noteColor: HighlightColor;
+  currentChapterIndex: number;
+  chapterLabelByIndex: Record<number, string>;
   drawerRef: RefObject<HTMLElement | null>;
   onClose: () => void;
-  onTabChange: (tab: ReaderDrawerTab) => void;
   onNavigateToc: (href: string) => void;
-  onQuoteDraftChange: (value: string) => void;
-  onNoteDraftChange: (value: string) => void;
-  onNoteColorChange: (color: HighlightColor) => void;
-  onSaveNote: () => void;
   onJumpToAnnotation: (ann: AnnotationRecord) => void;
   onDeleteAnnotation: (ann: AnnotationRecord) => void;
+  onPreviewAnnotation: (ann: AnnotationRecord) => void;
 }
 
 export function ReaderDrawer({
@@ -554,53 +669,65 @@ export function ReaderDrawer({
   drawerTab,
   namedChaptersToc,
   annotations,
-  quoteDraft,
-  noteDraft,
-  noteColor,
+  currentChapterIndex,
+  chapterLabelByIndex,
   drawerRef,
   onClose,
-  onTabChange,
   onNavigateToc,
-  onQuoteDraftChange,
-  onNoteDraftChange,
-  onNoteColorChange,
-  onSaveNote,
   onJumpToAnnotation,
   onDeleteAnnotation,
+  onPreviewAnnotation,
 }: ReaderDrawerProps) {
+  const groups = useMemo(() => {
+    const byChapter = new Map<number, AnnotationRecord[]>();
+    for (const ann of annotations) {
+      const idx = Number.isFinite(ann.chapterIndex) ? ann.chapterIndex : -1;
+      const list = byChapter.get(idx) ?? [];
+      list.push(ann);
+      byChapter.set(idx, list);
+    }
+    return Array.from(byChapter.entries())
+      .map(([chapterIndex, items]) => ({
+        chapterIndex,
+        label:
+          chapterIndex >= 0
+            ? chapterLabelByIndex[chapterIndex] || `Cap?tulo ${chapterIndex + 1}`
+            : 'Sin cap?tulo',
+        items,
+      }))
+      .sort((a, b) => a.chapterIndex - b.chapterIndex);
+  }, [annotations, chapterLabelByIndex]);
+
+  const [openChapters, setOpenChapters] = useState<Record<number, boolean>>({});
+
   if (!open) return null;
   return (
     <aside
       ref={drawerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[78vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:right-4 md:bottom-auto md:left-auto md:max-h-[calc(100vh-6rem)] md:w-[350px] md:rounded-xl`}
+      className={`${MENU_SURFACE_CLASS} mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[78vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:bottom-auto md:max-h-[calc(100vh-6rem)] md:w-[350px] md:rounded-xl ${drawerTab === 'notes' ? 'md:left-4 md:right-auto' : 'md:right-4 md:left-auto'}`}
     >
       <div className="px-3 pt-2 md:hidden">
         <SheetHandle />
       </div>
-      <div className="flex items-center gap-2 border-b border-[var(--border)]/70 px-3 py-2.5">
-        <div className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-white/5 p-1 text-xs">
-          {(
-            [
-              ['toc', 'Índice'],
-              ['notes', `Notas (${annotations.length})`],
-            ] as Array<[ReaderDrawerTab, string]>
-          ).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => onTabChange(k)}
-              className={`min-h-11 rounded-md py-2.5 font-medium transition active:bg-white/10 md:min-h-0 md:py-1.5 ${
-                drawerTab === k
-                  ? 'bg-[var(--accent)] font-semibold text-black shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            {drawerTab === 'toc' ? '?ndice' : 'Notas y subrayados'}
+          </div>
+          {drawerTab === 'notes' ? (
+            <div className="text-[11px] text-[var(--text-muted)]">{annotations.length} elemento(s)</div>
+          ) : null}
         </div>
-        <MenuCloseButton onClick={onClose} label="Cerrar índice" />
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-white/10 hover:text-[var(--text-primary)]"
+          aria-label="Cerrar"
+          title="Cerrar"
+        >
+          <span aria-hidden="true" className="text-lg leading-none">X</span>
+        </button>
       </div>
 
       <div className="no-scrollbar flex-1 overflow-y-auto p-3 [&>*]:min-h-full">
@@ -608,7 +735,7 @@ export function ReaderDrawer({
           <div className="space-y-1">
             {namedChaptersToc.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                No se detectaron capítulos nombrados en el índice.
+                No se detectaron cap?tulos nombrados en el ?ndice.
               </div>
             ) : (
               namedChaptersToc.map((item) => (
@@ -630,85 +757,77 @@ export function ReaderDrawer({
 
         {drawerTab === 'notes' && (
           <div className="space-y-3">
-            <div className="space-y-2 rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/80 p-3">
-              <input
-                type="text"
-                value={quoteDraft}
-                onChange={(e) => onQuoteDraftChange(e.target.value)}
-                placeholder="Cita..."
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] px-2.5 py-1.5 text-xs outline-none focus:border-[var(--accent)]"
-              />
-              <textarea
-                rows={2}
-                value={noteDraft}
-                onChange={(e) => onNoteDraftChange(e.target.value)}
-                placeholder="Escribe una nota..."
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-2 text-xs outline-none focus:border-[var(--accent)]"
-              />
-              <div className="flex items-center justify-between pt-0.5">
-                <div className="flex items-center gap-1.5">
-                  {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => onNoteColorChange(c)}
-                      aria-label={`Color ${HIGHLIGHT_PALETTE[c].label}`}
-                      aria-pressed={noteColor === c}
-                      className="flex h-11 w-11 items-center justify-center rounded-full transition active:bg-white/15 md:h-9 md:w-9"
-                    >
-                      <span
-                        className={`block h-5 w-5 rounded-full border border-black/40 transition ${
-                          noteColor === c ? 'scale-110 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: HIGHLIGHT_PALETTE[c].hex }}
-                      />
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={onSaveNote}
-                  className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-black active:opacity-80 md:min-h-0 md:py-1.5 md:text-xs"
-                >
-                  Guardar
-                </button>
-              </div>
-            </div>
-
-            {annotations.length === 0 ? (
+            {groups.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                Aún no hay notas en este libro.
+                A?n no hay notas en este libro.
               </div>
             ) : (
-              annotations.map((a) => (
-                <div
-                  key={a.id}
-                  className="rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/70 p-3 text-xs"
-                >
-                  {a.quote && (
-                    <p className="border-l-2 border-[var(--accent)] pl-2 text-[var(--text-muted)] italic">
-                      "{a.quote}"
-                    </p>
-                  )}
-                  {a.note && <p className="mt-1.5 font-medium">{a.note}</p>}
-                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+              groups.map((group) => {
+                const isOpen = openChapters[group.chapterIndex] ?? group.chapterIndex === currentChapterIndex;
+                return (
+                  <div key={group.chapterIndex} className="rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/40">
                     <button
                       type="button"
-                      className="min-h-11 px-3 py-2 hover:text-[var(--accent)] active:bg-white/10 md:min-h-0 md:py-1"
-                      onClick={() => onJumpToAnnotation(a)}
+                      onClick={() =>
+                        setOpenChapters((prev) => ({
+                          ...prev,
+                          [group.chapterIndex]: !(prev[group.chapterIndex] ?? group.chapterIndex === currentChapterIndex),
+                        }))
+                      }
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
                     >
-                      Ir
+                      <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--text-primary)]">
+                        {group.label}
+                      </span>
+                      <span className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                        <span>{group.items.length}</span>
+                        <span aria-hidden="true" className={`inline-block text-base leading-none transition-transform ${isOpen ? 'rotate-90' : ''}`}>⇝</span>
+                      </span>
                     </button>
-                    <button
-                      type="button"
-                      className="min-h-11 px-3 py-2 hover:text-red-400 active:bg-white/10 md:min-h-0 md:py-1"
-                      onClick={() => onDeleteAnnotation(a)}
-                    >
-                      Borrar
-                    </button>
+                    {isOpen ? (
+                      <div className="space-y-2 border-t border-[var(--border)]/60 p-2">
+                        {group.items.map((a) => (
+                          <div
+                            key={a.id}
+                            className="rounded-xl border border-[var(--border)]/70 bg-[var(--bg-card)]/70 p-3 text-xs"
+                          >
+                            <button
+                              type="button"
+                              className="w-full text-left"
+                              onClick={() => onPreviewAnnotation(a)}
+                              title="Ver nota en grande"
+                            >
+                              {a.quote && (
+                                <p className="border-l-2 border-[var(--accent)] pl-2 text-[var(--text-muted)] italic">
+                                  "{a.quote}"
+                                </p>
+                              )}
+                              {a.note && <p className="mt-1.5 font-medium">{a.note}</p>}
+                              {!a.quote && !a.note && <p className="text-[var(--text-muted)]">Subrayado</p>}
+                            </button>
+                            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                              <button
+                                type="button"
+                                className="min-h-11 px-3 py-2 hover:text-[var(--accent)] active:bg-white/10 md:min-h-0 md:py-1"
+                                onClick={() => onJumpToAnnotation(a)}
+                              >
+                                Ir
+                              </button>
+                              <button
+                                type="button"
+                                className="min-h-11 px-3 py-2 hover:text-red-400 active:bg-white/10 md:min-h-0 md:py-1"
+                                onClick={() => onDeleteAnnotation(a)}
+                              >
+                                Borrar
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

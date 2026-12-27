@@ -80,6 +80,7 @@ export interface FoliateReaderStageProps {
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
   onStagePointerDown?: (centerRatio: number) => void;
   onReaderDocumentInteract?: (centerRatio: number) => void;
+  onAnnotationClick?: (payload: { cfi?: string; annotationId?: string; clientX: number; clientY: number }) => void;
   onContextMenuRequest: (payload: {
     clientX: number;
     clientY: number;
@@ -253,6 +254,10 @@ function buildReaderDocumentCss({
     body, body * {
       color: ${fg} !important;
       line-height: ${typography.lineHeight} !important;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      text-align: center !important;
+      text-indent: 0 !important;
     }
     ${overrideAlignment ? `
     body p, body li, body blockquote, body dd, body dt, body div {
@@ -593,6 +598,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       onReady,
       onStagePointerDown,
       onReaderDocumentInteract,
+      onAnnotationClick,
       onContextMenuRequest,
       onLocationChange,
       onError,
@@ -641,11 +647,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const isScrollModeRef = useRef(false);
     const wasScrollModeRef = useRef(false);
     const isMobileUiRef = useRef(isMobile);
+    const lastAnnotationTapAtRef = useRef(0);
 
     const onReadyRef = useRef(onReady);
     const onLocationChangeRef = useRef(onLocationChange);
     const onContextMenuRequestRef = useRef(onContextMenuRequest);
     const onReaderDocumentInteractRef = useRef(onReaderDocumentInteract);
+    const onAnnotationClickRef = useRef(onAnnotationClick);
     const onErrorRef = useRef(onError);
 
     useEffect(() => {
@@ -668,6 +676,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     useEffect(() => {
       onReaderDocumentInteractRef.current = onReaderDocumentInteract;
     }, [onReaderDocumentInteract]);
+
+    useEffect(() => {
+      onAnnotationClickRef.current = onAnnotationClick;
+    }, [onAnnotationClick]);
     useEffect(() => {
       chapterIndexRef.current = chapterIndex;
     }, [chapterIndex]);
@@ -1089,7 +1101,26 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         const detail = (event as CustomEvent).detail as {
           value?: string;
           range?: Range;
+          index?: number;
         };
+        const frameEl = (viewElement as any)?.renderer?.getContents?.()?.[0]?.doc?.defaultView?.frameElement as HTMLElement | null
+          ?? ((viewElement as any)?.shadowRoot?.querySelector?.('iframe') as HTMLIFrameElement | null)
+          ?? ((viewElement as any)?.querySelector?.('iframe') as HTMLIFrameElement | null);
+        const frameRect = frameEl?.getBoundingClientRect();
+        let clientX = (frameRect?.left ?? 0) + 80;
+        let clientY = (frameRect?.top ?? 0) + 80;
+        if (detail.range) {
+          const r = detail.range.getBoundingClientRect();
+          if (r && (r.width || r.height)) {
+            clientX = (frameRect?.left ?? 0) + r.left + Math.min(r.width / 2, 120);
+            clientY = (frameRect?.top ?? 0) + r.bottom + 8;
+          }
+        }
+        if (detail.value && onAnnotationClickRef.current) {
+          lastAnnotationTapAtRef.current = Date.now();
+          onAnnotationClickRef.current({ cfi: detail.value, clientX, clientY });
+          return;
+        }
         if (detail.value) {
           void viewElement.goTo?.(detail.value);
         } else if (detail.range) {
@@ -1266,7 +1297,23 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             }
           }
 
-          const foliateToc = Array.isArray(foliateBook.toc) ? foliateBook.toc : [];
+          const enrichToc = (items: TocEntry[]): TocEntry[] =>
+            items.map((item) => {
+              let index = typeof item.index === 'number' ? item.index : undefined;
+              if (index == null && item.href && typeof foliateBook.resolveHref === 'function') {
+                try {
+                  const resolved = foliateBook.resolveHref(item.href);
+                  if (resolved && typeof (resolved as any).index === 'number') index = (resolved as any).index;
+                  else if (Array.isArray(resolved) && typeof resolved[0] === 'number') index = resolved[0];
+                } catch {}
+              }
+              return {
+                ...item,
+                index,
+                subitems: Array.isArray(item.subitems) ? enrichToc(item.subitems) : item.subitems,
+              };
+            });
+          const foliateToc = Array.isArray(foliateBook.toc) ? enrichToc(foliateBook.toc as TocEntry[]) : [];
           onReadyRef.current?.({
             toc: applyTocPagesByHref(foliateToc, tocPagesByHrefRef.current),
             sectionsCount,
@@ -1808,6 +1855,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y);
               if (moved >= 14) return;
               if (Date.now() - lastSwipeAt < 450) return;
+              if (Date.now() - lastAnnotationTapAtRef.current < 700) return;
               const sel = doc.getSelection();
               if (sel && !sel.isCollapsed && sel.toString().trim()) return;
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
@@ -2102,6 +2150,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             onReady={handleScrolledReady}
             onLocationChange={handleScrolledLocationChange}
             onContextMenuRequest={onContextMenuRequest}
+            onAnnotationClick={onAnnotationClick}
             onStagePointerDown={onStagePointerDown}
             onReaderDocumentInteract={onReaderDocumentInteract}
           />

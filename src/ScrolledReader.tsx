@@ -65,6 +65,7 @@ export interface ScrolledReaderProps {
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
   onLocationChange: (chapterIndex: number, progressPct: number, cfi: string) => void;
+  onAnnotationClick?: (payload: { cfi?: string; annotationId?: string; clientX: number; clientY: number }) => void;
   onContextMenuRequest: (payload: {
     clientX: number;
     clientY: number;
@@ -633,6 +634,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       onReady,
       onLocationChange,
       onContextMenuRequest,
+      onAnnotationClick,
       onStagePointerDown,
       onReaderDocumentInteract,
     },
@@ -715,6 +717,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const pendingTransitionRef = useRef<1 | -1 | null>(null);
     const pendingCfiRef = useRef('');
     const pendingAnchorRef = useRef<{ fragment: string; index: number } | null>(null);
+    const onAnnotationClickRef = useRef(onAnnotationClick);
+    useEffect(() => { onAnnotationClickRef.current = onAnnotationClick; }, [onAnnotationClick]);
     const initialTargetRef = useRef((initialLocation ?? '').trim());
     const initialTargetAppliedRef = useRef(false);
     const bookGenerationRef = useRef(0);
@@ -1605,6 +1609,24 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     useEffect(() => {
       const content = sectionContentRef.current;
       if (!content) return;
+      const onClick = (ev: MouseEvent) => {
+        const target = ev.target as HTMLElement | null;
+        const mark = target?.closest?.('mark[data-cr-highlight="true"]') as HTMLElement | null;
+        if (!mark) return;
+        const annotationId = mark.getAttribute('data-cr-annotation-id') || undefined;
+        const cfi = mark.getAttribute('data-cr-cfi') || undefined;
+        ev.preventDefault();
+        ev.stopPropagation();
+        (window as any).__crreaderLastSwipeAt = Date.now();
+        onAnnotationClickRef.current?.({ annotationId, cfi, clientX: ev.clientX, clientY: ev.clientY });
+      };
+      content.addEventListener('click', onClick);
+      return () => content.removeEventListener('click', onClick);
+    }, [htmlByIndex, visibleIndex]);
+
+    useEffect(() => {
+      const content = sectionContentRef.current;
+      if (!content) return;
       content.querySelectorAll('mark[data-cr-highlight="true"]').forEach((m) => {
         const parent = m.parentNode;
         if (!parent) return;
@@ -2243,6 +2265,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             margin: 1.35em 0 0.75em !important;
             padding-bottom: 0.18em !important;
             text-indent: 0 !important;
+            text-align: center !important;
             scroll-margin-top: 1rem;
           }
           .scrolled-section > h1:first-child,

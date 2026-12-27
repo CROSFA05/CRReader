@@ -244,7 +244,7 @@ export function ToggleRow({
 
 export function MenuCloseButton({
   onClick,
-  label = 'Cerrar menú',
+  label = 'Cerrar men?',
 }: {
   onClick: () => void;
   label?: string;
@@ -254,9 +254,7 @@ export function MenuCloseButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-xs text-[var(--text-muted)] transition hover:bg-white/10 active:bg-white/15 hover:text-[var(--text-primary)] md:h-7 md:w-7"
-    >
-      ✕
-    </button>
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-base font-semibold text-[var(--text-muted)] transition hover:bg-white/10 active:bg-white/15 hover:text-[var(--text-primary)] md:h-7 md:w-7"
+    >X</button>
   );
 }

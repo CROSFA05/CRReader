@@ -1,4 +1,5 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { HIGHLIGHT_PALETTE } from './readerHighlightStyles';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { BookGrid } from './components/BookGrid';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
@@ -12,6 +13,7 @@ import {
 import { LibrarySidebar } from './components/LibrarySidebar';
 import {
   ReaderContextMenu,
+  AnnotationContextMenu,
   ReaderDesignPopover,
   ReaderDrawer,
   ReaderSearchPopover,
@@ -25,7 +27,7 @@ import {
   NON_CHAPTER_LABELS,
   withTimeout,
   type CoverSize,
-  type ReaderDrawerTab,
+
 } from './constants/appConfig';
 import type {
   FoliateReaderStageHandle,
@@ -278,8 +280,8 @@ export function App() {
 
   const [showDesignPopover, setShowDesignPopover] = useState(false);
   const [showSearchPopover, setShowSearchPopover] = useState(false);
-  const [showDrawer, setShowDrawer] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<ReaderDrawerTab>('toc');
+  const [showTocPanel, setShowTocPanel] = useState(false);
+  const [showNotesPanel, setShowNotesPanel] = useState(false);
   const [readerSearch, setReaderSearch] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
   const [quoteDraft, setQuoteDraft] = useState('');
@@ -290,6 +292,7 @@ export function App() {
     undefined
   );
   const [noteColor, setNoteColor] = useState<HighlightColor>('amber');
+  const [editingAnnotationId, setEditingAnnotationId] = useState('');
 
   const [contextMenu, setContextMenu] = useState({
     open: false,
@@ -301,6 +304,14 @@ export function App() {
     offsetEnd: undefined as number | undefined,
     sectionIndex: 0,
   });
+  const [annotationMenu, setAnnotationMenu] = useState<{
+    open: boolean;
+    x: number;
+    y: number;
+    annotationId: string;
+  }>({ open: false, x: 0, y: 0, annotationId: '' });
+  const [notePreviewId, setNotePreviewId] = useState('');
+  const [noteEditor, setNoteEditor] = useState<{ open: boolean; x: number; y: number }>({ open: false, x: 0, y: 0 });
   const [libraryContextMenu, setLibraryContextMenu] = useState<{
     open: boolean;
     x: number;
@@ -317,7 +328,10 @@ export function App() {
   const searchPanelRef = useRef<HTMLDivElement | null>(null);
   const drawerBtnRef = useRef<HTMLButtonElement | null>(null);
   const drawerAsideRef = useRef<HTMLElement | null>(null);
+  const notesAsideRef = useRef<HTMLElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const annotationMenuRef = useRef<HTMLDivElement | null>(null);
+  const noteEditorRef = useRef<HTMLDivElement | null>(null);
   const libraryContextMenuRef = useRef<HTMLDivElement | null>(null);
   const lastReaderTapRef = useRef(0);
   const openBookRequestRef = useRef(0);
@@ -335,13 +349,18 @@ export function App() {
   const closeReaderMenus = useCallback(() => {
     setShowDesignPopover(false);
     clearReaderSearch();
-    setShowDrawer(false);
+    setShowTocPanel(false);
+    setShowNotesPanel(false);
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+    setAnnotationMenu((m) => (m.open ? { ...m, open: false } : m));
+    setNotePreviewId('');
+    setNoteEditor((m) => ({ ...m, open: false }));
   }, [clearReaderSearch]);
 
   const toggleReaderSearch = useCallback(() => {
     setShowDesignPopover(false);
-    setShowDrawer(false);
+    setShowTocPanel(false);
+    setShowNotesPanel(false);
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
     if (showSearchPopover) {
       clearReaderSearch();
@@ -379,10 +398,10 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!mobileReaderUiVisible || showDesignPopover || showSearchPopover || showDrawer) return;
+    if (!mobileReaderUiVisible || showDesignPopover || showSearchPopover || showTocPanel || showNotesPanel) return;
     const timer = window.setTimeout(() => setMobileReaderUiVisible(false), 5000);
     return () => window.clearTimeout(timer);
-  }, [mobileReaderUiVisible, showDesignPopover, showSearchPopover, showDrawer]);
+  }, [mobileReaderUiVisible, showDesignPopover, showSearchPopover, showTocPanel, showNotesPanel]);
 
   const handleReaderContextMenu = useCallback(
     ({
@@ -435,8 +454,11 @@ export function App() {
 
   useDismissOutside(showDesignPopover, () => setShowDesignPopover(false), designPanelRef, designBtnRef);
   useDismissOutside(showSearchPopover, clearReaderSearch, searchPanelRef, searchBtnRef);
-  useDismissOutside(showDrawer, () => setShowDrawer(false), drawerAsideRef, drawerBtnRef);
+  useDismissOutside(showTocPanel, () => setShowTocPanel(false), drawerAsideRef, drawerBtnRef);
+  useDismissOutside(showNotesPanel, () => setShowNotesPanel(false), notesAsideRef);
   useDismissOutside(contextMenu.open, () => setContextMenu((m) => ({ ...m, open: false })), contextMenuRef);
+  useDismissOutside(annotationMenu.open, () => setAnnotationMenu((m) => ({ ...m, open: false })), annotationMenuRef);
+  useDismissOutside(noteEditor.open, () => setNoteEditor((m) => ({ ...m, open: false })), noteEditorRef);
   useDismissOutside(
     libraryContextMenu.open,
     () => setLibraryContextMenu((m) => ({ ...m, open: false })),
@@ -576,7 +598,7 @@ export function App() {
         setShowMoreMenu(false);
         return true;
       }
-      if (showDesignPopover || showSearchPopover || showDrawer) {
+      if (showDesignPopover || showSearchPopover || showTocPanel || showNotesPanel) {
         closeReaderMenus();
         return true;
       }
@@ -634,6 +656,28 @@ export function App() {
     [activeBooks, activeBookId]
   );
 
+  const handleAnnotationClick = useCallback(
+    ({ cfi, annotationId, clientX, clientY }: { cfi?: string; annotationId?: string; clientX: number; clientY: number }) => {
+      if (!activeBook?.bookHash) return;
+      const ann = [...annotations]
+        .reverse()
+        .find((a) => {
+          if (a.deletedAt || a.bookHash !== activeBook.bookHash) return false;
+          if (annotationId && a.id === annotationId) return true;
+          if (cfi && a.cfi && a.cfi === cfi) return true;
+          return false;
+        });
+      if (!ann) return;
+      const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - 300));
+      const clampedY = Math.max(56, Math.min(clientY, window.innerHeight - 360));
+      setContextMenu((m) => ({ ...m, open: false }));
+      setAnnotationMenu({ open: true, x: clampedX, y: clampedY, annotationId: ann.id });
+    },
+    [activeBook, annotations]
+  );
+
+
+
   const activeAnnotations = useMemo(
     () =>
       activeBook
@@ -643,36 +687,59 @@ export function App() {
   );
 
   const namedChaptersToc = useMemo(() => {
-    const flat: Array<{ label: string; href: string }> = [];
+    const flat: Array<{ label: string; href: string; page?: number; index?: number }> = [];
     const walk = (items: TocEntry[]) => {
       for (const item of items) {
-        if (item?.label && item?.href) flat.push({ label: String(item.label), href: item.href });
+        if (item?.label && item?.href) {
+          flat.push({
+            label: String(item.label),
+            href: item.href,
+            page: typeof (item as any).page === 'number' ? (item as any).page : undefined,
+            index: typeof (item as any).index === 'number' ? (item as any).index : undefined,
+          });
+        }
         if (Array.isArray(item?.subitems)) walk(item.subitems);
       }
     };
     walk(readerToc);
     const seen = new Set<string>();
     return flat
-      .map((item, i) => ({ id: `toc-${i}`, label: (item.label ?? '').trim(), href: item.href, page: typeof (item as any).page === 'number' ? (item as any).page : undefined }))
+      .map((item, i) => ({
+        id: `toc-${i}`,
+        label: (item.label ?? '').trim(),
+        href: item.href,
+        page: item.page,
+        index: item.index,
+      }))
       .filter((item) => {
-        if (!item.label || item.label.length < 2) return false;
+        if (!item.label) return false;
         const normalized = item.label
           .toLowerCase()
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/\s+/g, ' ')
           .trim();
+        if (!normalized) return false;
         if (NON_CHAPTER_LABELS.has(normalized)) return false;
-        if (
-          /^(xhtml|text|ops|oebps|chapter|section)?[-_ ]?\d{1,3}\.(x?html?|xml)$/i.test(normalized)
-        ) {
+        if (/^(xhtml|text|ops|oebps|chapter|section)?[-_ ]?\d{1,3}\.(x?html?|xml)$/i.test(normalized)) {
           return false;
         }
-        if (seen.has(normalized)) return false;
-        seen.add(normalized);
+        const dedupeKey = `${normalized}::${item.href}`;
+        if (seen.has(dedupeKey)) return false;
+        seen.add(dedupeKey);
         return true;
       });
   }, [readerToc]);
+
+  const chapterLabelByIndex = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (const item of namedChaptersToc) {
+      if (typeof item.index === 'number' && Number.isFinite(item.index) && !(item.index in map)) {
+        map[item.index] = item.label;
+      }
+    }
+    return map;
+  }, [namedChaptersToc]);
 
   useEffect(() => {
     const q = readerSearch.trim();
@@ -1220,12 +1287,52 @@ export function App() {
       activeLocationRef.current?.chapterIndex ??
       activeBook.chapterIndex ??
       0;
+
+    if (editingAnnotationId) {
+      setAnnotations((prev) =>
+        prev.map((a) =>
+          a.id === editingAnnotationId
+            ? {
+                ...a,
+                quote: quoteDraft.trim() || a.quote,
+                note: noteDraft.trim(),
+                color: noteColor,
+                chapterIndex: a.chapterIndex ?? chapterIndex,
+                updatedAt: now,
+                deletedAt: undefined,
+              }
+            : a
+        )
+      );
+      const existing = annotations.find((a) => a.id === editingAnnotationId);
+      if (existing?.cfi) {
+        void readerStageRef.current?.removeAnnotation(existing.cfi, existing.id);
+        void readerStageRef.current?.addAnnotation({
+          value: existing.cfi,
+          annotationId: existing.id,
+          color: noteColor,
+          note: noteDraft.trim(),
+          offsetStart: existing.offsetStart,
+          offsetEnd: existing.offsetEnd,
+          chapterIndex: existing.chapterIndex ?? chapterIndex,
+        });
+      }
+      setEditingAnnotationId('');
+      setQuoteDraft('');
+      setNoteDraft('');
+      setNoteTargetCfi('');
+      setNoteTargetOffsetStart(undefined);
+      setNoteTargetOffsetEnd(undefined);
+      setNoteTargetSectionIndex(undefined);
+      return;
+    }
+
     const ann: AnnotationRecord = {
       id: `ann-${Date.now()}`,
       bookHash: activeBook.bookHash,
       chapterIndex,
       cfi,
-      quote: quoteDraft.trim() || `Sección ${chapterIndex + 1}`,
+      quote: quoteDraft.trim() || `Secci?n ${chapterIndex + 1}`,
       note: noteDraft.trim(),
       color: noteColor,
       kind: 'note',
@@ -1418,7 +1525,8 @@ export function App() {
           headerTitle={headerTitle}
           showSearchPopover={showSearchPopover}
           showDesignPopover={showDesignPopover}
-          showDrawer={showDrawer}
+          showDrawer={showTocPanel || showNotesPanel}
+          drawerTab={showNotesPanel ? 'notes' : 'toc'}
           searchOpen={searchOpen}
           searchQuery={searchQuery}
           selectionMode={selectionMode}
@@ -1446,15 +1554,22 @@ export function App() {
           onToggleDesignPopover={() => {
             setShowDesignPopover((v) => !v);
             clearReaderSearch();
-            setShowDrawer(false);
+            setShowTocPanel(false); setShowNotesPanel(false);
             setContextMenu((m) => ({ ...m, open: false }));
           }}
           onToggleDrawer={() => {
-            setDrawerTab('toc');
-            setShowDrawer((v) => !v);
             setShowDesignPopover(false);
             clearReaderSearch();
             setContextMenu((m) => ({ ...m, open: false }));
+            setAnnotationMenu((m) => ({ ...m, open: false }));
+            setShowTocPanel((v) => !v);
+          }}
+          onToggleNotes={() => {
+            setShowDesignPopover(false);
+            clearReaderSearch();
+            setContextMenu((m) => ({ ...m, open: false }));
+            setAnnotationMenu((m) => ({ ...m, open: false }));
+            setShowNotesPanel((v) => !v);
           }}
           onToggleFocusMode={() => {
             closeReaderMenus();
@@ -1586,12 +1701,14 @@ export function App() {
                 onHighlight={applyContextHighlight}
                 onAddNote={() => {
                   setQuoteDraft(contextMenu.quote);
+                  setNoteDraft('');
+                  setEditingAnnotationId('');
+                  setNoteColor('amber');
                   setNoteTargetCfi(contextMenu.cfi);
                   setNoteTargetOffsetStart(contextMenu.offsetStart);
                   setNoteTargetOffsetEnd(contextMenu.offsetEnd);
                   setNoteTargetSectionIndex(contextMenu.sectionIndex);
-                  setDrawerTab('notes');
-                  setShowDrawer(true);
+                  setNoteEditor({ open: true, x: contextMenu.x, y: contextMenu.y });
                   setContextMenu((m) => ({ ...m, open: false }));
                 }}
                 onWebSearch={() => {
@@ -1604,6 +1721,290 @@ export function App() {
                   void copyTextToClipboard(contextMenu.quote);
                   setContextMenu((m) => ({ ...m, open: false }));
                 }}
+              />
+
+              {(() => {
+                const ann = annotationMenu.open
+                  ? annotations.find((a) => a.id === annotationMenu.annotationId && !a.deletedAt) ?? null
+                  : null;
+                if (!annotationMenu.open || !ann) return null;
+                return (
+                  <AnnotationContextMenu
+                    open={annotationMenu.open}
+                    x={annotationMenu.x}
+                    y={annotationMenu.y}
+                    quote={ann.quote}
+                    note={ann.note}
+                    color={ann.color}
+                    allowCopy={typography.allowCopy}
+                    menuRef={annotationMenuRef}
+                    onClose={() => setAnnotationMenu((m) => ({ ...m, open: false }))}
+                    onChangeColor={(color) => {
+                      const now = new Date().toISOString();
+                      setAnnotations((prev) => prev.map((a) => a.id === ann.id ? { ...a, color, updatedAt: now } : a));
+                      void readerStageRef.current?.removeAnnotation(ann.cfi || '', ann.id);
+                      void readerStageRef.current?.addAnnotation({
+                        value: ann.cfi || '',
+                        annotationId: ann.id,
+                        color,
+                        note: ann.note,
+                        offsetStart: ann.offsetStart,
+                        offsetEnd: ann.offsetEnd,
+                        chapterIndex: ann.chapterIndex,
+                      });
+                      setAnnotationMenu((m) => ({ ...m, open: false }));
+                    }}
+                    onEditNote={() => {
+                      setEditingAnnotationId(ann.id);
+                      setQuoteDraft(ann.quote || '');
+                      setNoteDraft(ann.note || '');
+                      setNoteColor(ann.color);
+                      setNoteTargetCfi(ann.cfi || '');
+                      setNoteTargetOffsetStart(ann.offsetStart);
+                      setNoteTargetOffsetEnd(ann.offsetEnd);
+                      setNoteTargetSectionIndex(ann.chapterIndex);
+                      setNoteEditor({ open: true, x: annotationMenu.x, y: annotationMenu.y });
+                      setAnnotationMenu((m) => ({ ...m, open: false }));
+                    }}
+                    onExpand={() => {
+                      setNotePreviewId(ann.id);
+                      setAnnotationMenu((m) => ({ ...m, open: false }));
+                    }}
+                    onDelete={() => {
+                      const now = new Date().toISOString();
+                      setAnnotations((prev) => prev.map((a) => a.id === ann.id ? { ...a, deletedAt: now, updatedAt: now } : a));
+                      void readerStageRef.current?.removeAnnotation(ann.cfi || '', ann.id);
+                      setAnnotationMenu((m) => ({ ...m, open: false }));
+                    }}
+                    onCopy={() => {
+                      if (!ann.quote || !typography.allowCopy) return;
+                      void copyTextToClipboard(ann.quote);
+                      setAnnotationMenu((m) => ({ ...m, open: false }));
+                    }}
+                  />
+                );
+              })()}
+
+              {(() => {
+                const ann = notePreviewId ? annotations.find((a) => a.id === notePreviewId && !a.deletedAt) ?? null : null;
+                if (!ann) return null;
+                return (
+                  <div
+                    className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4"
+                    onPointerDown={(e) => { if (e.target === e.currentTarget) setNotePreviewId(''); }}
+                  >
+                    <div className="w-full max-w-2xl rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-5 shadow-2xl">
+                      <div className="mb-4 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Nota / subrayado</div>
+                          <div className="mt-1 text-sm text-[var(--text-muted)]">Cap?tulo {(ann.chapterIndex ?? 0) + 1}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setNotePreviewId('')}
+                          className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          aria-label="Cerrar"
+                          title="Cerrar"
+                        >
+                          <span aria-hidden="true">X</span>
+                        </button>
+                      </div>
+                      {ann.quote ? (
+                        <div className="mb-4 rounded-xl border-l-4 border-[var(--accent)] bg-[var(--bg-card)]/60 px-4 py-3 text-base leading-relaxed text-[var(--text-primary)]">
+                          "{ann.quote}"
+                        </div>
+                      ) : null}
+                      {ann.note ? (
+                        <div className="whitespace-pre-wrap text-lg leading-relaxed text-[var(--text-primary)]">
+                          {ann.note}
+                        </div>
+                      ) : (
+                        <div className="text-sm text-[var(--text-muted)]">Este subrayado no tiene nota.</div>
+                      )}
+                      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!ann.quote || !typography.allowCopy) return;
+                            void copyTextToClipboard(ann.quote);
+                          }}
+                          disabled={!typography.allowCopy || !ann.quote}
+                          className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-45"
+                        >
+                          Copiar texto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAnnotationId(ann.id);
+                            setQuoteDraft(ann.quote || '');
+                            setNoteDraft(ann.note || '');
+                            setNoteColor(ann.color);
+                            setNoteTargetCfi(ann.cfi || '');
+                            setNoteTargetOffsetStart(ann.offsetStart);
+                            setNoteTargetOffsetEnd(ann.offsetEnd);
+                            setNoteTargetSectionIndex(ann.chapterIndex);
+                            setNoteEditor({ open: true, x: Math.max(12, window.innerWidth / 2 - 160), y: Math.max(80, window.innerHeight / 2 - 120) });
+                            setNotePreviewId('');
+                          }}
+                          className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-black"
+                        >
+                          {ann.note ? 'Editar nota' : 'Agregar nota'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <ReaderDesignPopover
+                open={showDesignPopover && (!focusMode || mobileReaderUiVisible)}
+                typography={typography}
+                settings={settings}
+                themeOptions={themeOptions}
+                readerThemeId={readerThemeOption.id}
+                panelRef={designPanelRef}
+                onClose={() => setShowDesignPopover(false)}
+                onTypographyChange={setTypography}
+                onSettingsChange={setSettings}
+                onSelectReaderTheme={(id) => {
+                  updateReaderFollowLibrary(false);
+                  updateReaderTheme(id);
+                }}
+              />
+
+              <ReaderSearchPopover
+                open={showSearchPopover && (!focusMode || mobileReaderUiVisible)}
+                query={readerSearch}
+                searching={readerSearching}
+                hits={searchHits}
+                panelRef={searchPanelRef}
+                onClose={clearReaderSearch}
+                onQueryChange={handleReaderSearchChange}
+                onSelectHit={async (h) => {
+                  const targetCfi = h.cfi;
+                  const targetSection = h.sectionIndex;
+                  clearReaderSearch();
+                  if (targetCfi) {
+                    await readerStageRef.current?.goTo(targetCfi);
+                  } else if (typeof targetSection === 'number') {
+                    await readerStageRef.current?.goTo(targetSection);
+                  }
+                }}
+              />
+
+              {noteEditor.open ? (
+                <div
+                  ref={noteEditorRef}
+                  className="fixed z-[60] w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 shadow-2xl"
+                  style={{ left: Math.max(12, Math.min(noteEditor.x, window.innerWidth - 340)), top: Math.max(56, Math.min(noteEditor.y, window.innerHeight - 320)) }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">{editingAnnotationId ? 'Editar nota' : 'Nueva nota'}</div>
+                    <button
+                      type="button"
+                      onClick={() => { setNoteEditor((m) => ({ ...m, open: false })); setEditingAnnotationId(''); }}
+                      className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-white/10 hover:text-[var(--text-primary)]"
+                      aria-label="Cerrar"
+                      title="Cerrar"
+                    >X</button>
+                  </div>
+                  {quoteDraft ? (
+                    <div className="mb-2 rounded-md border-l-2 border-[var(--accent)] bg-[var(--bg-card)]/60 px-2 py-1.5 text-xs italic text-[var(--text-muted)] line-clamp-3">
+                      "{quoteDraft}"
+                    </div>
+                  ) : null}
+                  <textarea
+                    rows={3}
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value)}
+                    placeholder="Escribe una nota..."
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-app)] p-2 text-sm outline-none focus:border-[var(--accent)]"
+                    autoFocus
+                  />
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setNoteColor(c)}
+                          aria-label={`Color ${HIGHLIGHT_PALETTE[c].label}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-full"
+                        >
+                          <span
+                            className={`block h-5 w-5 rounded-full border border-black/40 ${noteColor === c ? 'scale-110 ring-2 ring-white' : 'opacity-80'}`}
+                            style={{ backgroundColor: HIGHLIGHT_PALETTE[c].hex }}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { saveNote(); setNoteEditor((m) => ({ ...m, open: false })); }}
+                      className="min-h-9 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-black"
+                    >
+                      Guardar
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              <ReaderDrawer
+                open={showTocPanel && (!focusMode || mobileReaderUiVisible)}
+                drawerTab="toc"
+                namedChaptersToc={namedChaptersToc}
+                annotations={activeAnnotations}
+                currentChapterIndex={activeBook.chapterIndex ?? 0}
+                chapterLabelByIndex={chapterLabelByIndex}
+                drawerRef={drawerAsideRef}
+                onClose={() => setShowTocPanel(false)}
+                onNavigateToc={async (href) => {
+                  await readerStageRef.current?.goTo(href);
+                  setShowTocPanel(false);
+                }}
+                onJumpToAnnotation={async (a) => {
+                  await readerStageRef.current?.goTo(a.cfi || a.chapterIndex);
+                }}
+                onDeleteAnnotation={(a) => {
+                  const now = new Date().toISOString();
+                  setAnnotations((prev) =>
+                    prev.map((x) =>
+                      x.id === a.id ? { ...x, deletedAt: now, updatedAt: now } : x
+                    )
+                  );
+                  void readerStageRef.current?.removeAnnotation(a.cfi || '', a.id);
+                }}
+                onPreviewAnnotation={(a) => setNotePreviewId(a.id)}
+              />
+
+              <ReaderDrawer
+                key={`notes-panel-${showNotesPanel ? 'open' : 'closed'}-${activeBook?.id ?? 'none'}`}
+                open={showNotesPanel && (!focusMode || mobileReaderUiVisible)}
+                drawerTab="notes"
+                namedChaptersToc={namedChaptersToc}
+                annotations={activeAnnotations}
+                currentChapterIndex={activeBook.chapterIndex ?? 0}
+                chapterLabelByIndex={chapterLabelByIndex}
+                drawerRef={notesAsideRef}
+                onClose={() => setShowNotesPanel(false)}
+                onNavigateToc={async (href) => {
+                  await readerStageRef.current?.goTo(href);
+                }}
+                onJumpToAnnotation={async (a) => {
+                  await readerStageRef.current?.goTo(a.cfi || a.chapterIndex);
+                }}
+                onDeleteAnnotation={(a) => {
+                  const now = new Date().toISOString();
+                  setAnnotations((prev) =>
+                    prev.map((x) =>
+                      x.id === a.id ? { ...x, deletedAt: now, updatedAt: now } : x
+                    )
+                  );
+                  void readerStageRef.current?.removeAnnotation(a.cfi || '', a.id);
+                }}
+                onPreviewAnnotation={(a) => setNotePreviewId(a.id)}
               />
 
               <ReaderDesignPopover
@@ -1642,49 +2043,6 @@ export function App() {
                 }}
               />
 
-              <ReaderDrawer
-                open={showDrawer && (!focusMode || mobileReaderUiVisible)}
-                drawerTab={drawerTab}
-                namedChaptersToc={namedChaptersToc}
-                annotations={activeAnnotations}
-                quoteDraft={quoteDraft}
-                noteDraft={noteDraft}
-                noteColor={noteColor}
-                drawerRef={drawerAsideRef}
-                onClose={() => setShowDrawer(false)}
-                onTabChange={(k) => {
-                  setDrawerTab(k);
-                  if (k === 'notes') {
-                    setNoteTargetCfi('');
-                    setNoteTargetOffsetStart(undefined);
-                    setNoteTargetOffsetEnd(undefined);
-                    setNoteTargetSectionIndex(undefined);
-                    setQuoteDraft('');
-                    setNoteDraft('');
-                  }
-                }}
-                onNavigateToc={async (href) => {
-                  await readerStageRef.current?.goTo(href);
-                  setShowDrawer(false);
-                }}
-                onQuoteDraftChange={setQuoteDraft}
-                onNoteDraftChange={setNoteDraft}
-                onNoteColorChange={setNoteColor}
-                onSaveNote={saveNote}
-                onJumpToAnnotation={async (a) => {
-                  await readerStageRef.current?.goTo(a.cfi || a.chapterIndex);
-                  setShowDrawer(false);
-                }}
-                onDeleteAnnotation={(a) => {
-                  const now = new Date().toISOString();
-                  setAnnotations((prev) =>
-                    prev.map((x) =>
-                      x.id === a.id ? { ...x, deletedAt: now, updatedAt: now } : x
-                    )
-                  );
-                  void readerStageRef.current?.removeAnnotation(a.cfi || '', a.id);
-                }}
-              />
 
               {isMobile && focusMode && (
                 <div
@@ -1716,7 +2074,7 @@ export function App() {
                         onClick={() => {
                           setShowDesignPopover((v) => !v);
                           clearReaderSearch();
-                          setShowDrawer(false);
+                          setShowTocPanel(false); setShowNotesPanel(false);
                           setContextMenu((m) => ({ ...m, open: false }));
                         }}
                         aria-label="Diseño del lector"
@@ -1727,22 +2085,39 @@ export function App() {
                       >
                         <SimpleIcon name="Aa" />
                       </button>
-                      <button
+                                            <button
                         type="button"
                         onClick={() => {
-                          setDrawerTab('toc');
-                          setShowDrawer((v) => !v);
                           setShowDesignPopover(false);
                           clearReaderSearch();
                           setContextMenu((m) => ({ ...m, open: false }));
+                          setAnnotationMenu((m) => ({ ...m, open: false }));
+                          setShowTocPanel((v) => !v);
                         }}
-                        aria-label="Índice y notas"
-                        title="Índice y notas"
+                        aria-label="?ndice"
+                        title="?ndice"
                         className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
-                          showDrawer ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                          showTocPanel ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
                         }`}
                       >
                         <SimpleIcon name="toc" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowDesignPopover(false);
+                          clearReaderSearch();
+                          setContextMenu((m) => ({ ...m, open: false }));
+                          setAnnotationMenu((m) => ({ ...m, open: false }));
+                          setShowNotesPanel((v) => !v);
+                        }}
+                        aria-label="Notas y subrayados"
+                        title="Notas y subrayados"
+                        className={`flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${
+                          showNotesPanel ? 'bg-[var(--accent)]/20 text-[var(--accent)]' : ''
+                        }`}
+                      >
+                        <SimpleIcon name="edit" />
                       </button>
                     </div>
                     <button
@@ -1843,6 +2218,7 @@ export function App() {
                     onStagePointerDown={handleStagePointerDown}
                     onReaderDocumentInteract={handleStagePointerDown}
                     onContextMenuRequest={handleReaderContextMenu}
+                    onAnnotationClick={handleAnnotationClick}
                     onLocationChange={handleReaderLocationChange}
                     onError={(message) => {
                       setReaderError(message);

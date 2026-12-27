@@ -59,6 +59,7 @@ interface AppHeaderProps {
   showSearchPopover: boolean;
   showDesignPopover: boolean;
   showDrawer: boolean;
+  drawerTab: 'toc' | 'notes';
   searchOpen: boolean;
   searchQuery: string;
   selectionMode: boolean;
@@ -85,6 +86,7 @@ interface AppHeaderProps {
   onToggleReaderSearch: () => void;
   onToggleDesignPopover: () => void;
   onToggleDrawer: () => void;
+  onToggleNotes: () => void;
   onToggleFocusMode: () => void;
   onToggleLibrarySearch: () => void;
   onSearchQueryChange: (value: string) => void;
@@ -109,6 +111,7 @@ export function AppHeader({
   showSearchPopover,
   showDesignPopover,
   showDrawer,
+  drawerTab,
   searchOpen,
   searchQuery,
   selectionMode,
@@ -135,6 +138,7 @@ export function AppHeader({
   onToggleReaderSearch,
   onToggleDesignPopover,
   onToggleDrawer,
+  onToggleNotes,
   onToggleFocusMode,
   onToggleLibrarySearch,
   onSearchQueryChange,
@@ -227,16 +231,26 @@ export function AppHeader({
             >
               <SimpleIcon name="Aa" />
             </button>
-            <button
+                        <button
               ref={drawerBtnRef}
               type="button"
               onClick={onToggleDrawer}
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
-                showDrawer ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
+                showDrawer && drawerTab === 'toc' ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
               }`}
-              title="Índice y notas"
+              title="?ndice"
             >
               <SimpleIcon name="toc" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleNotes}
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition hover:bg-white/10 active:bg-white/15 md:h-9 md:w-9 ${
+                showDrawer && drawerTab === 'notes' ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : ''
+              }`}
+              title="Notas y subrayados"
+            >
+              <SimpleIcon name="edit" />
             </button>
             <button
               type="button"
