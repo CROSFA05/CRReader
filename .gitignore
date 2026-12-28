@@ -30,4 +30,5 @@ electron
 *.sw?
 
 /src/foliate-js/.git/
+/resources/dict
 
