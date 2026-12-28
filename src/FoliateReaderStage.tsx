@@ -848,18 +848,32 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       }
     }, []);
 
+    const lastTransitionAtRef = useRef(0);
     const triggerPageTransition = useCallback((direction: 1 | -1 = 1) => {
       if (pageTransition === 'none') return;
+      const now = Date.now();
+      // When flipping quickly, skip restart animation to avoid jank/freezes.
+      if (now - lastTransitionAtRef.current < 250) {
+        if (transitionRafRef.current !== null) {
+          window.cancelAnimationFrame(transitionRafRef.current);
+          transitionRafRef.current = null;
+        }
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+          transitionTimerRef.current = null;
+        }
+        setTransitionClass('');
+        return;
+      }
+      lastTransitionAtRef.current = now;
       const next =
         pageTransition === 'fade'
           ? 'chapter-transition-fade'
           : pageTransition === 'slide'
             ? (direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev')
-            : pageTransition === 'slide-fade'
-              ? (direction > 0 ? 'chapter-transition-slidefade-next' : 'chapter-transition-slidefade-prev')
-              : pageTransition === 'zoom'
-                ? (direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev')
-                : (direction > 0 ? 'chapter-transition-pageturn-next' : 'chapter-transition-pageturn-prev');
+            : pageTransition === 'zoom'
+              ? (direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev')
+              : (direction > 0 ? 'chapter-transition-pageturn-next' : 'chapter-transition-pageturn-prev');
 
       if (transitionRafRef.current !== null) {
         window.cancelAnimationFrame(transitionRafRef.current);

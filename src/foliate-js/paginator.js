@@ -812,15 +812,10 @@ export class Paginator extends HTMLElement {
         const min = Math.abs(offset) - a
         const max = Math.abs(offset) + b
         const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)
-        const velocityFactor = isAndroid ? 2 : 1
-        const d = velocity * velocityFactor * (this.#rtl ? -size : size)
-        const center = (start + end) / 2
-        const startScroll = this.#touchState?.startScroll
-        const drag = typeof startScroll === 'number' ? center - (startScroll + size / 2) : 0
-        const dragBias = isAndroid ? drag : 0
+        const d = velocity * (isAndroid ? 2 : 1) * (this.#rtl ? -size : size)
         const page = Math.floor(
-            Math.max(min, Math.min(max, center
-                + (isNaN(d) ? 0 : d) + dragBias)) / size)
+            Math.max(min, Math.min(max, (start + end) / 2
+                + (isNaN(d) ? 0 : d))) / size)
 
         this.#scrollToPage(page, 'snap').then(() => {
             const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null
@@ -835,8 +830,7 @@ export class Paginator extends HTMLElement {
         this.#touchState = {
             x: touch?.screenX, y: touch?.screenY,
             t: e.timeStamp,
-            vx: 0, xy: 0,
-            startScroll: this.start,
+            vx: 0, vy: 0,
         }
     }
     #onTouchMove(e) {

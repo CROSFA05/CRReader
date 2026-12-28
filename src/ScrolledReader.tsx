@@ -556,9 +556,24 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       visibleIndexRef.current = visibleIndex;
     }, [visibleIndex]);
 
+    const lastTransitionAtRef = useRef(0);
     const triggerChapterTransition = useCallback(
       (direction: 1 | -1) => {
         if (settings.pageTransition === 'none') return;
+        const now = Date.now();
+        if (now - lastTransitionAtRef.current < 250) {
+          if (transitionRafRef.current !== null) {
+            window.cancelAnimationFrame(transitionRafRef.current);
+            transitionRafRef.current = null;
+          }
+          if (transitionTimerRef.current !== null) {
+            window.clearTimeout(transitionTimerRef.current);
+            transitionTimerRef.current = null;
+          }
+          setChapterTransition('');
+          return;
+        }
+        lastTransitionAtRef.current = now;
         if (transitionRafRef.current !== null) {
           window.cancelAnimationFrame(transitionRafRef.current);
           transitionRafRef.current = null;
@@ -570,8 +585,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         let nextClass = 'chapter-transition-fade';
         if (settings.pageTransition === 'slide') {
           nextClass = direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev';
-        } else if (settings.pageTransition === 'slide-fade') {
-          nextClass = direction > 0 ? 'chapter-transition-slidefade-next' : 'chapter-transition-slidefade-prev';
         } else if (settings.pageTransition === 'zoom') {
           nextClass = direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev';
         } else if (settings.pageTransition === 'page-turn') {

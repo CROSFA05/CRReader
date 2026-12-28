@@ -75,6 +75,9 @@ export function useLibraryStore() {
       if ((parsed._v ?? 1) < SETTINGS_VERSION) {
         merged.rememberLastBook = false;
       }
+      if ((merged as { pageTransition?: string }).pageTransition === 'slide-fade') {
+        (merged as { pageTransition?: string }).pageTransition = 'slide';
+      }
       return merged;
     } catch {
       return DEFAULT_SETTINGS;

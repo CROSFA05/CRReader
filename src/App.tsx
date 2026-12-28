@@ -43,6 +43,7 @@ import { useLibraryView } from './hooks/useLibraryView';
 import { useSyncController } from './hooks/useSyncController';
 import { useThemePreferences } from './hooks/useThemePreferences';
 import { useToasts } from './hooks/useToasts';
+import { checkForUpdates, getUpdateErrorMessage, hasNativeUpdateBridge, installUpdate } from './appUpdates';
 import {
   deleteCoverImage,
   deleteEpubBinary,
@@ -740,6 +741,51 @@ export function App() {
       window.removeEventListener('focus', repaintOnVisible);
     };
   }, []);
+
+  useEffect(() => {
+    if (!hasNativeUpdateBridge()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const info = await checkForUpdates();
+        if (cancelled || !info.hasUpdate || !info.canAutoUpdate) return;
+        pushToast(
+          `Nueva versión disponible: ${info.latestVersion}.`,
+          'info',
+          {
+            label: 'Actualizar',
+            onClick: () => {
+              void (async () => {
+                try {
+                  pushToast('Descargando actualización…', 'info', undefined, 5000);
+                  const result = await installUpdate();
+                  if (result.status === 'permission-required') {
+                    pushToast(
+                      'Activa “Instalar apps desconocidas” para CRReader y vuelve a pulsar Actualizar.',
+                      'info',
+                      undefined,
+                      10000
+                    );
+                  } else if (result.status === 'up-to-date') {
+                    pushToast('Ya tienes la última versión.', 'success');
+                  }
+                } catch (err) {
+                  pushToast(getUpdateErrorMessage(err), 'error');
+                }
+              })();
+            },
+          },
+          12000
+        );
+      } catch {
+        // Silent on startup.
+      }
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pushToast]);
 
   useEffect(() => {
     if (didAutoOpenRef.current) return;

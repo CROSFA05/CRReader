@@ -702,39 +702,39 @@ export function ReaderDesignPopover({
           <div className="reader-menu-label mb-1 px-1.5">Pie de página del lector</div>
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Mostrar pie de página</span>
-            <input
-              type="checkbox"
-              checked={settings.readerShowFooter}
-              onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowFooter: e.target.checked }))}
-              className="reader-switch"
-            />
+            <input type="checkbox" checked={settings.readerShowFooter} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowFooter: e.target.checked }))} className="reader-switch" />
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+            <span>Barra de progreso</span>
+            <input type="checkbox" checked={settings.readerShowProgressBar} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowProgressBar: e.target.checked }))} className="reader-switch" />
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+            <span>Nombre del capítulo</span>
+            <input type="checkbox" checked={settings.readerShowChapterLabel} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowChapterLabel: e.target.checked }))} className="reader-switch" />
           </label>
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Páginas restantes del capítulo</span>
-            <input
-              type="checkbox"
-              checked={settings.footerShowPagesLeft}
-              onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPagesLeft: e.target.checked }))}
-              className="reader-switch"
-            />
+            <input type="checkbox" checked={settings.footerShowPagesLeft} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPagesLeft: e.target.checked }))} className="reader-switch" />
           </label>
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Página actual / total</span>
-            <input
-              type="checkbox"
-              checked={settings.footerShowPageOfTotal}
-              onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPageOfTotal: e.target.checked }))}
-              className="reader-switch"
-            />
+            <input type="checkbox" checked={settings.footerShowPageOfTotal} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPageOfTotal: e.target.checked }))} className="reader-switch" />
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+            <span>Capítulo actual / total</span>
+            <input type="checkbox" checked={settings.footerShowChapter} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowChapter: e.target.checked }))} className="reader-switch" />
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+            <span>Porcentaje del capítulo</span>
+            <input type="checkbox" checked={settings.footerShowChapterPercent} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowChapterPercent: e.target.checked }))} className="reader-switch" />
           </label>
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
             <span>Porcentaje del libro</span>
-            <input
-              type="checkbox"
-              checked={settings.footerShowBookPercent}
-              onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookPercent: e.target.checked }))}
-              className="reader-switch"
-            />
+            <input type="checkbox" checked={settings.footerShowBookPercent} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookPercent: e.target.checked }))} className="reader-switch" />
+          </label>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+            <span>Título del libro</span>
+            <input type="checkbox" checked={settings.footerShowBookTitle} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookTitle: e.target.checked }))} className="reader-switch" />
           </label>
         </div>
       </div>

@@ -296,36 +296,6 @@ export function SettingsView({
               checked={settings.hyphenation}
               onChange={(v) => onUpdateSettings((s) => ({ ...s, hyphenation: v }))}
             />
-            <ToggleRow
-              title="Mostrar barra de progreso del libro"
-              description="Muestra la barra fina de progreso en la parte inferior del lector."
-              checked={settings.readerShowProgressBar}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowProgressBar: v }))}
-            />
-            <ToggleRow
-              title="Mostrar nombre del capítulo en el pie"
-              description="Muestra el título del capítulo actual en el pie de página."
-              checked={settings.readerShowChapterLabel}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, readerShowChapterLabel: v }))}
-            />
-            <ToggleRow
-              title="Barra inferior: capítulo actual / total"
-              description="Muestra Cap. X / Y."
-              checked={settings.footerShowChapter}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowChapter: v }))}
-            />
-            <ToggleRow
-              title="Barra inferior: porcentaje del capítulo"
-              description="Muestra el avance dentro del capítulo activo."
-              checked={settings.footerShowChapterPercent}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowChapterPercent: v }))}
-            />
-            <ToggleRow
-              title="Barra inferior: título del libro"
-              description="Muestra el título del libro en la barra inferior."
-              checked={settings.footerShowBookTitle}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, footerShowBookTitle: v }))}
-            />
             <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="font-medium">Motor de búsqueda</div>
@@ -369,7 +339,6 @@ export function SettingsView({
                 <option value="none">Ninguno</option>
                 <option value="fade">Fundido</option>
                 <option value="slide">Deslizar</option>
-                <option value="slide-fade">Deslizar + fundido</option>
                 <option value="zoom">Zoom</option>
               </select>
             </div>
@@ -739,7 +708,7 @@ export function SettingsView({
                 <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
                   <div className="font-medium">Plataforma</div>
                   <div className="mt-1 text-xs text-[var(--text-muted)]">
-                    {isAndroid ? 'Android (app nativa)' : 'Escritorio/Web'}
+                    {isAndroid ? 'Android' : 'Windows'}
                   </div>
                 </div>
                 <div className="rounded-lg border border-[var(--border)]/70 bg-[var(--bg-surface)] p-3">
