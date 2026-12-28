@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { flushSync } from 'react-dom';
 import type {
   AnnotationRecord,
   CRReaderSettings,
@@ -685,6 +684,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const transitionTargetRef = useRef<HTMLDivElement | null>(null);
     const transitionTimerRef = useRef<number | null>(null);
+    const transitionRafRef = useRef<number | null>(null);
     const [transitionClass, setTransitionClass] = useState<string>('');
     const stagePointerRef = useRef<{
       id: number;
@@ -861,19 +861,40 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 ? (direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev')
                 : (direction > 0 ? 'chapter-transition-pageturn-next' : 'chapter-transition-pageturn-prev');
 
+      if (transitionRafRef.current !== null) {
+        window.cancelAnimationFrame(transitionRafRef.current);
+        transitionRafRef.current = null;
+      }
       if (transitionTimerRef.current !== null) {
         window.clearTimeout(transitionTimerRef.current);
         transitionTimerRef.current = null;
       }
-      const el = transitionTargetRef.current;
-      flushSync(() => setTransitionClass(''));
-      if (el) void el.offsetWidth;
-      setTransitionClass(next);
-      transitionTimerRef.current = window.setTimeout(() => {
-        setTransitionClass('');
-        transitionTimerRef.current = null;
-      }, 460);
+      setTransitionClass('');
+      transitionRafRef.current = window.requestAnimationFrame(() => {
+        transitionRafRef.current = null;
+        const el = transitionTargetRef.current;
+        if (el) void el.offsetWidth;
+        setTransitionClass(next);
+        transitionTimerRef.current = window.setTimeout(() => {
+          setTransitionClass('');
+          transitionTimerRef.current = null;
+        }, 460);
+      });
     }, [pageTransition]);
+
+    useEffect(
+      () => () => {
+        if (transitionRafRef.current !== null) {
+          window.cancelAnimationFrame(transitionRafRef.current);
+          transitionRafRef.current = null;
+        }
+        if (transitionTimerRef.current !== null) {
+          window.clearTimeout(transitionTimerRef.current);
+          transitionTimerRef.current = null;
+        }
+      },
+      []
+    );
 
     const prevPageRef = useRef<{ chapter: number; page: number } | null>(null);
     useEffect(() => {
@@ -2328,18 +2349,18 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <style>{`${READER_HIGHLIGHT_CSS}
-          .chapter-transition-fade { animation: cr-reader-fade 320ms ease-out both; }
-          .chapter-transition-slide-next { animation: cr-reader-slide-next 320ms ease-out both; }
-          .chapter-transition-slide-prev { animation: cr-reader-slide-prev 320ms ease-out both; }
-          .chapter-transition-slidefade-next { animation: cr-reader-slidefade-next 320ms ease-out both; }
-          .chapter-transition-slidefade-prev { animation: cr-reader-slidefade-prev 320ms ease-out both; }
-          .chapter-transition-zoom-next { animation: cr-reader-zoom-next 220ms ease-out both; }
-          .chapter-transition-zoom-prev { animation: cr-reader-zoom-prev 220ms ease-out both; }
+          .chapter-transition-fade { animation: cr-reader-fade 320ms ease-out both !important; }
+          .chapter-transition-slide-next { animation: cr-reader-slide-next 320ms ease-out both !important; }
+          .chapter-transition-slide-prev { animation: cr-reader-slide-prev 320ms ease-out both !important; }
+          .chapter-transition-slidefade-next { animation: cr-reader-slidefade-next 320ms ease-out both !important; }
+          .chapter-transition-slidefade-prev { animation: cr-reader-slidefade-prev 320ms ease-out both !important; }
+          .chapter-transition-zoom-next { animation: cr-reader-zoom-next 220ms ease-out both !important; }
+          .chapter-transition-zoom-prev { animation: cr-reader-zoom-prev 220ms ease-out both !important; }
           .chapter-transition-pageturn-next,
           .chapter-transition-pageturn-prev { transform-origin: left center; backface-visibility: hidden; perspective: 1200px; }
           .chapter-transition-pageturn-prev { transform-origin: right center; }
-          .chapter-transition-pageturn-next { animation: cr-reader-pageturn-next 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both; }
-          .chapter-transition-pageturn-prev { animation: cr-reader-pageturn-prev 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both; }
+          .chapter-transition-pageturn-next { animation: cr-reader-pageturn-next 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both !important; }
+          .chapter-transition-pageturn-prev { animation: cr-reader-pageturn-prev 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both !important; }
           @keyframes cr-reader-fade { from { opacity: 0.25; } to { opacity: 1; } }
           @keyframes cr-reader-slide-next { from { opacity: 0.35; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
           @keyframes cr-reader-slide-prev { from { opacity: 0.35; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }

@@ -1,5 +1,15 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import logoUrl from '../assets/logo.png';
+import {
+  APP_VERSION,
+  checkForUpdates,
+  getUpdateErrorMessage,
+  hasNativeUpdateBridge,
+  installUpdate,
+  subscribeUpdateProgress,
+  type UpdateCheckResult,
+  type UpdateProgress,
+} from '../appUpdates';
 import {
   DEFAULT_CUSTOM_THEME_DRAFT,
   type SettingsSection,
@@ -93,6 +103,135 @@ export function SettingsView({
   onResetApp,
 }: SettingsViewProps) {
   const [mobileShowContent, setMobileShowContent] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<
+    | 'idle'
+    | 'checking'
+    | 'up-to-date'
+    | 'available'
+    | 'downloading'
+    | 'permission-required'
+    | 'installing'
+    | 'error'
+  >('idle');
+  const [updateError, setUpdateError] = useState('');
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const updateSupported = hasNativeUpdateBridge();
+
+  useEffect(() => {
+    if (!updateSupported) return;
+    return subscribeUpdateProgress((progress) => setUpdateProgress(progress));
+  }, [updateSupported]);
+
+  const updateBusy = updateChecking || updateInstalling;
+  const updatePercent =
+    updateProgress && updateProgress.percent >= 0
+      ? Math.max(0, Math.min(100, Math.round(updateProgress.percent)))
+      : null;
+  const checkDisabled = !updateSupported || updateBusy;
+  const installDisabled =
+    !updateSupported ||
+    updateBusy ||
+    (updateStatus === 'installing' && !isAndroid) ||
+    updateStatus === 'up-to-date' ||
+    (updateStatus === 'available' && updateInfo !== null && !updateInfo.canAutoUpdate);
+
+  const handleCheckUpdates = async () => {
+    if (updateChecking || updateInstalling) return;
+    setUpdateChecking(true);
+    setUpdateStatus('checking');
+    setUpdateError('');
+    setUpdateProgress(null);
+    try {
+      const info = await checkForUpdates();
+      setUpdateInfo(info);
+      setUpdateStatus(info.hasUpdate ? 'available' : 'up-to-date');
+    } catch (error) {
+      setUpdateError(getUpdateErrorMessage(error));
+      setUpdateStatus('error');
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (updateChecking || updateInstalling) return;
+    setUpdateInstalling(true);
+    setUpdateStatus('downloading');
+    setUpdateError('');
+    setUpdateProgress(null);
+    try {
+      const result = await installUpdate();
+      if (result.status === 'up-to-date') {
+        setUpdateInfo((prev) => ({
+          currentVersion: result.currentVersion ?? prev?.currentVersion ?? APP_VERSION,
+          latestVersion: result.version ?? prev?.latestVersion ?? result.currentVersion ?? APP_VERSION,
+          hasUpdate: false,
+          releaseName: prev?.releaseName ?? '',
+          releaseUrl: prev?.releaseUrl ?? '',
+          publishedAt: prev?.publishedAt ?? '',
+          notes: prev?.notes ?? '',
+          assetName: prev?.assetName ?? '',
+          assetUrl: prev?.assetUrl ?? '',
+          assetSize: prev?.assetSize ?? 0,
+          canAutoUpdate: prev?.canAutoUpdate ?? false,
+          platform: prev?.platform ?? (isAndroid ? 'android' : 'desktop'),
+        }));
+        setUpdateStatus('up-to-date');
+      } else if (result.status === 'permission-required') {
+        setUpdateStatus('permission-required');
+      } else {
+        setUpdateStatus('installing');
+      }
+    } catch (error) {
+      setUpdateError(getUpdateErrorMessage(error));
+      setUpdateStatus('error');
+    } finally {
+      setUpdateInstalling(false);
+    }
+  };
+
+  const updateMessage = (() => {
+    switch (updateStatus) {
+      case 'checking':
+        return 'Buscando actualizaciones en GitHub…';
+      case 'up-to-date':
+        return `Estás usando la última versión disponible (${updateInfo?.currentVersion ?? APP_VERSION}).`;
+      case 'available': {
+        if (!updateInfo) return '';
+        return updateInfo.canAutoUpdate
+          ? `Hay una versión nueva disponible: ${updateInfo.latestVersion} (instalada: ${updateInfo.currentVersion}).`
+          : `Hay una versión nueva disponible (${updateInfo.latestVersion}), pero la publicación no incluye un instalador para esta plataforma.`;
+      }
+      case 'downloading':
+        return updatePercent !== null
+          ? `Descargando actualización… ${updatePercent}%`
+          : 'Preparando y descargando la actualización…';
+      case 'permission-required':
+        return 'Para instalar la actualización, activa «Instalar apps desconocidas» para CRReader en los ajustes de Android y vuelve a pulsar «Actualizar automáticamente».';
+      case 'installing':
+        return isAndroid
+          ? 'Descarga completada. Confirma la instalación en el instalador de Android.'
+          : 'Instalando actualización… La app se cerrará y se reiniciará automáticamente.';
+      case 'error':
+        return updateError || 'No se pudo completar la actualización.';
+      default:
+        return isAndroid
+          ? 'Comprueba si hay una versión más reciente o descarga e instala el APK automáticamente.'
+          : 'Comprueba si hay una versión más reciente o descarga e instala la actualización automáticamente.';
+    }
+  })();
+
+  const updateMessageClass =
+    updateStatus === 'error'
+      ? 'text-red-400'
+      : updateStatus === 'available' || updateStatus === 'permission-required'
+        ? 'text-[var(--accent)]'
+        : updateStatus === 'up-to-date'
+          ? 'text-green-400'
+          : 'text-[var(--text-muted)]';
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-7xl flex-col md:grid md:grid-cols-[260px_minmax(0,1fr)] md:gap-0">
@@ -587,7 +726,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 1.3.5</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión {APP_VERSION}</div>
                 </div>
               </div>
 
@@ -655,6 +794,74 @@ export function SettingsView({
                 <SimpleIcon name="download" className="h-4 w-4" />
                 Ver el repositorio en GitHub
               </a>
+
+              <div className="mt-5 rounded-xl border border-[var(--border)]/70 bg-[var(--bg-surface)] p-4">
+                <div className="text-sm font-medium">Actualizaciones</div>
+                {updateSupported ? (
+                  <>
+                    <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
+                      Busca versiones nuevas publicadas en GitHub o descarga e instala la
+                      actualización automáticamente.
+                    </p>
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => void handleCheckUpdates()}
+                        disabled={checkDisabled}
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:hover:bg-white/5"
+                      >
+                        <SimpleIcon
+                          name="sync"
+                          className={`h-4 w-4 ${updateChecking ? 'animate-spin' : ''}`}
+                        />
+                        {updateChecking ? 'Buscando actualizaciones…' : 'Buscar actualizaciones'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleInstallUpdate()}
+                        disabled={installDisabled}
+                        className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          updateStatus === 'available' && updateInfo?.canAutoUpdate
+                            ? 'bg-[var(--accent)] text-black'
+                            : 'border border-[var(--border)] bg-[var(--bg-card)] sm:hover:bg-white/5'
+                        }`}
+                      >
+                        <SimpleIcon name="download" className="h-4 w-4" />
+                        {updateInstalling
+                          ? updateStatus === 'downloading'
+                            ? 'Descargando…'
+                            : 'Actualizando…'
+                          : updateStatus === 'installing' && isAndroid
+                            ? 'Abrir instalador de Android'
+                            : 'Actualizar automáticamente'}
+                      </button>
+                    </div>
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className={`mt-3 text-xs leading-5 ${updateMessageClass}`}
+                    >
+                      {updateMessage}
+                    </div>
+                    {updateStatus === 'downloading' && updatePercent !== null && (
+                      <div
+                        className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--bg-card)]"
+                        aria-hidden="true"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
+                          style={{ width: `${updatePercent}%` }}
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
+                    La comprobación y actualización automática están disponibles en la app de
+                    escritorio (Windows) y en la app de Android.
+                  </p>
+                )}
+              </div>
             </div>
           </>
         )}

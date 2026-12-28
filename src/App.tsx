@@ -723,6 +723,25 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const repaintOnVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      window.dispatchEvent(new Event('resize'));
+      const root = document.getElementById('root');
+      if (!root) return;
+      root.style.opacity = '0.99999';
+      requestAnimationFrame(() => {
+        root.style.opacity = '';
+      });
+    };
+    document.addEventListener('visibilitychange', repaintOnVisible);
+    window.addEventListener('focus', repaintOnVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', repaintOnVisible);
+      window.removeEventListener('focus', repaintOnVisible);
+    };
+  }, []);
+
+  useEffect(() => {
     if (didAutoOpenRef.current) return;
     if (!settings.rememberLastBook || activeBookId || !activeBooks.length) return;
     let lastId = '';
@@ -1550,7 +1569,7 @@ export function App() {
   );
 
   return (
-    <div className="app-shell flex h-[100dvh] flex-col overflow-hidden bg-transparent text-[var(--text-primary)]">
+    <div className="app-shell flex flex-col overflow-hidden bg-transparent text-[var(--text-primary)]">
       <style>{`.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}`}</style>
       {isDesktopWindow && focusMode && (
         <div className="desktop-window-drag-strip" aria-hidden="true" />

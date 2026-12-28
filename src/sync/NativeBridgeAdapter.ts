@@ -1,3 +1,4 @@
+import type { NativeUpdateBridge } from '../appUpdates';
 import type { SyncFileAdapter } from './SyncFileAdapter';
 
 export interface NativeEpubFolderFile {
@@ -8,7 +9,7 @@ export interface NativeEpubFolderFile {
   size?: number;
 }
 
-export interface NativeSyncBridge {
+export interface NativeSyncBridge extends NativeUpdateBridge {
   pickSyncFile?: (options?: { create?: boolean }) => Promise<{ name?: string } | null>;
   readSyncFile?: () => Promise<string | null>;
   writeSyncFile?: (content: string) => Promise<void>;

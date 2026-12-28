@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, shell, screen } = require('el
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { registerUpdateIpc } = require('./updater.cjs');
 
 let mainWindow = null;
 const distDir = path.join(__dirname, '..', 'dist');
@@ -444,6 +445,7 @@ if (!gotLock) {
     }
     Menu.setApplicationMenu(null);
     registerSyncIpc();
+    registerUpdateIpc();
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

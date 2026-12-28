@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+let updateProgressListener = null;
+
 contextBridge.exposeInMainWorld('CRReaderNative', {
   isDesktop: true,
   platform: process.platform,
@@ -18,4 +20,19 @@ contextBridge.exposeInMainWorld('CRReaderNative', {
   listEpubFolder: () => ipcRenderer.invoke('crreader:folder:list'),
   readEpubFolderFile: (fileRef) => ipcRenderer.invoke('crreader:folder:read', fileRef),
   openExternalUrl: (url) => ipcRenderer.invoke('crreader:open-external', url),
+  checkForUpdate: () => ipcRenderer.invoke('crreader:update:check'),
+  installUpdate: () => ipcRenderer.invoke('crreader:update:install'),
+  onUpdateProgress: (callback) => {
+    if (typeof callback !== 'function') return;
+    if (updateProgressListener) {
+      ipcRenderer.removeListener('crreader:update:progress', updateProgressListener);
+    }
+    updateProgressListener = (_event, progress) => callback(progress);
+    ipcRenderer.on('crreader:update:progress', updateProgressListener);
+  },
+  removeUpdateProgress: () => {
+    if (!updateProgressListener) return;
+    ipcRenderer.removeListener('crreader:update:progress', updateProgressListener);
+    updateProgressListener = null;
+  },
 });

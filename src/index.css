@@ -125,6 +125,7 @@
   html,
   body,
   #root {
+    height: 100%;
     min-height: 100%;
     background-color: var(--bg-app);
     background-image:
@@ -150,7 +151,15 @@
 }
 
 .app-shell {
+  height: 100vh;
+  height: 100dvh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@supports not (height: 100dvh) {
+  .app-shell {
+    height: 100vh;
+  }
 }
 
 ::selection {

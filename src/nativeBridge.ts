@@ -1,6 +1,7 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
+import type { UpdateCheckResult, UpdateInstallResult, UpdateProgress } from './appUpdates';
 
 interface SyncFilePlugin {
   pickSyncFile(o: { create: boolean }): Promise<{ name?: string } | null>;
@@ -21,9 +22,22 @@ interface SyncFilePlugin {
   }): Promise<{ name: string; dataBase64: string }>;
 }
 
+interface AppUpdaterPlugin {
+  checkUpdate(): Promise<UpdateCheckResult>;
+  downloadAndInstallUpdate(): Promise<UpdateInstallResult>;
+  addListener(
+    eventName: 'updateProgress',
+    listener: (progress: UpdateProgress) => void
+  ): Promise<PluginListenerHandle>;
+}
+
 const SyncFile = registerPlugin<SyncFilePlugin>('SyncFile');
+const AppUpdater = registerPlugin<AppUpdaterPlugin>('AppUpdater');
 
 if (Capacitor.isNativePlatform()) {
+  let updateProgressListener: PluginListenerHandle | null = null;
+  let updateProgressToken = 0;
+
   (window as unknown as { CRReaderNative: unknown }).CRReaderNative = {
     pickSyncFile: async (options?: { create?: boolean }) => {
       const picked = await SyncFile.pickSyncFile({ create: Boolean(options?.create) });
@@ -58,6 +72,34 @@ if (Capacitor.isNativePlatform()) {
         await Browser.open({ url });
       } catch {
         window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    },
+    checkForUpdate: () => AppUpdater.checkUpdate(),
+    installUpdate: () => AppUpdater.downloadAndInstallUpdate(),
+    onUpdateProgress: (callback: (progress: UpdateProgress) => void) => {
+      const token = ++updateProgressToken;
+      if (updateProgressListener) {
+        void updateProgressListener.remove().catch(() => {});
+        updateProgressListener = null;
+      }
+      void AppUpdater.addListener('updateProgress', (progress) => {
+        if (token !== updateProgressToken) return;
+        callback(progress);
+      })
+        .then((handle) => {
+          if (token !== updateProgressToken) {
+            void handle.remove().catch(() => {});
+            return;
+          }
+          updateProgressListener = handle;
+        })
+        .catch(() => {});
+    },
+    removeUpdateProgress: () => {
+      updateProgressToken += 1;
+      if (updateProgressListener) {
+        void updateProgressListener.remove().catch(() => {});
+        updateProgressListener = null;
       }
     },
   };

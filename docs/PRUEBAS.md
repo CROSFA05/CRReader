@@ -73,6 +73,15 @@ Lista exhaustiva para validar los cambios sin romper funciones existentes. No ej
 - [ ] Errores de permiso/enlace se muestran y no spamean; sincronizar manual limpia bloqueo.
 - [ ] Progreso, notas, estanterías y ajustes persisten tras reiniciar app.
 
+## Actualizaciones (Windows y Android)
+- [ ] En Configuración > Acerca de aparecen los botones «Buscar actualizaciones» y «Actualizar automáticamente» (en escritorio y Android).
+- [ ] Con la última versión publicada igual o menor que la instalada, «Buscar actualizaciones» muestra el mensaje de que ya se usa la última versión y desactiva la actualización.
+- [ ] Con una release más nueva en GitHub, «Buscar actualizaciones» muestra la versión disponible y «Actualizar automáticamente» se activa.
+- [ ] En Windows, «Actualizar automáticamente» muestra progreso, descarga el instalador, la app se cierra, se instala sobre la versión anterior sin desinstalar manualmente y vuelve a abrir con la versión nueva.
+- [ ] En Android, «Actualizar automáticamente» muestra progreso, descarga el APK; si faltan permisos abre los ajustes de «Instalar apps desconocidas» y, al volver a pulsar, abre el instalador de Android y actualiza conservando los datos.
+- [ ] En la versión web (navegador) el bloque de actualizaciones indica que solo está disponible en escritorio y Android.
+- [ ] Los errores de red o de GitHub se muestran en español y no dejan los botones bloqueados.
+
 ## Regresión visual/accesibilidad
 - [ ] No hay overflow horizontal inesperado en móvil.
 - [ ] Textos y controles son legibles en temas claros/oscuros.

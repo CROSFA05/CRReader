@@ -10,7 +10,6 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { flushSync } from 'react-dom';
 import * as CFI from './foliate-js/epubcfi.js';
 import type {
   AnnotationRecord,
@@ -580,14 +579,17 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         } else if (settings.pageTransition === 'fade') {
           nextClass = 'chapter-transition-fade';
         }
-        flushSync(() => setChapterTransition(''));
-        const el = sectionContentRef.current;
-        if (el) void el.offsetWidth;
-        setChapterTransition(nextClass);
-        transitionTimerRef.current = window.setTimeout(() => {
-          transitionTimerRef.current = null;
-          setChapterTransition('');
-        }, 460);
+        setChapterTransition('');
+        transitionRafRef.current = window.requestAnimationFrame(() => {
+          transitionRafRef.current = null;
+          const el = sectionContentRef.current;
+          if (el) void el.offsetWidth;
+          setChapterTransition(nextClass);
+          transitionTimerRef.current = window.setTimeout(() => {
+            transitionTimerRef.current = null;
+            setChapterTransition('');
+          }, 460);
+        });
       },
       [settings.pageTransition]
     );
@@ -1496,7 +1498,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         (window as any).__crreaderLastSwipeAt = Date.now();
         const adx = Math.abs(dx);
         const ady = Math.abs(dy);
-        if (adx < 36 || adx < ady * 1.2) return;
+        const isAndroid =
+          typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+        const minSwipe = isAndroid ? 18 : 36;
+        if (adx < minSwipe || adx < ady * 1.2) return;
         const nextIndex = visibleIndex + (dx < 0 ? 1 : -1);
         if (nextIndex < 0 || nextIndex >= sectionsCount) return;
         goToSection(nextIndex, { reset: false });
@@ -2203,25 +2208,25 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             user-select: text;
           }
           .scrolled-section.chapter-transition-fade {
-            animation: cr-scrolled-fade 220ms ease-out both;
+            animation: cr-scrolled-fade 220ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-slide-next {
-            animation: cr-scrolled-slide-next 220ms ease-out both;
+            animation: cr-scrolled-slide-next 220ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-slide-prev {
-            animation: cr-scrolled-slide-prev 220ms ease-out both;
+            animation: cr-scrolled-slide-prev 220ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-slidefade-next {
-            animation: cr-scrolled-slidefade-next 240ms ease-out both;
+            animation: cr-scrolled-slidefade-next 240ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-slidefade-prev {
-            animation: cr-scrolled-slidefade-prev 240ms ease-out both;
+            animation: cr-scrolled-slidefade-prev 240ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-zoom-next {
-            animation: cr-scrolled-zoom-next 220ms ease-out both;
+            animation: cr-scrolled-zoom-next 220ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-zoom-prev {
-            animation: cr-scrolled-zoom-prev 220ms ease-out both;
+            animation: cr-scrolled-zoom-prev 220ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-pageturn-next,
           .scrolled-section.chapter-transition-pageturn-prev {
@@ -2230,11 +2235,11 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           }
           .scrolled-section.chapter-transition-pageturn-next {
             transform-origin: left center;
-            animation: cr-scrolled-pageturn-next 320ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+            animation: cr-scrolled-pageturn-next 320ms cubic-bezier(0.22, 0.8, 0.2, 1) both !important;
           }
           .scrolled-section.chapter-transition-pageturn-prev {
             transform-origin: right center;
-            animation: cr-scrolled-pageturn-prev 320ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+            animation: cr-scrolled-pageturn-prev 320ms cubic-bezier(0.22, 0.8, 0.2, 1) both !important;
           }
           @keyframes cr-scrolled-fade {
             from { opacity: 0.25; }
@@ -2271,19 +2276,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           @keyframes cr-scrolled-pageturn-prev {
             0% { opacity: 0.02; transform: perspective(1200px) translateX(-42px) rotateY(18deg); box-shadow: 12px 0 24px -20px rgba(0,0,0,0.45); }
             100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
-          }
-          @media (prefers-reduced-motion: reduce) {
-            .scrolled-section.chapter-transition-fade,
-            .scrolled-section.chapter-transition-slide-next,
-            .scrolled-section.chapter-transition-slide-prev,
-            .scrolled-section.chapter-transition-slidefade-next,
-            .scrolled-section.chapter-transition-slidefade-prev,
-            .scrolled-section.chapter-transition-zoom-next,
-            .scrolled-section.chapter-transition-zoom-prev,
-            .scrolled-section.chapter-transition-pageturn-next,
-            .scrolled-section.chapter-transition-pageturn-prev {
-              animation: none;
-            }
           }
           .scrolled-section > * + * { margin-top: 0.75em; }
           .scrolled-section > :not(style):first-child,

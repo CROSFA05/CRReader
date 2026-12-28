@@ -14,8 +14,7 @@ node_modules
 dist
 dist-ssr
 release
-android
-electron
+/android
 *.local
 
 # Editor directories and files
