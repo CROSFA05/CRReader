@@ -19,6 +19,7 @@ interface BookGridProps {
 }
 
 const LONG_PRESS_MS = 500;
+const BATCH_SIZE = 24;
 
 export function BookGrid({
   books,
@@ -38,8 +39,8 @@ export function BookGrid({
   const longPressFiredRef = useRef<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const listKey = `${viewMode}:${coverSize}:${books.length}`;
-  const [pagination, setPagination] = useState({ key: listKey, count: 60 });
-  const visibleCount = pagination.key === listKey ? pagination.count : 60;
+  const [pagination, setPagination] = useState({ key: listKey, count: BATCH_SIZE });
+  const visibleCount = pagination.key === listKey ? pagination.count : BATCH_SIZE;
 
   useEffect(() => {
     if (visibleCount >= books.length) return;
@@ -50,11 +51,11 @@ export function BookGrid({
         if (entries.some((e) => e.isIntersecting)) {
           setPagination((prev) => ({
             key: listKey,
-            count: Math.min(books.length, (prev.key === listKey ? prev.count : 60) + 60),
+            count: Math.min(books.length, (prev.key === listKey ? prev.count : BATCH_SIZE) + BATCH_SIZE),
           }));
         }
       },
-      { rootMargin: '600px 0px' }
+      { rootMargin: '400px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   AnnotationRecord,
   CRReaderSettings,
@@ -23,7 +24,6 @@ import { cfiToOffset, getDocTextRoot, getRangeTextOffset, getTextOffsetRangeInRo
 import { enrichTocWithIndex } from './readerToc';
 import { ScrolledReader, type ScrolledReaderHandle } from './ScrolledReader';
 import { openExternalLink } from './externalLinks';
-import { SimpleIcon } from './components/Icons';
 
 export interface TocEntry {
   label: string;
@@ -92,6 +92,8 @@ export interface FoliateReaderStageProps {
     sectionIndex: number;
     offsetStart?: number;
     offsetEnd?: number;
+    selectionTop?: number;
+    selectionBottom?: number;
   }) => void;
   onLocationChange: (chapterIndex: number, progressPct: number, cfi: string) => void;
   onError?: (message: string) => void;
@@ -670,7 +672,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const [overallProgress, setOverallProgress] = useState<number>(clampPct(initialProgress));
     const [knownCfi, setKnownCfi] = useState<string>(initialLocation || '');
     const [currentTocLabel, setCurrentTocLabel] = useState<string>('');
-    const [transitionClass, setTransitionClass] = useState<string>('');
     const [loadedDocsVersion, setLoadedDocsVersion] = useState<number>(0);
     const [layoutVersion, setLayoutVersion] = useState<number>(0);
     const [isPortrait, setIsPortrait] = useState<boolean>(() =>
@@ -682,6 +683,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const viewElementRef = useRef<HTMLElement | null>(null);
     const foliateBookRef = useRef<FoliateBookLike | null>(null);
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+    const transitionTargetRef = useRef<HTMLDivElement | null>(null);
+    const transitionTimerRef = useRef<number | null>(null);
+    const [transitionClass, setTransitionClass] = useState<string>('');
     const stagePointerRef = useRef<{
       id: number;
       x: number;
@@ -717,6 +721,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const onContextMenuRequestRef = useRef(onContextMenuRequest);
     const onReaderDocumentInteractRef = useRef(onReaderDocumentInteract);
     const onAnnotationClickRef = useRef(onAnnotationClick);
+    const onToggleFocusModeRef = useRef(onToggleFocusMode);
     const onErrorRef = useRef(onError);
 
     useEffect(() => {
@@ -743,6 +748,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     useEffect(() => {
       onAnnotationClickRef.current = onAnnotationClick;
     }, [onAnnotationClick]);
+    useEffect(() => {
+      onToggleFocusModeRef.current = onToggleFocusMode;
+    }, [onToggleFocusMode]);
     useEffect(() => {
       chapterIndexRef.current = chapterIndex;
     }, [chapterIndex]);
@@ -841,20 +849,53 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     }, []);
 
     const triggerPageTransition = useCallback((direction: 1 | -1 = 1) => {
-      if (pageTransition === 'fade') {
-        setTransitionClass('chapter-transition-fade');
-        window.setTimeout(() => setTransitionClass(''), 260);
-      } else if (pageTransition === 'slide') {
-        setTransitionClass(direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev');
-        window.setTimeout(() => setTransitionClass(''), 260);
+      if (pageTransition === 'none') return;
+      const next =
+        pageTransition === 'fade'
+          ? 'chapter-transition-fade'
+          : pageTransition === 'slide'
+            ? (direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev')
+            : pageTransition === 'slide-fade'
+              ? (direction > 0 ? 'chapter-transition-slidefade-next' : 'chapter-transition-slidefade-prev')
+              : pageTransition === 'zoom'
+                ? (direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev')
+                : (direction > 0 ? 'chapter-transition-pageturn-next' : 'chapter-transition-pageturn-prev');
+
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
       }
+      const el = transitionTargetRef.current;
+      flushSync(() => setTransitionClass(''));
+      if (el) void el.offsetWidth;
+      setTransitionClass(next);
+      transitionTimerRef.current = window.setTimeout(() => {
+        setTransitionClass('');
+        transitionTimerRef.current = null;
+      }, 460);
     }, [pageTransition]);
+
+    const prevPageRef = useRef<{ chapter: number; page: number } | null>(null);
+    useEffect(() => {
+      if (isScrollMode) {
+        prevPageRef.current = { chapter: chapterIndex, page: chapterPage };
+        return;
+      }
+      const prev = prevPageRef.current;
+      prevPageRef.current = { chapter: chapterIndex, page: chapterPage };
+      if (!prev) return;
+      if (prev.chapter === chapterIndex && prev.page === chapterPage) return;
+      const dir =
+        chapterIndex !== prev.chapter
+          ? (chapterIndex > prev.chapter ? 1 : -1)
+          : (chapterPage > prev.page ? 1 : -1);
+      triggerPageTransition(dir);
+    }, [chapterIndex, chapterPage, isScrollMode, triggerPageTransition]);
 
     const goToChapter = useCallback(
       async (nextIdx: number, targetCfi = '') => {
         const count = Math.max(1, totalSectionsRef.current);
         const clamped = Math.max(0, Math.min(count - 1, nextIdx));
-        triggerPageTransition();
         clearSelectionNow();
         setChapterIndex(clamped);
         chapterIndexRef.current = clamped;
@@ -881,7 +922,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         await scrolledReaderRef.current.prev();
         return;
       }
-      triggerPageTransition(-1);
       if (viewRef.current?.prev) {
         await viewRef.current.prev();
         return;
@@ -891,7 +931,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         return;
       }
       await goToChapter(chapterIndexRef.current - 1);
-    }, [goToChapter, triggerPageTransition, isScrollMode]);
+    }, [goToChapter, isScrollMode]);
 
     const handleNext = useCallback(async () => {
       (window as any).__crreaderLastSwipeAt = Date.now();
@@ -899,7 +939,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         await scrolledReaderRef.current.next();
         return;
       }
-      triggerPageTransition(1);
       if (viewRef.current?.next) {
         await viewRef.current.next();
         return;
@@ -909,7 +948,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         return;
       }
       await goToChapter(chapterIndexRef.current + 1);
-    }, [goToChapter, triggerPageTransition, isScrollMode]);
+    }, [goToChapter, isScrollMode]);
 
     useEffect(() => {
       const onHostKeyDown = (event: KeyboardEvent) => {
@@ -1960,6 +1999,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const fr = frameEl?.getBoundingClientRect();
               const clientX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
               const clientY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
+              const selectionTop = r ? (fr?.top ?? 0) + r.top : clientY;
+              const selectionBottom = r ? (fr?.top ?? 0) + r.bottom : clientY;
               const selOffsets = range ? getRangeTextOffset(getDocTextRoot(doc) ?? doc.body ?? doc.documentElement, range) : null;
               const sec = (foliateBookRef.current?.sections ?? [])[secIdx] as any;
               const secCfi = sec?.cfi ?? CFI.fake.fromIndex(secIdx);
@@ -1974,6 +2015,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 sectionIndex: secIdx,
                 offsetStart: selOffsets?.start,
                 offsetEnd: selOffsets?.end,
+                selectionTop,
+                selectionBottom,
               });
             };
             const scheduleSelectionMenu = (delay = 450) => {
@@ -2099,10 +2142,19 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               (window as any).__crreaderLastSwipeAt = lastSwipeAt;
             };
 
+            const onDblClick = (ev: MouseEvent) => {
+              const target = ev.target as HTMLElement | null;
+              if (target?.closest('a, button, input, select, textarea, [role="button"]')) return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              try { doc.defaultView?.getSelection?.()?.removeAllRanges?.(); } catch {}
+              onToggleFocusModeRef.current?.();
+            };
             doc.addEventListener('contextmenu', onContextMenu, true);
             doc.addEventListener('pointerdown', onPointerDown, true);
             doc.addEventListener('pointerup', onPointerUp, true);
             doc.addEventListener('click', onClickCapture, true);
+            doc.addEventListener('dblclick', onDblClick, true);
             doc.addEventListener('pointercancel', onPointerCancel, true);
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
             doc.addEventListener('touchmove', onTouchMove, { passive: true });
@@ -2116,6 +2168,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               doc.removeEventListener('pointerdown', onPointerDown, true);
               doc.removeEventListener('pointerup', onPointerUp, true);
               doc.removeEventListener('click', onClickCapture, true);
+              doc.removeEventListener('dblclick', onDblClick, true);
               doc.removeEventListener('pointercancel', onPointerCancel, true);
               doc.removeEventListener('touchstart', onTouchStart);
               doc.removeEventListener('touchmove', onTouchMove);
@@ -2275,33 +2328,53 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <style>{`${READER_HIGHLIGHT_CSS}
-          .chapter-transition-fade { animation: cr-reader-fade 220ms ease-out both; }
-          .chapter-transition-slide-next { animation: cr-reader-slide-next 220ms ease-out both; }
-          .chapter-transition-slide-prev { animation: cr-reader-slide-prev 220ms ease-out both; }
+          .chapter-transition-fade { animation: cr-reader-fade 320ms ease-out both; }
+          .chapter-transition-slide-next { animation: cr-reader-slide-next 320ms ease-out both; }
+          .chapter-transition-slide-prev { animation: cr-reader-slide-prev 320ms ease-out both; }
+          .chapter-transition-slidefade-next { animation: cr-reader-slidefade-next 320ms ease-out both; }
+          .chapter-transition-slidefade-prev { animation: cr-reader-slidefade-prev 320ms ease-out both; }
+          .chapter-transition-zoom-next { animation: cr-reader-zoom-next 220ms ease-out both; }
+          .chapter-transition-zoom-prev { animation: cr-reader-zoom-prev 220ms ease-out both; }
+          .chapter-transition-pageturn-next,
+          .chapter-transition-pageturn-prev { transform-origin: left center; backface-visibility: hidden; perspective: 1200px; }
+          .chapter-transition-pageturn-prev { transform-origin: right center; }
+          .chapter-transition-pageturn-next { animation: cr-reader-pageturn-next 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both; }
+          .chapter-transition-pageturn-prev { animation: cr-reader-pageturn-prev 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both; }
           @keyframes cr-reader-fade { from { opacity: 0.25; } to { opacity: 1; } }
           @keyframes cr-reader-slide-next { from { opacity: 0.35; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
           @keyframes cr-reader-slide-prev { from { opacity: 0.35; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
-          @media (prefers-reduced-motion: reduce) {
-            .chapter-transition-fade, .chapter-transition-slide-next, .chapter-transition-slide-prev { animation: none; }
+          @keyframes cr-reader-slidefade-next { from { opacity: 0.2; transform: translateX(22px); } to { opacity: 1; transform: translateX(0); } }
+          @keyframes cr-reader-slidefade-prev { from { opacity: 0.2; transform: translateX(-22px); } to { opacity: 1; transform: translateX(0); } }
+          @keyframes cr-reader-zoom-next { from { opacity: 0.2; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
+          @keyframes cr-reader-zoom-prev { from { opacity: 0.2; transform: scale(1.015); } to { opacity: 1; transform: scale(1); } }
+          @keyframes cr-reader-pageturn-next {
+            0% { opacity: 0.02; transform: perspective(1200px) translateX(42px) rotateY(-18deg); box-shadow: -12px 0 24px -20px rgba(0,0,0,0.45); }
+            100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+          }
+          @keyframes cr-reader-pageturn-prev {
+            0% { opacity: 0.02; transform: perspective(1200px) translateX(-42px) rotateY(18deg); box-shadow: 12px 0 24px -20px rgba(0,0,0,0.45); }
+            100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
           }
         `}</style>
 
         <div
-  ref={scrollContainerRef}
-  className={`no-scrollbar min-h-0 flex-1 overflow-hidden ${transitionClass} ${
-    isScrollMode ? 'pointer-events-none absolute inset-0 opacity-0' : ''
-  }`}
->
-          <foliate-view
-            ref={(element: HTMLElement | null) => {
-              viewElementRef.current = element;
-            }}
-            style={{
-              width: '100%',
-              height: '100%',
-              display: 'block',
-            }}
-          />
+          ref={scrollContainerRef}
+          className={`no-scrollbar min-h-0 flex-1 overflow-hidden ${
+            isScrollMode ? 'pointer-events-none absolute inset-0 opacity-0' : ''
+          }`}
+        >
+          <div ref={transitionTargetRef} className={`h-full w-full ${transitionClass}`}>
+            <foliate-view
+              ref={(element: HTMLElement | null) => {
+                viewElementRef.current = element;
+              }}
+              style={{
+                width: '100%',
+                height: '100%',
+                display: 'block',
+              }}
+            />
+          </div>
         </div>
 
         {isScrollMode && (
@@ -2398,17 +2471,6 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         {!isScrollMode &&
           (focusMode ? (
             <>
-              {!isMobile && !mobileChromeVisible ? (
-                <button
-                  type="button"
-                  onClick={onToggleFocusMode}
-                  title="Salir del modo enfoque"
-                  className="reader-focus-exit fixed right-4 bottom-4 z-30"
-                >
-                  <SimpleIcon name="close" className="h-3.5 w-3.5" />
-                  Salir de enfoque
-                </button>
-              ) : null}
               {isMobile && settings.readerShowFooter && footerParts.length > 0 ? (
                 <footer
                   style={{

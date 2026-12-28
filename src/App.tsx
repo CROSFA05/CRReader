@@ -308,6 +308,8 @@ export function App() {
     open: false,
     x: 0,
     y: 0,
+    anchorTop: 0,
+    anchorBottom: 0,
     quote: '',
     cfi: '',
     offsetStart: undefined as number | undefined,
@@ -388,9 +390,48 @@ export function App() {
       setMobileReaderUiVisible((v) => !v);
       return;
     }
-    setFocusMode((v) => !v);
-    setMobileReaderUiVisible(false);
-  }, [isMobile]);
+    setFocusMode((v) => {
+      const next = !v;
+      const api = (window as unknown as {
+        CRReaderNative?: { setFullscreen?: (enabled: boolean) => Promise<boolean> };
+      }).CRReaderNative;
+      if (isDesktopWindow && api?.setFullscreen) {
+        void api.setFullscreen(next).catch(() => undefined);
+      } else if (next) {
+        void document.documentElement.requestFullscreen?.().catch(() => undefined);
+      } else if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => undefined);
+      }
+      if (!next) setMobileReaderUiVisible(false);
+      return next;
+    });
+  }, [isMobile, isDesktopWindow]);
+
+  useEffect(() => {
+    if (!isDesktopWindow) return;
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setFocusMode(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [isDesktopWindow]);
+
+  useEffect(() => {
+    if (!focusMode || isMobile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setFocusMode(false);
+        const api = (window as unknown as { CRReaderNative?: { setFullscreen?: (enabled: boolean) => Promise<boolean> } }).CRReaderNative;
+        if (isDesktopWindow && api?.setFullscreen) void api.setFullscreen(false).catch(() => undefined);
+        else if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusMode, isMobile, isDesktopWindow]);
 
   const handleStagePointerDown = useCallback(
     (centerRatio: number) => {
@@ -422,6 +463,8 @@ export function App() {
       sectionIndex,
       offsetStart,
       offsetEnd,
+      selectionTop,
+      selectionBottom,
     }: {
       clientX: number;
       clientY: number;
@@ -430,14 +473,19 @@ export function App() {
       sectionIndex: number;
       offsetStart?: number;
       offsetEnd?: number;
+      selectionTop?: number;
+      selectionBottom?: number;
     }) => {
       const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - 300));
-      const clampedY = Math.max(56, Math.min(clientY, window.innerHeight - 320));
+      const top = Math.max(56, selectionTop ?? clientY);
+      const bottom = Math.max(top, selectionBottom ?? clientY);
       closeReaderMenus();
       setContextMenu({
         open: true,
         x: clampedX,
-        y: clampedY,
+        y: bottom,
+        anchorTop: top,
+        anchorBottom: bottom,
         quote,
         cfi: cfi || '',
         offsetStart,
@@ -580,6 +628,19 @@ export function App() {
 
   useEffect(() => {
     androidBackHandlerRef.current = () => {
+      if (notePreviewId) {
+        setNotePreviewId('');
+        return true;
+      }
+      if (noteEditor.open) {
+        setNoteEditor((m) => ({ ...m, open: false }));
+        setEditingAnnotationId('');
+        return true;
+      }
+      if (annotationMenu.open) {
+        setAnnotationMenu((m) => ({ ...m, open: false }));
+        return true;
+      }
       if (editingBook) {
         setEditingBook(null);
         return true;
@@ -624,9 +685,28 @@ export function App() {
         clearSelection();
         return true;
       }
+      if (searchOpen) {
+        setSearchOpen(false);
+        setSearchQuery('');
+        return true;
+      }
+      if (tab === 'settings' && settingsSection !== 'reader') {
+        setSettingsSection('reader');
+        return true;
+      }
+      if ((tab === 'all' || tab === 'shelves' || tab === 'completed') && (favoritesOnly || completedOnly || selectedShelf !== 'Todas' || searchQuery.trim())) {
+        setFavoritesOnly(false);
+        setCompletedOnly(false);
+        setSelectedShelf('Todas');
+        setSearchQuery('');
+        return true;
+      }
       if (tab !== 'home') {
         setFavoritesOnly(false);
         setCompletedOnly(false);
+        setSelectedShelf('Todas');
+        setSearchQuery('');
+        setSettingsSection('reader');
         setTab('home');
         return true;
       }
@@ -1714,14 +1794,24 @@ export function App() {
           }`}
         >
           {activeBook ? (
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
+            <div
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent"
+              onDoubleClick={(e) => {
+                const target = e.target as HTMLElement | null;
+                if (target?.closest('button, a, input, select, textarea, [role="button"]')) return;
+                handleToggleFocusMode();
+              }}
+            >
               <ReaderContextMenu
                 open={contextMenu.open}
                 x={contextMenu.x}
                 y={contextMenu.y}
+                anchorTop={contextMenu.anchorTop}
+                anchorBottom={contextMenu.anchorBottom}
                 quote={contextMenu.quote}
                 searchEngine={settings.searchEngine}
                 allowCopy={typography.allowCopy}
+                isAndroid={isAndroid}
                 menuRef={contextMenuRef}
                 onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
                 onHighlight={applyContextHighlight}
@@ -1759,10 +1849,13 @@ export function App() {
                     open={annotationMenu.open}
                     x={annotationMenu.x}
                     y={annotationMenu.y}
+                    anchorTop={annotationMenu.y}
+                    anchorBottom={annotationMenu.y}
                     quote={ann.quote}
                     note={ann.note}
                     color={ann.color}
                     allowCopy={typography.allowCopy}
+                    isAndroid={isAndroid}
                     menuRef={annotationMenuRef}
                     onClose={() => setAnnotationMenu((m) => ({ ...m, open: false }))}
                     onChangeColor={(color) => {
@@ -1908,6 +2001,7 @@ export function App() {
                 settings={settings}
                 themeOptions={themeOptions}
                 readerThemeId={readerThemeOption.id}
+                isAndroid={isAndroid}
                 panelRef={designPanelRef}
                 onClose={() => setShowDesignPopover(false)}
                 onTypographyChange={setTypography}
@@ -1941,15 +2035,17 @@ export function App() {
               {noteEditor.open ? (
                 <div
                   ref={noteEditorRef}
-                  className="reader-menu fixed z-[60] w-[min(23rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--border)]/80 p-3.5 text-xs shadow-2xl"
+                  className={`reader-menu fixed z-[60] rounded-2xl border border-[var(--border)]/80 text-xs shadow-2xl ${
+                    isAndroid ? 'w-[min(20rem,calc(100vw-1rem))] p-2.5' : 'w-[min(23rem,calc(100vw-1.5rem))] p-3.5'
+                  }`}
                   style={{
-                    left: Math.max(12, Math.min(noteEditor.x, Math.max(12, window.innerWidth - 384))),
-                    top: Math.max(56, Math.min(noteEditor.y, Math.max(56, window.innerHeight - 380))),
+                    left: Math.max(12, Math.min(noteEditor.x, Math.max(12, window.innerWidth - (isAndroid ? 332 : 384)))),
+                    top: Math.max(56, Math.min(noteEditor.y, Math.max(56, window.innerHeight - (isAndroid ? 300 : 380)))),
                     '--note-color': HIGHLIGHT_PALETTE[noteColor]?.hex ?? HIGHLIGHT_PALETTE.amber.hex,
                   } as CSSProperties}
                   onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <div className="reader-menu-header mb-3">
+                  <div className={`reader-menu-header ${isAndroid ? 'mb-2' : 'mb-3'}`}>
                     <span className="reader-menu-icon">
                       <SimpleIcon name={editingAnnotationId ? 'edit' : 'plus'} className="h-4 w-4" />
                     </span>
@@ -1969,13 +2065,13 @@ export function App() {
                       label="Cerrar"
                     />
                   </div>
-                  {quoteDraft ? (
+                  {!isAndroid && quoteDraft ? (
                     <div className="reader-quote-card mb-3 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-muted)] italic">
-                      <span className="line-clamp-3">“{quoteDraft}”</span>
+                      <span className="line-clamp-3">"{quoteDraft}"</span>
                     </div>
                   ) : null}
                   <textarea
-                    rows={4}
+                    rows={isAndroid ? 3 : 4}
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -1990,10 +2086,10 @@ export function App() {
                       }
                     }}
                     placeholder="Escribe una nota..."
-                    className="reader-textarea min-h-[6rem] w-full resize-y p-2.5 text-sm leading-relaxed outline-none"
+                    className={`reader-textarea w-full resize-y p-2.5 text-sm leading-relaxed outline-none ${isAndroid ? 'min-h-[4.5rem]' : 'min-h-[6rem]'}`}
                     autoFocus
                   />
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className={`${isAndroid ? 'mt-2' : 'mt-3'} flex flex-wrap items-center justify-between gap-2`}>
                     <div className="flex items-center gap-1">
                       {(Object.keys(HIGHLIGHT_PALETTE) as HighlightColor[]).map((c) => (
                         <button

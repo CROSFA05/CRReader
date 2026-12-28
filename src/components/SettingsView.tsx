@@ -226,9 +226,12 @@ export function SettingsView({
                 }
                 className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm"
               >
+                <option value="page-turn">Paso de página (3D)</option>
                 <option value="none">Ninguno</option>
-                <option value="slide">Deslizar</option>
                 <option value="fade">Fundido</option>
+                <option value="slide">Deslizar</option>
+                <option value="slide-fade">Deslizar + fundido</option>
+                <option value="zoom">Zoom</option>
               </select>
             </div>
           </>
@@ -584,7 +587,7 @@ export function SettingsView({
                 />
                 <div>
                   <div className="text-lg font-semibold">CRReader</div>
-                  <div className="text-sm text-[var(--text-muted)]">Versión 1.3.3</div>
+                  <div className="text-sm text-[var(--text-muted)]">Versión 1.3.5</div>
                 </div>
               </div>
 

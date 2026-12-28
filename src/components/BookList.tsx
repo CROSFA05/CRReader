@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   type MouseEvent,
   type PointerEvent,
@@ -121,6 +122,7 @@ function BookListItem({
 
   return (
     <li
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '72px 96px' }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -244,6 +246,7 @@ export function BookList({
   onBookMenuOpen,
   ariaLabel = 'Lista de libros',
 }: BookListProps) {
+  const selectedSet = useMemo(() => new Set(selectedBookIds), [selectedBookIds]);
   return (
     <ul
       aria-label={ariaLabel}
@@ -255,7 +258,7 @@ export function BookList({
           book={book}
           coverUrl={covers[book.bookHash]}
           selectionMode={selectionMode}
-          selected={selectedBookIds.includes(book.id)}
+          selected={selectedSet.has(book.id)}
           onToggleSelection={onToggleSelection}
           onEnableSelectionMode={onEnableSelectionMode}
           onOpenBook={onOpenBook}

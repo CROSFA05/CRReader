@@ -157,6 +157,16 @@ function registerSyncIpc() {
     }
   });
 
+  ipcMain.handle('crreader:window:set-fullscreen', async (_event, enabled) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const next = typeof enabled === 'boolean' ? enabled : !mainWindow.isFullScreen();
+    mainWindow.setFullScreen(next);
+    return mainWindow.isFullScreen();
+  });
+  ipcMain.handle('crreader:window:get-fullscreen', async () => {
+    return !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen());
+  });
+
   ipcMain.handle('crreader:window:set-chrome', async (_event, options) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const color = typeof options?.color === 'string' && HEX_COLOR_PATTERN.test(options.color)

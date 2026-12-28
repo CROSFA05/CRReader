@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('CRReaderNative', {
   isDesktop: true,
   platform: process.platform,
   setWindowChrome: (options) => ipcRenderer.invoke('crreader:window:set-chrome', options),
+  setFullscreen: (enabled) => ipcRenderer.invoke('crreader:window:set-fullscreen', enabled),
+  getFullscreen: () => ipcRenderer.invoke('crreader:window:get-fullscreen'),
   pickSyncFile: (options) => ipcRenderer.invoke('crreader:sync:pick', options),
   readSyncFile: () => ipcRenderer.invoke('crreader:sync:read'),
   writeSyncFile: (content) => ipcRenderer.invoke('crreader:sync:write', content),

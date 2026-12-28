@@ -32,7 +32,7 @@ export type LibraryViewMode = 'grid' | 'list';
 export type FlowMode = 'paginated' | 'scroll';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';
-export type PageTransitionMode = 'none' | 'slide' | 'fade';
+export type PageTransitionMode = 'none' | 'slide' | 'fade' | 'zoom' | 'slide-fade' | 'page-turn';
 
 export interface CustomTheme {
   id: string;

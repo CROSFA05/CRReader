@@ -1,4 +1,4 @@
-﻿import type { RefObject } from 'react';
+import type { RefObject } from 'react';
 import logoUrl from '../assets/logo.png';
 import type { CoverSize } from '../constants/appConfig';
 import { SORT_OPTIONS } from '../librarySort';
@@ -416,7 +416,7 @@ export function AppHeader({
                       </div>
                     </div>
 
-                    {viewMode === 'grid' && (
+                    {viewMode === 'grid' && !isAndroid && (
                       <div className="px-2 pb-2">
                         <div className="mb-1.5 text-[10px] font-semibold tracking-[0.16em] text-[var(--text-muted)] uppercase">
                           Tamaño de carátulas

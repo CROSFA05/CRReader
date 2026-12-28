@@ -210,7 +210,7 @@ export function HomeView({
         title: 'Lecturas recientes',
         actionLabel: 'Ver biblioteca',
         onAction: onOpenLibrary,
-        books: recentBooks.slice(0, 4),
+        books: recentBooks.slice(0, 5),
         emptyText: 'Aún no has abierto ningún libro.',
         count: recentBooks.length,
       },
@@ -218,7 +218,7 @@ export function HomeView({
         title: 'Favoritos',
         actionLabel: 'Ver todos',
         onAction: onOpenFavorites,
-        books: favoriteBooks.slice(0, 4),
+        books: favoriteBooks.slice(0, 5),
         emptyText: 'Marca libros como favoritos para verlos aquí.',
         count: favoriteBooks.length,
       },
@@ -232,7 +232,7 @@ export function HomeView({
             count: recentlyAddedBooks.length,
           }]
         : []),
-    ];;
+    ];
 
     return (
       <main className="mx-auto w-full max-w-6xl space-y-8 p-4 pb-28 sm:p-6 md:space-y-10 md:pb-8">
@@ -297,7 +297,7 @@ export function HomeView({
                 {renderBookCard(recentBooks[0]!, "h-full min-h-[320px] w-full")}
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 3 }).map((_, i) => {
+                {Array.from({ length: 4 }).map((_, i) => {
                   const b = recentBooks[i + 1];
                   if (!b) {
                     return (
@@ -313,7 +313,7 @@ export function HomeView({
               </div>
             </div>
             <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden">
-              {recentBooks.slice(0, 4).map((b) => (
+              {recentBooks.slice(0, 5).map((b) => (
                 <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
                   {renderBookCard(b)}
                 </div>
@@ -328,19 +328,19 @@ export function HomeView({
           <SectionHeader title="Favoritos" actionLabel="Ver todos" onAction={onOpenFavorites} count={favoriteBooks.length} />
           {favoriteBooks.length === 0 ? (
             <EmptySlots
-              count={4}
-              className="hidden grid-cols-4 gap-3 md:grid"
+              count={5}
+              className="hidden grid-cols-5 gap-3 md:grid"
               mobileClassName="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden"
             />
           ) : (
             <>
-              <div className="hidden grid-cols-4 gap-3 md:grid">
-                {favoriteBooks.slice(0, 4).map((b) => (
+              <div className="hidden grid-cols-5 gap-3 md:grid">
+                {favoriteBooks.slice(0, 5).map((b) => (
                   <Fragment key={b.id}>{renderBookCard(b)}</Fragment>
                 ))}
               </div>
               <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden">
-                {favoriteBooks.slice(0, 4).map((b) => (
+                {favoriteBooks.slice(0, 5).map((b) => (
                   <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
                     {renderBookCard(b)}
                   </div>

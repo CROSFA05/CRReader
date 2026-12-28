@@ -10,6 +10,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
+import { flushSync } from 'react-dom';
 import * as CFI from './foliate-js/epubcfi.js';
 import type {
   AnnotationRecord,
@@ -23,7 +24,6 @@ import { enrichTocWithIndex } from './readerToc';
 import { HIGHLIGHT_PALETTE } from './readerHighlightStyles';
 import { cfiToOffset, countRenderableText, createContentTextWalker, getBoundaryTextOffset, getDocTextRoot, getRangeTextOffset, getTextOffsetRangeInRoot, mapOffsetsByQuote, offsetToCfi, quoteMatchesAtOffsets, sectionIndexFromCfi } from './readerAnnotationDom';
 import { openExternalLink } from './externalLinks';
-import { SimpleIcon } from './components/Icons';
 
 export interface ScrolledReaderHandle {
   goTo: (target: string | number) => Promise<void>;
@@ -77,6 +77,8 @@ export interface ScrolledReaderProps {
     sectionIndex: number;
     offsetStart?: number;
     offsetEnd?: number;
+    selectionTop?: number;
+    selectionBottom?: number;
   }) => void;
   onStagePointerDown?: (centerRatio: number) => void;
   onReaderDocumentInteract?: (centerRatio: number) => void;
@@ -435,7 +437,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       focusMode,
       hideProgressBar = false,
       mobileChromeVisible,
-      onToggleFocusMode,
       onReady,
       onLocationChange,
       onContextMenuRequest,
@@ -549,6 +550,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const pointerScrolledRef = useRef(false);
     const previousVisibleIndexRef = useRef(visibleIndex);
     const pendingFractionRef = useRef<number | null>(null);
+    const lastAnnotationTapAtRef = useRef(0);
     const interactionHandler = onReaderDocumentInteract ?? onStagePointerDown;
 
     useEffect(() => {
@@ -557,6 +559,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
     const triggerChapterTransition = useCallback(
       (direction: 1 | -1) => {
+        if (settings.pageTransition === 'none') return;
         if (transitionRafRef.current !== null) {
           window.cancelAnimationFrame(transitionRafRef.current);
           transitionRafRef.current = null;
@@ -565,22 +568,26 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           window.clearTimeout(transitionTimerRef.current);
           transitionTimerRef.current = null;
         }
-        const mode = settings.pageTransition === 'slide' ? 'slide' : 'fade';
-        const nextClass =
-          mode === 'slide'
-            ? direction > 0
-              ? 'chapter-transition-slide-next'
-              : 'chapter-transition-slide-prev'
-            : 'chapter-transition-fade';
-        setChapterTransition('');
-        transitionRafRef.current = window.requestAnimationFrame(() => {
-          transitionRafRef.current = null;
-          setChapterTransition(nextClass);
-          transitionTimerRef.current = window.setTimeout(() => {
-            transitionTimerRef.current = null;
-            setChapterTransition('');
-          }, 260);
-        });
+        let nextClass = 'chapter-transition-fade';
+        if (settings.pageTransition === 'slide') {
+          nextClass = direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev';
+        } else if (settings.pageTransition === 'slide-fade') {
+          nextClass = direction > 0 ? 'chapter-transition-slidefade-next' : 'chapter-transition-slidefade-prev';
+        } else if (settings.pageTransition === 'zoom') {
+          nextClass = direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev';
+        } else if (settings.pageTransition === 'page-turn') {
+          nextClass = direction > 0 ? 'chapter-transition-pageturn-next' : 'chapter-transition-pageturn-prev';
+        } else if (settings.pageTransition === 'fade') {
+          nextClass = 'chapter-transition-fade';
+        }
+        flushSync(() => setChapterTransition(''));
+        const el = sectionContentRef.current;
+        if (el) void el.offsetWidth;
+        setChapterTransition(nextClass);
+        transitionTimerRef.current = window.setTimeout(() => {
+          transitionTimerRef.current = null;
+          setChapterTransition('');
+        }, 460);
       },
       [settings.pageTransition]
     );
@@ -998,10 +1005,20 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const scrollToCfi = useCallback(
       (cfi: string, index: number) => {
         const doc = sectionCacheRef.current.get(index)?.doc;
+        const content = sectionContentRef.current;
         if (!doc) return;
         const offset = cfiToOffset(cfi, doc);
         if (!offset) return;
-        window.requestAnimationFrame(() => scrollToContentOffset(offset.start));
+        let start = offset.start;
+        if (content) {
+          const docRoot = getDocTextRoot(doc);
+          const docTotal = docRoot ? countRenderableText(docRoot) : 0;
+          const contentTotal = countRenderableText(content);
+          if (docTotal > 0 && contentTotal > 0) {
+            start = Math.max(0, Math.min(contentTotal, Math.round((offset.start / docTotal) * contentTotal)));
+          }
+        }
+        window.requestAnimationFrame(() => scrollToContentOffset(start));
       },
       [scrollToContentOffset]
     );
@@ -1015,9 +1032,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const doc = sectionCacheRef.current.get(index)?.doc;
         if (!container || !content || !doc) return fallback;
         try {
-          const offset = getTopVisibleTextOffset(container, content);
-          if (offset === null) return fallback;
-          return positionOffsetToCfi(offset, doc, fallback) ?? fallback;
+          const contentOffset = getTopVisibleTextOffset(container, content);
+          if (contentOffset === null) return fallback;
+          let docOffset = contentOffset;
+          const docRoot = getDocTextRoot(doc);
+          const docTotal = docRoot ? countRenderableText(docRoot) : 0;
+          const contentTotal = countRenderableText(content);
+          if (docTotal > 0 && contentTotal > 0) {
+            docOffset = Math.max(0, Math.min(docTotal - 1, Math.round((contentOffset / contentTotal) * docTotal)));
+          }
+          return positionOffsetToCfi(docOffset, doc, fallback) ?? fallback;
         } catch {
           return fallback;
         }
@@ -1506,6 +1530,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const cfi = mark.getAttribute('data-cr-cfi') || undefined;
         ev.preventDefault();
         ev.stopPropagation();
+        lastAnnotationTapAtRef.current = Date.now();
         (window as any).__crreaderLastSwipeAt = Date.now();
         onAnnotationClickRef.current?.({ annotationId, cfi, clientX: ev.clientX, clientY: ev.clientY });
       };
@@ -1527,6 +1552,16 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         (a) => !a.deletedAt && a.chapterIndex === visibleIndex
       );
       const doc = sectionCacheRef.current.get(visibleIndex)?.doc ?? docRef.current;
+      const docRoot = doc ? getDocTextRoot(doc) : null;
+      const docTotal = docRoot ? countRenderableText(docRoot) : 0;
+      const contentTotal = countRenderableText(content);
+      const toContentOffset = (o: { start: number; end: number }) => {
+        if (!docTotal || !contentTotal) return o;
+        // Offsets can come from the original section doc; map proportionally into rendered content space.
+        const start = Math.max(0, Math.min(contentTotal, Math.round((o.start / docTotal) * contentTotal)));
+        const end = Math.max(start, Math.min(contentTotal, Math.round((o.end / docTotal) * contentTotal)));
+        return { start, end };
+      };
       for (const ann of sectionHighlights) {
         const cfiOffset = ann.cfi && doc ? cfiToOffset(ann.cfi, doc) : null;
         const storedOffset =
@@ -1537,11 +1572,15 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         let offset: { start: number; end: number } | null = null;
         const candidates = [cfiOffset, storedOffset].filter(Boolean) as Array<{ start: number; end: number }>;
         for (const cand of candidates) {
-          if (quoteMatchesAtOffsetsLocal(content, cand, ann.quote)) { offset = cand; break; }
+          const local = toContentOffset(cand);
+          if (quoteMatchesAtOffsetsLocal(content, local, ann.quote)) { offset = local; break; }
         }
         if (!offset) {
           const base = cfiOffset ?? storedOffset;
-          if (base) offset = mapOffsetsByQuote(content, base, ann.quote);
+          if (base) {
+            const localBase = toContentOffset(base);
+            offset = ann.quote ? mapOffsetsByQuote(content, localBase, ann.quote) : localBase;
+          }
         }
         if (!offset) continue;
         const palette = HIGHLIGHT_PALETTE[ann.color] ?? HIGHLIGHT_PALETTE.amber;
@@ -1589,6 +1628,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           sectionIndex: visibleIndex,
           offsetStart,
           offsetEnd,
+          selectionTop: rect.top,
+          selectionBottom: rect.bottom,
         });
       };
 
@@ -1811,14 +1852,26 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           }
           if (!offset) return;
           const annForQuote = highlights.find((h) => h.id === annotationId || (value && h.cfi === value));
-          offset = mapOffsetsByQuote(content, offset, annForQuote?.quote);
+          const docRoot = doc ? getDocTextRoot(doc) : null;
+          const docTotal = docRoot ? countRenderableText(docRoot) : 0;
+          const contentTotal = countRenderableText(content);
+          let localOffset = offset;
+          if (docTotal > 0 && contentTotal > 0) {
+            localOffset = {
+              start: Math.max(0, Math.min(contentTotal, Math.round((offset.start / docTotal) * contentTotal))),
+              end: Math.max(0, Math.min(contentTotal, Math.round((offset.end / docTotal) * contentTotal))),
+            };
+          }
+          const mapped = annForQuote?.quote
+            ? mapOffsetsByQuote(content, localOffset, annForQuote.quote)
+            : localOffset;
           const palette = HIGHLIGHT_PALETTE[color ?? 'amber'] ?? HIGHLIGHT_PALETTE.amber;
           const isCfi = value.startsWith('epubcfi(');
           const markId = annotationId || (isCfi ? `ann-${Date.now()}` : value || `ann-${Date.now()}`);
           wrapRangeWithMark(
             content,
-            offset.start,
-            offset.end,
+            mapped.start,
+            mapped.end,
             palette.rgba,
             markId,
             isCfi ? value : undefined
@@ -1969,6 +2022,9 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const moved = Math.abs(e.clientX - s.x) + Math.abs(e.clientY - s.y);
           if (pointerScrolledRef.current || moved >= 14) return;
           if (Date.now() - ((window as any).__crreaderLastSwipeAt ?? 0) < 450) return;
+          if (Date.now() - lastAnnotationTapAtRef.current < 700) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest?.('mark[data-cr-highlight="true"]')) return;
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
           interactionHandler?.(s.ratio);
@@ -2098,17 +2154,6 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
         {focusMode ? (
           <>
-            {!isMobile && !mobileChromeVisible ? (
-              <button
-                type="button"
-                onClick={onToggleFocusMode}
-                title="Salir del modo enfoque"
-                className="reader-focus-exit fixed right-4 bottom-4 z-30"
-              >
-                <SimpleIcon name="close" className="h-3.5 w-3.5" />
-                Salir de enfoque
-              </button>
-            ) : null}
             {isMobile && settings.readerShowFooter && footerParts.length > 0 ? (
               <footer
                 style={{
@@ -2166,6 +2211,31 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           .scrolled-section.chapter-transition-slide-prev {
             animation: cr-scrolled-slide-prev 220ms ease-out both;
           }
+          .scrolled-section.chapter-transition-slidefade-next {
+            animation: cr-scrolled-slidefade-next 240ms ease-out both;
+          }
+          .scrolled-section.chapter-transition-slidefade-prev {
+            animation: cr-scrolled-slidefade-prev 240ms ease-out both;
+          }
+          .scrolled-section.chapter-transition-zoom-next {
+            animation: cr-scrolled-zoom-next 220ms ease-out both;
+          }
+          .scrolled-section.chapter-transition-zoom-prev {
+            animation: cr-scrolled-zoom-prev 220ms ease-out both;
+          }
+          .scrolled-section.chapter-transition-pageturn-next,
+          .scrolled-section.chapter-transition-pageturn-prev {
+            backface-visibility: hidden;
+            transform-style: preserve-3d;
+          }
+          .scrolled-section.chapter-transition-pageturn-next {
+            transform-origin: left center;
+            animation: cr-scrolled-pageturn-next 320ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+          }
+          .scrolled-section.chapter-transition-pageturn-prev {
+            transform-origin: right center;
+            animation: cr-scrolled-pageturn-prev 320ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+          }
           @keyframes cr-scrolled-fade {
             from { opacity: 0.25; }
             to { opacity: 1; }
@@ -2178,10 +2248,40 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             from { opacity: 0.35; transform: translateX(-18px); }
             to { opacity: 1; transform: translateX(0); }
           }
+          @keyframes cr-scrolled-slidefade-next {
+            from { opacity: 0.2; transform: translateX(22px); }
+            to { opacity: 1; transform: translateX(0); }
+          }
+          @keyframes cr-scrolled-slidefade-prev {
+            from { opacity: 0.2; transform: translateX(-22px); }
+            to { opacity: 1; transform: translateX(0); }
+          }
+          @keyframes cr-scrolled-zoom-next {
+            from { opacity: 0.2; transform: scale(0.985); }
+            to { opacity: 1; transform: scale(1); }
+          }
+          @keyframes cr-scrolled-zoom-prev {
+            from { opacity: 0.2; transform: scale(1.015); }
+            to { opacity: 1; transform: scale(1); }
+          }
+          @keyframes cr-scrolled-pageturn-next {
+            0% { opacity: 0.02; transform: perspective(1200px) translateX(42px) rotateY(-18deg); box-shadow: -12px 0 24px -20px rgba(0,0,0,0.45); }
+            100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+          }
+          @keyframes cr-scrolled-pageturn-prev {
+            0% { opacity: 0.02; transform: perspective(1200px) translateX(-42px) rotateY(18deg); box-shadow: 12px 0 24px -20px rgba(0,0,0,0.45); }
+            100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+          }
           @media (prefers-reduced-motion: reduce) {
             .scrolled-section.chapter-transition-fade,
             .scrolled-section.chapter-transition-slide-next,
-            .scrolled-section.chapter-transition-slide-prev {
+            .scrolled-section.chapter-transition-slide-prev,
+            .scrolled-section.chapter-transition-slidefade-next,
+            .scrolled-section.chapter-transition-slidefade-prev,
+            .scrolled-section.chapter-transition-zoom-next,
+            .scrolled-section.chapter-transition-zoom-prev,
+            .scrolled-section.chapter-transition-pageturn-next,
+            .scrolled-section.chapter-transition-pageturn-prev {
               animation: none;
             }
           }

@@ -38,6 +38,7 @@ export function BookCover({
           src={coverUrl}
           alt={title}
           loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover"
         />
       ) : (
