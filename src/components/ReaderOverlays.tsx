@@ -87,7 +87,7 @@ function useClampedMenuPosition<T extends HTMLElement>(
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [open, ref, x, y, anchor?.top, anchor?.bottom]);
+  }, [open, ref, x, y, anchor]);
 
   return open ? pos : { x, y };
 }

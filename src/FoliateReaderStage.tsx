@@ -685,7 +685,19 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const transitionTargetRef = useRef<HTMLDivElement | null>(null);
     const transitionTimerRef = useRef<number | null>(null);
     const transitionRafRef = useRef<number | null>(null);
-    const [transitionClass, setTransitionClass] = useState<string>('');
+    const transitionClassRef = useRef<string>('');
+    const applyTransitionClass = useCallback((next: string) => {
+      const el = transitionTargetRef.current;
+      if (!el) return;
+      const prev = transitionClassRef.current;
+      if (prev) prev.split(/\s+/).filter(Boolean).forEach((c) => el.classList.remove(c));
+      transitionClassRef.current = next;
+      if (next) {
+        // force reflow so the animation restarts reliably
+        void el.offsetWidth;
+        next.split(/\s+/).filter(Boolean).forEach((c) => el.classList.add(c));
+      }
+    }, []);
     const stagePointerRef = useRef<{
       id: number;
       x: number;
@@ -850,10 +862,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
     const lastTransitionAtRef = useRef(0);
     const triggerPageTransition = useCallback((direction: 1 | -1 = 1) => {
-      if (pageTransition === 'none') return;
+      if (pageTransition === 'none') {
+        applyTransitionClass('');
+        return;
+      }
       const now = Date.now();
-      // When flipping quickly, skip restart animation to avoid jank/freezes.
-      if (now - lastTransitionAtRef.current < 250) {
+      // When flipping quickly, drop animation so pages never blend/ghost.
+      if (now - lastTransitionAtRef.current < 220) {
         if (transitionRafRef.current !== null) {
           window.cancelAnimationFrame(transitionRafRef.current);
           transitionRafRef.current = null;
@@ -862,7 +877,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           window.clearTimeout(transitionTimerRef.current);
           transitionTimerRef.current = null;
         }
-        setTransitionClass('');
+        applyTransitionClass('');
         return;
       }
       lastTransitionAtRef.current = now;
@@ -871,9 +886,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           ? 'chapter-transition-fade'
           : pageTransition === 'slide'
             ? (direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev')
-            : pageTransition === 'zoom'
-              ? (direction > 0 ? 'chapter-transition-zoom-next' : 'chapter-transition-zoom-prev')
-              : (direction > 0 ? 'chapter-transition-pageturn-next' : 'chapter-transition-pageturn-prev');
+            : 'chapter-transition-fade';
 
       if (transitionRafRef.current !== null) {
         window.cancelAnimationFrame(transitionRafRef.current);
@@ -883,18 +896,17 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         window.clearTimeout(transitionTimerRef.current);
         transitionTimerRef.current = null;
       }
-      setTransitionClass('');
+      // Restart cleanly without a React render gap (prevents flicker).
+      applyTransitionClass('');
       transitionRafRef.current = window.requestAnimationFrame(() => {
         transitionRafRef.current = null;
-        const el = transitionTargetRef.current;
-        if (el) void el.offsetWidth;
-        setTransitionClass(next);
+        applyTransitionClass(next);
         transitionTimerRef.current = window.setTimeout(() => {
-          setTransitionClass('');
+          applyTransitionClass('');
           transitionTimerRef.current = null;
-        }, 460);
+        }, 800);
       });
-    }, [pageTransition]);
+    }, [pageTransition, applyTransitionClass]);
 
     useEffect(
       () => () => {
@@ -948,7 +960,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         }
         window.requestAnimationFrame(() => syncAllLoadedDocs());
       },
-      [triggerPageTransition, clearSelectionNow, syncAllLoadedDocs]
+      [clearSelectionNow, syncAllLoadedDocs]
     );
 
     const handlePrev = useCallback(async () => {
@@ -2363,32 +2375,23 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <style>{`${READER_HIGHLIGHT_CSS}
-          .chapter-transition-fade { animation: cr-reader-fade 320ms ease-out both !important; }
-          .chapter-transition-slide-next { animation: cr-reader-slide-next 320ms ease-out both !important; }
-          .chapter-transition-slide-prev { animation: cr-reader-slide-prev 320ms ease-out both !important; }
-          .chapter-transition-slidefade-next { animation: cr-reader-slidefade-next 320ms ease-out both !important; }
-          .chapter-transition-slidefade-prev { animation: cr-reader-slidefade-prev 320ms ease-out both !important; }
-          .chapter-transition-zoom-next { animation: cr-reader-zoom-next 220ms ease-out both !important; }
-          .chapter-transition-zoom-prev { animation: cr-reader-zoom-prev 220ms ease-out both !important; }
-          .chapter-transition-pageturn-next,
-          .chapter-transition-pageturn-prev { transform-origin: left center; backface-visibility: hidden; perspective: 1200px; }
-          .chapter-transition-pageturn-prev { transform-origin: right center; }
-          .chapter-transition-pageturn-next { animation: cr-reader-pageturn-next 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both !important; }
-          .chapter-transition-pageturn-prev { animation: cr-reader-pageturn-prev 420ms cubic-bezier(0.22, 0.8, 0.2, 1) both !important; }
-          @keyframes cr-reader-fade { from { opacity: 0.25; } to { opacity: 1; } }
-          @keyframes cr-reader-slide-next { from { opacity: 0.35; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
-          @keyframes cr-reader-slide-prev { from { opacity: 0.35; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
-          @keyframes cr-reader-slidefade-next { from { opacity: 0.2; transform: translateX(22px); } to { opacity: 1; transform: translateX(0); } }
-          @keyframes cr-reader-slidefade-prev { from { opacity: 0.2; transform: translateX(-22px); } to { opacity: 1; transform: translateX(0); } }
-          @keyframes cr-reader-zoom-next { from { opacity: 0.2; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
-          @keyframes cr-reader-zoom-prev { from { opacity: 0.2; transform: scale(1.015); } to { opacity: 1; transform: scale(1); } }
-          @keyframes cr-reader-pageturn-next {
-            0% { opacity: 0.02; transform: perspective(1200px) translateX(42px) rotateY(-18deg); box-shadow: -12px 0 24px -20px rgba(0,0,0,0.45); }
-            100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+          .chapter-transition-fade,
+          .chapter-transition-slide-next,
+          .chapter-transition-slide-prev,
+          .chapter-transition-slidefade-next,
+          .chapter-transition-slidefade-prev,
+          @keyframes cr-reader-fade { from { opacity: 0.0; } to { opacity: 1; } }
+          @keyframes cr-reader-slide-next { from { opacity: 0.96; transform: translate3d(18%,0,0); } to { opacity: 1; transform: none; } }
+          @keyframes cr-reader-slide-prev { from { opacity: 0.96; transform: translate3d(-18%,0,0); } to { opacity: 1; transform: none; } }
+          @keyframes cr-reader-slidefade-next { from { opacity: 0.35; transform: translate3d(10%,0,0); } to { opacity: 1; transform: none; } }
+          @keyframes cr-reader-slidefade-prev { from { opacity: 0.35; transform: translate3d(-10%,0,0); } to { opacity: 1; transform: none; } }
+          @keyframes -next {
+            0% { opacity: 0.9; transform: perspective(1400px) translate3d(4%,0,0) rotateY(-16deg); }
+            100% { opacity: 1; transform: none; }
           }
-          @keyframes cr-reader-pageturn-prev {
-            0% { opacity: 0.02; transform: perspective(1200px) translateX(-42px) rotateY(18deg); box-shadow: 12px 0 24px -20px rgba(0,0,0,0.45); }
-            100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(0deg); box-shadow: 0 0 0 0 rgba(0,0,0,0); }
+          @keyframes -prev {
+            0% { opacity: 0.9; transform: perspective(1400px) translate3d(-4%,0,0) rotateY(16deg); }
+            100% { opacity: 1; transform: none; }
           }
         `}</style>
 
@@ -2398,7 +2401,18 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             isScrollMode ? 'pointer-events-none absolute inset-0 opacity-0' : ''
           }`}
         >
-          <div ref={transitionTargetRef} className={`h-full w-full ${transitionClass}`}>
+          <div
+            ref={transitionTargetRef}
+            className="h-full w-full" style={{ position: 'relative', overflow: 'clip' }}
+            onAnimationEnd={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (transitionTimerRef.current !== null) {
+                window.clearTimeout(transitionTimerRef.current);
+                transitionTimerRef.current = null;
+              }
+              applyTransitionClass('');
+            }}
+          >
             <foliate-view
               ref={(element: HTMLElement | null) => {
                 viewElementRef.current = element;

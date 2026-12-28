@@ -334,12 +334,9 @@ export function SettingsView({
                   }))
                 }
                 className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm"
-              >
-                <option value="page-turn">Paso de página (3D)</option>
-                <option value="none">Ninguno</option>
+              >                <option value="none">Ninguno</option>
                 <option value="fade">Fundido</option>
                 <option value="slide">Deslizar</option>
-                <option value="zoom">Zoom</option>
               </select>
             </div>
           </>
