@@ -518,8 +518,8 @@ export function AnnotationContextMenu({
   onCopy,
 }: AnnotationContextMenuProps) {
   const pos = useClampedMenuPosition(menuRef, x, y, open, anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined);
-  const [showColors, setShowColors] = useState(true);
-  const [showNote, setShowNote] = useState(true);
+  const [showColors, setShowColors] = useState(false);
+  const [showNote, setShowNote] = useState(false);
   if (!open) return null;
   const colorMeta = HIGHLIGHT_PALETTE[color] ?? HIGHLIGHT_PALETTE.amber;
   return (
@@ -685,10 +685,10 @@ export function ReaderDesignPopover({
   onSelectReaderTheme,
 }: ReaderDesignPopoverProps) {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    text: true,
+    text: false,
     font: false,
     align: false,
-    theme: true,
+    theme: false,
     layout: false,
     footer: false,
   });
@@ -769,7 +769,7 @@ export function ReaderDesignPopover({
   ];
 
   const SectionHeader = ({ id, label }: { id: string; label: string }) => {
-    const isOpen = openSections[id] !== false;
+    const isOpen = openSections[id] === true;
     return (
       <button
         type="button"
@@ -808,7 +808,7 @@ export function ReaderDesignPopover({
           <div className="px-2 pt-1">
             <SectionHeader id="text" label="Texto y márgenes" />
           </div>
-          {openSections.text !== false && (
+          {openSections.text === true && (
             <div className={`${isAndroid ? 'space-y-1.5 px-2.5 pb-2.5 pt-1' : 'space-y-2.5 px-3 pb-3 pt-1'}`}>
               {ranges.map((range) => (
                 <div key={range.key}>
@@ -837,7 +837,7 @@ export function ReaderDesignPopover({
 
         <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
           <SectionHeader id="font" label="Fuente" />
-          {openSections.font !== false && (
+          {openSections.font === true && (
             <div className="grid grid-cols-2 gap-1.5 px-1 pb-2 pt-1">
               {FONT_OPTIONS.map((o) => {
                 const active = typography.fontFamily === o.value;
@@ -862,7 +862,7 @@ export function ReaderDesignPopover({
 
         <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
           <SectionHeader id="align" label="Alineación" />
-          {openSections.align !== false && (
+          {openSections.align === true && (
             <div className="grid grid-cols-3 gap-1.5 px-1 pb-2 pt-1">
               {([
                 { id: 'left', label: 'Izquierda' },
@@ -893,7 +893,7 @@ export function ReaderDesignPopover({
 
         <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
           <SectionHeader id="theme" label="Tema de página" />
-          {openSections.theme !== false && (
+          {openSections.theme === true && (
             <div className="grid grid-cols-2 gap-1.5 px-1 pb-2 pt-1">
               {themeOptions.map((t) => {
                 const active = readerThemeId === t.id;
@@ -926,7 +926,7 @@ export function ReaderDesignPopover({
 
         <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
           <SectionHeader id="layout" label="Diseño y modo" />
-          {openSections.layout !== false && (
+          {openSections.layout === true && (
             <div className="space-y-3 px-1 pb-2 pt-1">
               <div className="hidden md:block">
                 <div className="reader-menu-label mb-1.5 px-0.5">Columnas</div>
@@ -990,7 +990,7 @@ export function ReaderDesignPopover({
 
         <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
           <SectionHeader id="footer" label="Pie de página" />
-          {openSections.footer !== false && (
+          {openSections.footer === true && (
             <div className="px-0.5 pb-2 pt-1">
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
                 <span>Mostrar pie de página</span>

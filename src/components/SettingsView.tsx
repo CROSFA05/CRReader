@@ -432,6 +432,12 @@ export function SettingsView({
                 checked={settings.hideCompletedBooks}
                 onChange={(v) => onUpdateSettings((s) => ({ ...s, hideCompletedBooks: v }))}
               />
+              <ToggleRow
+                title="Doble clic para modo enfoque (Windows)"
+                description="Permite entrar o salir del modo enfoque haciendo doble clic en el lector en Windows/escritorio."
+                checked={settings.doubleClickFocusMode}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, doubleClickFocusMode: v }))}
+              />
             </div>
           </>
         )}

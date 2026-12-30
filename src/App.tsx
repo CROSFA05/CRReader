@@ -568,8 +568,9 @@ export function App() {
         sectionIndex,
       });
 
-      // Show dictionary popup only for a single-word selection when enabled.
-      if (settings.dictionaryEnabled && normalizedWord) {
+      // Show dictionary popup for single-word selections (allow trailing spaces/punctuation, but not another word).
+      const hasAnotherWord = /\s+\p{L}/u.test(trimmedQuote);
+      if (settings.dictionaryEnabled && normalizedWord && !hasAnotherWord) {
         const lookupWord = normalizedWord.word;
         setDictionaryPopup({
           open: true,
@@ -1968,6 +1969,7 @@ export function App() {
             <div
               className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent"
               onDoubleClick={(e) => {
+                if (!settings.doubleClickFocusMode || isAndroid) return;
                 const target = e.target as HTMLElement | null;
                 if (target?.closest('button, a, input, select, textarea, [role="button"]')) return;
                 handleToggleFocusMode();
@@ -2540,6 +2542,7 @@ export function App() {
                     hideProgressBar={isAndroid}
                     mobileChromeVisible={isMobile && focusMode && mobileReaderUiVisible}
                     suppressTapUntilRef={suppressReaderTapUntilRef}
+                    doubleClickFocusMode={settings.doubleClickFocusMode}
                     onToggleFocusMode={handleToggleFocusMode}
                     onReady={handleReaderReady}
                     onStagePointerDown={handleStagePointerDown}

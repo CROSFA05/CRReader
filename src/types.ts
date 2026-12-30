@@ -141,5 +141,6 @@ export interface CRReaderSettings {
   readerShowFooter: boolean;
   readerShowChapterLabel: boolean;
   hideCompletedBooks: boolean;
+  doubleClickFocusMode: boolean;
 }
 

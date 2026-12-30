@@ -2158,11 +2158,13 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
         {settings.readerShowProgressBar && (
           <div
-            className={`shrink-0 overflow-hidden transition-all duration-200 ease-out ${
-              (!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible)
-                ? 'max-h-12 translate-y-0 opacity-100'
-                : 'pointer-events-none max-h-0 translate-y-2 opacity-0'
-            }`}
+            className={focusMode && isMobile
+              ? `absolute inset-x-0 ${settings.readerShowFooter ? 'bottom-7' : 'bottom-0'} z-20 overflow-hidden transition-opacity duration-200 ease-out ${mobileChromeVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`
+              : `shrink-0 overflow-hidden transition-all duration-200 ease-out ${
+                  (!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible)
+                    ? 'max-h-12 translate-y-0 opacity-100'
+                    : 'pointer-events-none max-h-0 translate-y-2 opacity-0'
+                }`}
           >
             <div
               aria-label="Progreso del libro"
@@ -2261,7 +2263,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             -webkit-touch-callout: none;
             -webkit-user-select: text;
             user-select: text;
-            cursor: auto;
+            cursor: text;
+          }
+          .scrolled-section * {
+            cursor: inherit;
           }
           .scrolled-section.chapter-transition-fade,
           .scrolled-section.chapter-transition-slide-next,

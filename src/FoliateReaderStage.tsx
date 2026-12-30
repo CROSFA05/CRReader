@@ -81,6 +81,7 @@ export interface FoliateReaderStageProps {
   hideProgressBar?: boolean;
   mobileChromeVisible?: boolean;
   suppressTapUntilRef?: RefObject<number>;
+  doubleClickFocusMode?: boolean;
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
   onStagePointerDown?: (centerRatio: number) => void;
@@ -461,20 +462,17 @@ function applyOverlayOpacity(target: Document | SVGElement | null | undefined) {
     svg.setAttribute('data-cr-overlay', 'true');
     svg.style.mixBlendMode = 'normal';
     svg.style.opacity = '1';
-    svg.style.pointerEvents = 'none';
     svg.style.setProperty('--overlayer-highlight-opacity', '1');
     svg.style.setProperty('--overlayer-highlight-blend-mode', 'normal');
     svg.querySelectorAll('g').forEach((gNode) => {
       const g = gNode as SVGGElement;
       g.style.opacity = '1';
       g.style.mixBlendMode = 'normal';
-      g.style.pointerEvents = 'none';
     });
     svg.querySelectorAll('rect, path, polygon').forEach((el) => {
       const shape = el as SVGElement;
       shape.style.mixBlendMode = 'normal';
       shape.style.fillOpacity = '1';
-      shape.style.pointerEvents = 'none';
     });
   });
 }
@@ -662,6 +660,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       hideProgressBar = false,
       mobileChromeVisible,
       suppressTapUntilRef,
+      doubleClickFocusMode = false,
       onToggleFocusMode,
       onReady,
       onStagePointerDown,
@@ -2226,6 +2225,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             };
 
             const onDblClick = (ev: MouseEvent) => {
+              if (!doubleClickFocusMode || isAndroid) return;
               const target = ev.target as HTMLElement | null;
               if (target?.closest('a, button, input, select, textarea, [role="button"]')) return;
               ev.preventDefault();
@@ -2281,6 +2281,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       handlePrev,
       handleNext,
       suppressTapUntilRef,
+      doubleClickFocusMode,
+      isAndroid,
     ]);
 
     useEffect(() => {
@@ -2506,11 +2508,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
 
         {!isScrollMode && settings.readerShowProgressBar && (
           <div
-            className={`shrink-0 overflow-hidden transition-all duration-200 ease-out ${
-              (!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible)
-                ? 'max-h-12 translate-y-0 opacity-100'
-                : 'pointer-events-none max-h-0 translate-y-2 opacity-0'
-            }`}
+            className={focusMode && isMobile
+              ? `absolute inset-x-0 ${settings.readerShowFooter ? 'bottom-7' : 'bottom-0'} z-20 overflow-hidden transition-opacity duration-200 ease-out ${mobileChromeVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`
+              : `shrink-0 overflow-hidden transition-all duration-200 ease-out ${
+                  (!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible)
+                    ? 'max-h-12 translate-y-0 opacity-100'
+                    : 'pointer-events-none max-h-0 translate-y-2 opacity-0'
+                }`}
           >
             <div
               aria-label="Progreso del libro"
