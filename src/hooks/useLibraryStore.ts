@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { normalizeAppearanceMode } from '../appearance';
 import {
   COVER_GRID_CLASS,
   DEFAULT_SETTINGS,
@@ -72,7 +73,7 @@ export function useLibraryStore() {
       if (!raw) return DEFAULT_SETTINGS;
       const parsed = JSON.parse(raw) as CRReaderSettings & { _v?: number };
       const merged = { ...DEFAULT_SETTINGS, ...parsed };
-      merged.appearanceMode = parsed.appearanceMode === 'modern' ? 'modern' : 'classic';
+      merged.appearanceMode = normalizeAppearanceMode(parsed.appearanceMode);
       if ((parsed._v ?? 1) < SETTINGS_VERSION) {
         merged.rememberLastBook = false;
       }

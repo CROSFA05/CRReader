@@ -2,7 +2,7 @@ import { SETTINGS_STORAGE_KEY } from './constants/appConfig';
 import type { AppearanceMode } from './types';
 
 export function normalizeAppearanceMode(value: unknown): AppearanceMode {
-  return value === 'modern' ? 'modern' : 'classic';
+  return value === 'editorial' || value === 'modern' ? 'editorial' : 'classic';
 }
 
 export function loadStoredAppearanceMode(): AppearanceMode {

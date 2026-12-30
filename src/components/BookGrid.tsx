@@ -202,22 +202,24 @@ export function BookGrid({
                   if (selectionMode) onToggleSelection(book.id);
                   else onOpenBook(book);
                 }}
-                className="mt-1.5 min-h-11 w-full px-0.5 py-1.5 text-left transition hover:text-[var(--accent)] active:text-[var(--accent)] md:min-h-0 md:py-0"
+                className="book-card-meta mt-1.5 min-h-11 w-full px-0.5 py-1.5 text-left transition hover:text-[var(--accent)] active:text-[var(--accent)] md:min-h-0 md:py-0"
               >
-                <span className="line-clamp-2 text-[13px] leading-snug">{book.title}</span>
-                <span className="mt-0.5 line-clamp-1 block text-[11px] text-[var(--text-muted)]">
+                <span className="book-card-title line-clamp-2 text-[13px] leading-snug">
+                  {book.title}
+                </span>
+                <span className="book-card-author mt-0.5 line-clamp-1 block text-[11px] text-[var(--text-muted)]">
                   {book.author?.trim() || 'Autor desconocido'}
                 </span>
               </button>
 
-              <div className="mt-1 flex items-center gap-2 px-0.5">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]">
+              <div className="book-card-progress mt-1 flex items-center gap-2 px-0.5">
+                <div className="book-card-progress-track h-1.5 flex-1 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]">
                   <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                    className="book-card-progress-fill h-full rounded-full bg-[var(--accent)] transition-all duration-200"
                     style={{ width: `${book.completed ? 100 : pct}%` }}
                   />
                 </div>
-                <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
+                <span className="book-card-progress-pct shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
                   {book.completed ? '100%' : `${pct}%`}
                 </span>
               </div>

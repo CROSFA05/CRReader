@@ -177,11 +177,11 @@ function BookListItem({
 
           <span className="min-w-0 flex-1">
             <span className="flex items-start justify-between gap-2">
-              <span className="line-clamp-2 text-[13px] leading-snug font-semibold text-[var(--text-primary)] transition group-hover:text-[var(--accent)] sm:text-sm">
+              <span className="book-list-title line-clamp-2 text-[13px] leading-snug font-semibold text-[var(--text-primary)] transition group-hover:text-[var(--accent)] sm:text-sm">
                 {book.title}
               </span>
             </span>
-            <span className="mt-0.5 line-clamp-1 block text-[11px] text-[var(--text-muted)] sm:text-xs">
+            <span className="book-list-author mt-0.5 line-clamp-1 block text-[11px] text-[var(--text-muted)] sm:text-xs">
               {book.author?.trim() || 'Autor desconocido'}
             </span>
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -219,11 +219,11 @@ function BookListItem({
               {book.completed ? '100%' : `${pct}%`}
             </span>
             <span
-              className="h-1.5 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+              className="book-list-progress h-1.5 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
               aria-hidden="true"
             >
               <span
-                className="block h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                className="book-list-progress-fill block h-full rounded-full bg-[var(--accent)] transition-all duration-200"
                 style={{ width: `${shownPct}%` }}
               />
             </span>

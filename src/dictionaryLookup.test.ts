@@ -27,8 +27,9 @@ describe('normalizeDictionaryWord', () => {
 });
 
 describe('normalizeAppearanceMode', () => {
-  it('usa el modo clásico por defecto y acepta moderno', () => {
-    expect(normalizeAppearanceMode('modern')).toBe('modern');
+  it('usa el modo clásico por defecto y acepta editorial (incluido el antiguo modern)', () => {
+    expect(normalizeAppearanceMode('editorial')).toBe('editorial');
+    expect(normalizeAppearanceMode('modern')).toBe('editorial');
     expect(normalizeAppearanceMode('classic')).toBe('classic');
     expect(normalizeAppearanceMode('otro')).toBe('classic');
     expect(normalizeAppearanceMode(undefined)).toBe('classic');

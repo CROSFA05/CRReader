@@ -1010,7 +1010,7 @@ export function ReaderSearchPopover({
               className="reader-result-card"
             >
               {h.label && (
-                <span className="mb-1 inline-flex rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                <span className="reader-result-label mb-1 inline-flex rounded-md bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
                   {h.label}
                 </span>
               )}

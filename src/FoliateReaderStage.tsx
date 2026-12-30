@@ -2471,7 +2471,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               aria-valuemax={100}
               aria-valuenow={overallProgress}
               tabIndex={(!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible) ? 0 : -1}
-              className="group relative cursor-pointer px-3 py-3 sm:py-2"
+              className="reader-progress group relative cursor-pointer px-3 py-3 sm:py-2"
               title={`Progreso: ${overallProgress}% · Clic para saltar`}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -2499,13 +2499,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 }
               }}
             >
-              <div className="relative h-1.5 w-full rounded-full bg-[color-mix(in_srgb,var(--text-primary)_14%,transparent)]">
+              <div className="reader-progress-track relative h-1.5 w-full rounded-full bg-[color-mix(in_srgb,var(--text-primary)_14%,transparent)]">
                 <div
-                  className="h-full rounded-full transition-[width] duration-200 ease-out"
+                  className="reader-progress-fill h-full rounded-full transition-[width] duration-200 ease-out"
                   style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
                 />
                 <div
-                  className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm transition-[left] duration-200 ease-out"
+                  className="reader-progress-thumb absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm transition-[left] duration-200 ease-out"
                   style={{
                     left: `${overallProgress}%`,
                     backgroundColor: themeAccent || 'var(--accent)',
@@ -2526,7 +2526,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                     backgroundColor: themeSurface || 'var(--bg-surface)',
                     borderColor: themeBorder || 'var(--border)',
                   }}
-                  className="relative flex h-7 shrink-0 items-center justify-end border-t px-3 text-[11px] text-[var(--text-muted)]"
+                  className="reader-footer relative flex h-7 shrink-0 items-center justify-end border-t px-3 text-[11px] text-[var(--text-muted)]"
                 >
                   <span className="font-mono">{footerParts[0]}</span>
                 </footer>
@@ -2538,7 +2538,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 backgroundColor: themeSurface || 'var(--bg-surface)',
                 borderColor: themeBorder || 'var(--border)',
               }}
-              className="relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
+              className="reader-footer relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
             >
               <div className="truncate">
                 {settings.readerShowChapterLabel ? currentChapterLabel : ''}

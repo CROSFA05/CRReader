@@ -47,9 +47,10 @@ export const APPEARANCE_OPTIONS: Array<{
     description: 'El aspecto de siempre, con profundidad, brillos y bordes suaves.',
   },
   {
-    id: 'modern',
-    name: 'Minimalista',
-    description: 'Superficies planas, tipografía limpia y menos elementos decorativos.',
+    id: 'editorial',
+    name: 'Editorial',
+    description:
+      'Inspirado en la revista impresa: tipografía serif, filetes, marcos rectos y composición tipográfica.',
   },
 ];
 

@@ -155,11 +155,11 @@ export function HomeView({
           coverUrl={covers[book.bookHash]}
         />
       </button>
-      <div className="mt-2 min-w-0 px-0.5">
-        <div className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--text-primary)]">
+      <div className="book-card-meta mt-2 min-w-0 px-0.5">
+        <div className="book-card-title line-clamp-2 text-[13px] font-medium leading-snug text-[var(--text-primary)]">
           {book.title}
         </div>
-        <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
+        <div className="book-card-author mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
           {book.author?.trim() || 'Autor desconocido'}
         </div>
       </div>

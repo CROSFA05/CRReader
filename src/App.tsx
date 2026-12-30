@@ -2419,7 +2419,7 @@ export function App() {
               ) : readerError ? (
                 <div
                   role="alert"
-                  className="m-6 rounded-xl border border-rose-500/50 bg-[var(--bg-card)] p-6 text-sm"
+                  className="reader-fallback-card m-6 rounded-xl border border-rose-500/50 bg-[var(--bg-card)] p-6 text-sm"
                 >
                   <p className="font-semibold">No se pudo abrir el libro</p>
                   <p className="mt-1 text-[var(--text-muted)]">{readerError}</p>
@@ -2427,21 +2427,21 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => uploadBookFile(activeBook)}
-                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-black"
+                      className="reader-fallback-primary rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-black"
                     >
                       Subir archivo EPUB
                     </button>
                     <button
                       type="button"
                       onClick={closeReader}
-                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs"
+                      className="reader-fallback-ghost rounded-lg border border-[var(--border)] px-4 py-2 text-xs"
                     >
                       Volver a la biblioteca
                     </button>
                   </div>
                 </div>
               ) : !activeEpubData ? (
-                <div className="m-6 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-card)] p-6 text-sm">
+                <div className="reader-fallback-card m-6 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg-card)] p-6 text-sm">
                   <p className="font-semibold">Libro no descargado en este dispositivo</p>
                   <p className="mt-1 text-[var(--text-muted)]">
                     Tu progreso, notas y estanterías se sincronizan, pero el archivo EPUB se
@@ -2451,14 +2451,14 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => uploadBookFile(activeBook)}
-                      className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-black"
+                      className="reader-fallback-primary rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-black"
                     >
                       Subir archivo EPUB
                     </button>
                     <button
                       type="button"
                       onClick={closeReader}
-                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs"
+                      className="reader-fallback-ghost rounded-lg border border-[var(--border)] px-4 py-2 text-xs"
                     >
                       Volver a la biblioteca
                     </button>
