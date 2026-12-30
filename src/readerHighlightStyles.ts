@@ -100,6 +100,9 @@ export function normalizeHighlightColor(color: string | undefined | null): strin
 }
 
 export const READER_HIGHLIGHT_CSS = `
+svg[data-cr-overlay], svg.foliate-overlayer, svg[part="overlayer"] {
+  pointer-events: none !important;
+}
 ::highlight(cr-amber),
 mark[data-cr-color="amber"],
 .cr-highlight-amber {

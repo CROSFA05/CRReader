@@ -217,16 +217,85 @@ export function ReaderContextMenu({
     open && !inline,
     anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined
   );
-  const [showColors, setShowColors] = useState(true);
+  const [showColors] = useState(true);
   if (!open) return null;
+
+  if (isAndroid) {
+    return (
+      <div
+        ref={menuRef}
+        onPointerDown={(e) => e.stopPropagation()}
+        style={inline ? undefined : { left: pos.x, top: pos.y }}
+        className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu ${inline ? 'relative' : 'fixed z-50'} max-w-[calc(100vw-1rem)] rounded-2xl px-2 py-1.5 text-xs`}
+      >
+        <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex items-center gap-0.5 pr-1">
+            {PALETTE_ENTRIES.map((color) => (
+              <button
+                key={color.id}
+                type="button"
+                onClick={() => onHighlight(color.id)}
+                style={swatchStyle(color.hex)}
+                className="reader-color-dot-btn shrink-0"
+                title={`Subrayar en ${color.label}`}
+                aria-label={`Subrayar en ${color.label}`}
+              >
+                <span aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <div className="h-7 w-px shrink-0 bg-[var(--border)]/70" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onAddNote}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title="Agregar nota"
+            aria-label="Agregar nota"
+          >
+            <SimpleIcon name="edit" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            disabled={!quote}
+            onClick={onWebSearch}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] disabled:opacity-40 active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title={`Buscar en la web (${searchEngine})`}
+            aria-label="Buscar en la web"
+          >
+            <SimpleIcon name="search" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            disabled={!quote || !allowCopy}
+            onClick={onCopy}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] disabled:opacity-40 active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title="Copiar texto"
+            aria-label="Copiar texto"
+          >
+            <SimpleIcon name="copy" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-muted)] active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title="Cerrar"
+            aria-label="Cerrar menú de selección"
+          >
+            <SimpleIcon name="close" className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={menuRef}
       onPointerDown={(e) => e.stopPropagation()}
       style={inline ? undefined : { left: pos.x, top: pos.y }}
-      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu ${inline ? 'relative' : 'fixed z-50'} ${isAndroid ? 'w-[17rem] max-w-[calc(100vw-1rem)] p-2.5' : 'w-[19rem] max-w-[calc(100vw-1.5rem)] p-3'} text-xs`}
+      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu ${inline ? 'relative' : 'fixed z-50'} w-[19rem] max-w-[calc(100vw-1.5rem)] p-3 text-xs`}
     >
-      <div className={`reader-menu-header border-b border-[var(--border)]/60 ${isAndroid ? 'mb-2 pb-2' : 'mb-3 pb-2.5'}`}>
+      <div className="reader-menu-header mb-3 border-b border-[var(--border)]/60 pb-2.5">
         <span className="reader-menu-icon">
           <SimpleIcon name="edit" className="h-4 w-4" />
         </span>
@@ -239,23 +308,16 @@ export function ReaderContextMenu({
         <MenuCloseButton onClick={onClose} label="Cerrar menú contextual" />
       </div>
 
-      {!isAndroid && quote ? (
+      {quote ? (
         <div className="reader-quote-card mb-3 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-primary)]">
           <span className="line-clamp-2">“{quote}”</span>
         </div>
       ) : null}
 
-      <div className={isAndroid ? 'mb-2' : 'mb-2.5'}>
-        {isAndroid ? (
-          <button type="button" onClick={() => setShowColors((v) => !v)} className="mb-1 flex w-full items-center justify-between rounded-lg px-1 py-1 text-left">
-            <span className="reader-menu-label">Subrayar</span>
-            <span className="text-[11px] text-[var(--text-muted)]">{showColors ? 'Ocultar' : 'Mostrar'}</span>
-          </button>
-        ) : (
-          <div className={`reader-menu-label px-0.5 ${isAndroid ? 'mb-1' : 'mb-1.5'}`}>Subrayar</div>
-        )}
-        {(!isAndroid || showColors) ? (
-          <div className={`grid grid-cols-4 ${isAndroid ? 'gap-1' : 'gap-1.5'}`}>
+      <div className="mb-2.5">
+        <div className="reader-menu-label mb-1.5 px-0.5">Subrayar</div>
+        {showColors ? (
+          <div className="grid grid-cols-4 gap-1.5">
             {PALETTE_ENTRIES.map((color) => (
               <button
                 key={color.id}
@@ -273,11 +335,11 @@ export function ReaderContextMenu({
         ) : null}
       </div>
 
-      <div className={`space-y-0.5 border-t border-[var(--border)]/55 ${isAndroid ? 'pt-1.5' : 'pt-2'}`}>
+      <div className="space-y-0.5 border-t border-[var(--border)]/55 pt-2">
         <button
           type="button"
           onClick={onAddNote}
-          className={`reader-menu-item px-2.5 ${isAndroid ? 'min-h-10 py-1.5' : 'min-h-11 py-2 md:min-h-0 md:py-1.5'}`}
+          className="reader-menu-item min-h-11 px-2.5 py-2 md:min-h-0 md:py-1.5"
         >
           <span className="reader-menu-item-icon">
             <SimpleIcon name="edit" className="h-4 w-4" />
@@ -359,6 +421,7 @@ export function DictionaryPopup({
     open && !inline,
     anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined
   );
+  const [collapsed, setCollapsed] = useState(false);
   if (!open) return null;
   return (
     <div
@@ -367,7 +430,7 @@ export function DictionaryPopup({
       style={inline ? undefined : { left: pos.x, top: pos.y }}
       className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu ${inline ? 'relative' : 'fixed z-50'} ${isAndroid ? 'w-[16rem] max-w-[calc(100vw-1rem)] p-2.5' : 'w-[18rem] max-w-[calc(100vw-1.5rem)] p-3'} text-xs`}
     >
-      <div className={`reader-menu-header border-b border-[var(--border)]/60 ${isAndroid ? 'mb-2 pb-2' : 'mb-2.5 pb-2.5'}`}>
+      <div className={`reader-menu-header ${collapsed ? '' : 'border-b border-[var(--border)]/60'} ${isAndroid ? (collapsed ? 'mb-0 pb-0' : 'mb-2 pb-2') : (collapsed ? 'mb-0 pb-0' : 'mb-2.5 pb-2.5')}`}>
         <span className="reader-menu-icon">
           <SimpleIcon name="search" className="h-4 w-4" />
         </span>
@@ -375,10 +438,19 @@ export function DictionaryPopup({
           <div className="reader-menu-eyebrow">Diccionario</div>
           <div className="reader-menu-title truncate">{word}</div>
         </div>
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          className="menu-close-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)]/70"
+          aria-label={collapsed ? 'Expandir diccionario' : 'Colapsar diccionario'}
+          title={collapsed ? 'Expandir' : 'Colapsar'}
+        >
+          <SimpleIcon name="chevron" className={`h-4 w-4 transition-transform ${collapsed ? 'rotate-90' : '-rotate-90'}`} />
+        </button>
         <MenuCloseButton onClick={onClose} label="Cerrar diccionario" />
       </div>
 
-      {loading ? (
+      {!collapsed && (loading ? (
         <div className="px-1 py-2 text-[12px] text-[var(--text-muted)]">Buscando definición...</div>
       ) : entries.length > 0 ? (
         <div className="reader-dict-entries max-h-56 space-y-2 overflow-auto pr-1">
@@ -398,7 +470,7 @@ export function DictionaryPopup({
         </div>
       ) : (
         <div className="px-1 py-2 text-[12px] text-[var(--text-muted)]">No se encontró definición local.</div>
-      )}
+      ))}
     </div>
   );
 }
@@ -609,6 +681,7 @@ export function ReaderDesignPopover({
   onSettingsChange,
   onSelectReaderTheme,
 }: ReaderDesignPopoverProps) {
+  const [collapsed, setCollapsed] = useState(false);
   if (!open) return null;
 
   const horizontalMargin = Math.max(
@@ -688,12 +761,12 @@ export function ReaderDesignPopover({
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed inset-x-2 bottom-2 top-auto z-40 flex ${isAndroid ? 'max-h-[74vh]' : 'max-h-[82vh]'} flex-col overflow-hidden rounded-2xl text-xs md:absolute md:inset-auto md:top-3 md:right-4 md:max-h-[calc(100vh-6rem)] md:w-[320px] md:rounded-2xl`}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed inset-x-2 bottom-2 top-auto z-40 flex ${collapsed ? 'max-h-none' : (isAndroid ? 'max-h-[74vh]' : 'max-h-[82vh]')} flex-col overflow-hidden rounded-2xl text-xs md:absolute md:inset-auto md:top-3 md:right-4 ${collapsed ? 'md:max-h-none' : 'md:max-h-[calc(100vh-6rem)]'} md:w-[320px] md:rounded-2xl`}
     >
       <div className="shrink-0 px-3 pt-2 md:hidden">
         <SheetHandle />
       </div>
-      <div className={`reader-menu-header shrink-0 border-b border-[var(--border)]/60 ${isAndroid ? 'px-3 pb-2 pt-0.5' : 'px-4 pb-3 pt-1'} md:pt-4`}>
+      <div className={`reader-menu-header shrink-0 ${collapsed ? '' : 'border-b border-[var(--border)]/60'} ${isAndroid ? `px-3 ${collapsed ? 'pb-2' : 'pb-2'} pt-0.5` : `px-4 ${collapsed ? 'pb-3' : 'pb-3'} pt-1`} md:pt-4`}>
         <span className="reader-menu-icon">
           <SimpleIcon name="theme" className="h-4 w-4" />
         </span>
@@ -701,10 +774,19 @@ export function ReaderDesignPopover({
           <div className="reader-menu-eyebrow">Personalizar</div>
           <div className="reader-menu-title">Diseño del lector</div>
         </div>
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          className="menu-close-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)]/70"
+          aria-label={collapsed ? 'Expandir diseño' : 'Colapsar diseño'}
+          title={collapsed ? 'Expandir' : 'Colapsar'}
+        >
+          <SimpleIcon name="chevron" className={`h-4 w-4 transition-transform ${collapsed ? 'rotate-90' : '-rotate-90'}`} />
+        </button>
         <MenuCloseButton onClick={onClose} label="Cerrar diseño" />
       </div>
 
-      <div className={`reader-mobile-sheet-scroll flex-1 overflow-y-auto ${isAndroid ? 'space-y-2.5 px-3 pb-3 pt-2.5' : 'space-y-3.5 px-4 pb-4 pt-3'}`}>
+      {!collapsed && <div className={`reader-mobile-sheet-scroll flex-1 overflow-y-auto ${isAndroid ? 'space-y-2.5 px-3 pb-3 pt-2.5' : 'space-y-3.5 px-4 pb-4 pt-3'}`}>
         <div className={`${isAndroid ? 'space-y-1.5 p-2.5' : 'space-y-2.5 p-3'} rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)]`}>
           {ranges.map((range) => (
             <div key={range.key}>
@@ -913,7 +995,7 @@ export function ReaderDesignPopover({
             <input type="checkbox" checked={settings.footerShowBookTitle} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookTitle: e.target.checked }))} className="reader-switch" />
           </label>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

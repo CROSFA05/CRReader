@@ -373,6 +373,11 @@ export function App() {
   const lastReaderTapRef = useRef(0);
   const openBookRequestRef = useRef(0);
 
+  const suppressReaderTapUntilRef = useRef(0);
+  const markReaderMenuClosed = useCallback(() => {
+    suppressReaderTapUntilRef.current = Date.now() + 450;
+  }, []);
+
   const clearReaderSearch = useCallback(() => {
     setShowSearchPopover(false);
     setReaderSearch('');
@@ -384,6 +389,17 @@ export function App() {
   }, []);
 
   const closeReaderMenus = useCallback(() => {
+    const hadOpenMenu =
+      showDesignPopover ||
+      showSearchPopover ||
+      showTocPanel ||
+      showNotesPanel ||
+      contextMenu.open ||
+      dictionaryPopup.open ||
+      annotationMenu.open ||
+      noteEditor.open ||
+      Boolean(notePreviewId);
+    if (hadOpenMenu) markReaderMenuClosed();
     setShowDesignPopover(false);
     clearReaderSearch();
     setShowTocPanel(false);
@@ -393,7 +409,19 @@ export function App() {
     setAnnotationMenu((m) => (m.open ? { ...m, open: false } : m));
     setNotePreviewId('');
     setNoteEditor((m) => ({ ...m, open: false }));
-  }, [clearReaderSearch]);
+  }, [
+    annotationMenu.open,
+    clearReaderSearch,
+    contextMenu.open,
+    dictionaryPopup.open,
+    markReaderMenuClosed,
+    noteEditor.open,
+    notePreviewId,
+    showDesignPopover,
+    showNotesPanel,
+    showSearchPopover,
+    showTocPanel,
+  ]);
 
   const toggleReaderSearch = useCallback(() => {
     setShowDesignPopover(false);
@@ -462,6 +490,11 @@ export function App() {
   const handleStagePointerDown = useCallback(
     (centerRatio: number) => {
       const now = Date.now();
+      if (now < suppressReaderTapUntilRef.current) return;
+      if (showDesignPopover || showSearchPopover || showTocPanel || showNotesPanel || contextMenu.open || dictionaryPopup.open || annotationMenu.open || noteEditor.open) {
+        closeReaderMenus();
+        return;
+      }
       if (now - lastReaderTapRef.current < 350) return;
       lastReaderTapRef.current = now;
       const sel = window.getSelection?.();
@@ -471,7 +504,19 @@ export function App() {
         setMobileReaderUiVisible((v) => !v);
       }
     },
-    [closeReaderMenus, focusMode, isMobile]
+    [
+      closeReaderMenus,
+      contextMenu.open,
+      dictionaryPopup.open,
+      annotationMenu.open,
+      focusMode,
+      isMobile,
+      noteEditor.open,
+      showDesignPopover,
+      showNotesPanel,
+      showSearchPopover,
+      showTocPanel,
+    ]
   );
 
   useEffect(() => {
@@ -563,14 +608,14 @@ export function App() {
     [activeBookId]
   );
 
-  useDismissOutside(showDesignPopover, () => setShowDesignPopover(false), designPanelRef, designBtnRef);
-  useDismissOutside(showSearchPopover, clearReaderSearch, searchPanelRef, searchBtnRef);
-  useDismissOutside(showTocPanel, () => setShowTocPanel(false), drawerAsideRef, drawerBtnRef);
-  useDismissOutside(showNotesPanel, () => setShowNotesPanel(false), notesAsideRef);
-  useDismissOutside(contextMenu.open, () => setContextMenu((m) => ({ ...m, open: false })), contextMenuRef, undefined, dictionaryPopupRef);
-  useDismissOutside(dictionaryPopup.open, () => setDictionaryPopup((m) => ({ ...m, open: false })), dictionaryPopupRef, undefined, contextMenuRef);
-  useDismissOutside(annotationMenu.open, () => setAnnotationMenu((m) => ({ ...m, open: false })), annotationMenuRef);
-  useDismissOutside(noteEditor.open, () => setNoteEditor((m) => ({ ...m, open: false })), noteEditorRef);
+  useDismissOutside(showDesignPopover, () => { markReaderMenuClosed(); setShowDesignPopover(false); }, designPanelRef, designBtnRef, undefined, { consumeEvent: true });
+  useDismissOutside(showSearchPopover, () => { markReaderMenuClosed(); clearReaderSearch(); }, searchPanelRef, searchBtnRef, undefined, { consumeEvent: true });
+  useDismissOutside(showTocPanel, () => { markReaderMenuClosed(); setShowTocPanel(false); }, drawerAsideRef, drawerBtnRef, undefined, { consumeEvent: true });
+  useDismissOutside(showNotesPanel, () => { markReaderMenuClosed(); setShowNotesPanel(false); }, notesAsideRef, undefined, undefined, { consumeEvent: true });
+  useDismissOutside(contextMenu.open, () => { markReaderMenuClosed(); setContextMenu((m) => ({ ...m, open: false })); }, contextMenuRef, undefined, dictionaryPopupRef, { consumeEvent: true });
+  useDismissOutside(dictionaryPopup.open, () => { markReaderMenuClosed(); setDictionaryPopup((m) => ({ ...m, open: false })); }, dictionaryPopupRef, undefined, contextMenuRef, { consumeEvent: true });
+  useDismissOutside(annotationMenu.open, () => { markReaderMenuClosed(); setAnnotationMenu((m) => ({ ...m, open: false })); }, annotationMenuRef, undefined, undefined, { consumeEvent: true });
+  useDismissOutside(noteEditor.open, () => { markReaderMenuClosed(); setNoteEditor((m) => ({ ...m, open: false })); }, noteEditorRef, undefined, undefined, { consumeEvent: true });
   useDismissOutside(
     libraryContextMenu.open,
     () => setLibraryContextMenu((m) => ({ ...m, open: false })),
@@ -2481,6 +2526,7 @@ export function App() {
                     initialChapterIndex={activeBook.chapterIndex ?? 0}
                     initialProgress={activeBook.progress ?? 0}
                     isMobile={isMobile}
+                    isAndroid={isAndroid}
                     typography={typography}
                     settings={settings}
                     themeId={readerThemeOption.id}
@@ -2493,6 +2539,7 @@ export function App() {
                     focusMode={focusMode}
                     hideProgressBar={isAndroid}
                     mobileChromeVisible={isMobile && focusMode && mobileReaderUiVisible}
+                    suppressTapUntilRef={suppressReaderTapUntilRef}
                     onToggleFocusMode={handleToggleFocusMode}
                     onReady={handleReaderReady}
                     onStagePointerDown={handleStagePointerDown}

@@ -1,16 +1,25 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
+type DismissOutsideOptions = {
+  consumeEvent?: boolean;
+};
+
 export function useDismissOutside(
   open: boolean,
   onClose: () => void,
   panelRef: RefObject<HTMLElement | null>,
   triggerRef?: RefObject<HTMLElement | null>,
-  extraRef?: RefObject<HTMLElement | null>
+  extraRef?: RefObject<HTMLElement | null>,
+  options?: DismissOutsideOptions
 ) {
   const onCloseRef = useRef(onClose);
+  const consumeEventRef = useRef(Boolean(options?.consumeEvent));
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+  useEffect(() => {
+    consumeEventRef.current = Boolean(options?.consumeEvent);
+  }, [options?.consumeEvent]);
 
   useEffect(() => {
     if (!open) return;
@@ -35,6 +44,10 @@ export function useDismissOutside(
         (path.includes(extraRef.current) || (target && extraRef.current.contains(target)))
       ) {
         return;
+      }
+      if (consumeEventRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
       }
       onCloseRef.current();
     };

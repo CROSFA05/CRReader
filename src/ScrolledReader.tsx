@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type RefObject,
 } from 'react';
 import * as CFI from './foliate-js/epubcfi.js';
 import type {
@@ -52,6 +53,7 @@ export interface ScrolledReaderProps {
   initialLocation?: string;
   initialProgress: number;
   isMobile: boolean;
+  isAndroid?: boolean;
   typography: ReaderTypography;
   settings: CRReaderSettings;
   themeId: ThemeId;
@@ -64,6 +66,7 @@ export interface ScrolledReaderProps {
   focusMode: boolean;
   hideProgressBar?: boolean;
   mobileChromeVisible?: boolean;
+  suppressTapUntilRef?: RefObject<number>;
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
   onLocationChange: (chapterIndex: number, progressPct: number, cfi: string) => void;
@@ -422,6 +425,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     {
       book,
       isMobile,
+      isAndroid = false,
       initialChapterIndex,
       initialLocation = '',
       initialProgress,
@@ -436,6 +440,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       focusMode,
       hideProgressBar = false,
       mobileChromeVisible,
+      suppressTapUntilRef,
       onReady,
       onLocationChange,
       onContextMenuRequest,
@@ -575,7 +580,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
         const now = Date.now();
         // On very fast flips, drop animation so content never blends/ghosts.
-        if (now - lastTransitionAtRef.current < 220) {
+        if (now - lastTransitionAtRef.current < 180) {
           if (transitionRafRef.current !== null) {
             window.cancelAnimationFrame(transitionRafRef.current);
             transitionRafRef.current = null;
@@ -597,9 +602,9 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           transitionTimerRef.current = null;
         }
         let nextClass = 'chapter-transition-fade';
-        if (settings.pageTransition === 'slide') {
+        if (!isAndroid && settings.pageTransition === 'slide') {
           nextClass = direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev';
-        } else if (settings.pageTransition === 'fade') {
+        } else {
           nextClass = 'chapter-transition-fade';
         }
         // Restart cleanly without React render gap (prevents flicker).
@@ -610,10 +615,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           transitionTimerRef.current = window.setTimeout(() => {
             transitionTimerRef.current = null;
             applyChapterTransition('');
-          }, 800);
+          }, isAndroid ? 220 : 320);
         });
       },
-      [settings.pageTransition, applyChapterTransition]
+      [settings.pageTransition, applyChapterTransition, isAndroid]
     );
 
     useEffect(
@@ -1663,13 +1668,14 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       let selectionTimer: number | null = null;
       let touchActive = false;
       let activePointerType: string | null = null;
+      let lastSelectionOpenAt = 0;
       const clearSelectionTimer = () => {
         if (selectionTimer !== null) {
           window.clearTimeout(selectionTimer);
           selectionTimer = null;
         }
       };
-      const schedule = (delay = 450) => {
+      const schedule = (delay = 350) => {
         clearSelectionTimer();
         selectionTimer = window.setTimeout(() => {
           selectionTimer = null;
@@ -1678,6 +1684,9 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       };
       const openSelectionMenuNow = () => {
         clearSelectionTimer();
+        const now = Date.now();
+        if (now - lastSelectionOpenAt < 250) return;
+        lastSelectionOpenAt = now;
         handleSelection();
       };
       const onSelectionChange = () => {
@@ -1689,9 +1698,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
         const range = sel!.rangeCount ? sel!.getRangeAt(0) : null;
         if (range && !content.contains(range.commonAncestorContainer)) return;
-        // On touch selection, wait for release; opening on a timer interrupts handle dragging.
+        // Touch selection opens on release. Desktop/Windows opens via right click only.
         if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
-        schedule(450);
       };
       const onContextMenu = (ev: MouseEvent) => {
         ev.preventDefault();
@@ -1712,8 +1720,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
         const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
         if (!quote || !range || !content.contains(range.commonAncestorContainer)) return;
-        if (type === 'touch' || type === 'pen') window.setTimeout(openSelectionMenuNow, 60);
-        else if (type === 'mouse') window.setTimeout(openSelectionMenuNow, 10);
+        if (type === 'touch' || type === 'pen') window.setTimeout(openSelectionMenuNow, 0);
+        // On desktop/Windows, selection menu is opened via context menu (right click).
       };
       const onPointerCancel = () => { activePointerType = null; };
       const onTouchStart = () => { touchActive = true; };
@@ -1723,7 +1731,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
         const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
         if (!quote || !range || !content.contains(range.commonAncestorContainer)) return;
-        window.setTimeout(openSelectionMenuNow, 60);
+        window.setTimeout(openSelectionMenuNow, 0);
       };
       const onTouchCancel = () => { touchActive = false; };
 
@@ -2050,6 +2058,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           if (pointerScrolledRef.current || moved >= 14) return;
           if (Date.now() - ((window as any).__crreaderLastSwipeAt ?? 0) < 450) return;
           if (Date.now() - lastAnnotationTapAtRef.current < 700) return;
+          if (Date.now() < (suppressTapUntilRef?.current ?? 0)) return;
           const target = e.target as HTMLElement | null;
           if (target?.closest?.('mark[data-cr-highlight="true"]')) return;
           const sel = window.getSelection?.();
@@ -2227,9 +2236,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
 
         <style>{`
           .scrolled-section {
-  transform-style: flat;
-  overflow: clip !important;
-
+            transform-style: flat;
             color: ${themeFg || 'var(--text-primary)'} !important;
             width: 100%;
             max-width: 100%;
@@ -2239,63 +2246,41 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
             -webkit-touch-callout: none;
             -webkit-user-select: text;
             user-select: text;
+            cursor: auto;
           }
           .scrolled-section.chapter-transition-fade,
           .scrolled-section.chapter-transition-slide-next,
           .scrolled-section.chapter-transition-slide-prev,
           .scrolled-section.chapter-transition-slidefade-next,
-          .scrolled-section.chapter-transition-slidefade-prev,
+          .scrolled-section.chapter-transition-slidefade-prev {
             backface-visibility: hidden;
             -webkit-backface-visibility: hidden;
             will-change: opacity;
           }
           .scrolled-section.chapter-transition-fade {
-  transform-style: flat;
-  overflow: clip !important;
-
-            animation: cr-scrolled-fade 260ms cubic-bezier(0.25, 0.1, 0.25, 1) both !important;
+            animation: cr-scrolled-fade 180ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-slide-next {
-  transform-style: flat;
-  overflow: clip !important;
-
-            animation: cr-scrolled-slide-next 280ms cubic-bezier(0.22, 0.61, 0.36, 1) both !important;
+            animation: cr-scrolled-slide-next 220ms ease-out both !important;
           }
           .scrolled-section.chapter-transition-slide-prev {
-  transform-style: flat;
-  overflow: clip !important;
-
-            animation: cr-scrolled-slide-prev 280ms cubic-bezier(0.22, 0.61, 0.36, 1) both !important;
+            animation: cr-scrolled-slide-prev 220ms ease-out both !important;
           }
-          .scrolled-section.chapter-transition-slidefade-next {
-            animation: cr-scrolled-slidefade-next 280ms cubic-bezier(0.22, 0.61, 0.36, 1) both !important;
-          }
+          .scrolled-section.chapter-transition-slidefade-next,
           .scrolled-section.chapter-transition-slidefade-prev {
-            animation: cr-scrolled-slidefade-prev 280ms cubic-bezier(0.22, 0.61, 0.36, 1) both !important;
+            animation: cr-scrolled-fade 180ms ease-out both !important;
           }
-            transform-origin: left center;
-            transform-style: flat;
-            overflow: clip !important;
-            position: relative;
-          }
-            transform-origin: right center;
-          }
-            animation: -next 560ms cubic-bezier(0.22, 0.61, 0.36, 1) both !important;
-          }
-            animation: -prev 560ms cubic-bezier(0.22, 0.61, 0.36, 1) both !important;
-          }
-          @keyframes cr-scrolled-fade { from { opacity: 0.0; } to { opacity: 1; } }
-          @keyframes cr-scrolled-slide-next { from { opacity: 0.96; transform: translate3d(18%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes cr-scrolled-slide-prev { from { opacity: 0.96; transform: translate3d(-18%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes cr-scrolled-slidefade-next { from { opacity: 0.35; transform: translate3d(10%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes cr-scrolled-slidefade-prev { from { opacity: 0.35; transform: translate3d(-10%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes -next {
-            0% { opacity: 0.9; transform: perspective(1400px) translate3d(4%,0,0) rotateY(-16deg); }
-            100% { opacity: 1; transform: none; }
-          }
-          @keyframes -prev {
-            0% { opacity: 0.9; transform: perspective(1400px) translate3d(-4%,0,0) rotateY(16deg); }
-            100% { opacity: 1; transform: none; }
+          @keyframes cr-scrolled-fade { from { opacity: 0.72; } to { opacity: 1; } }
+          @keyframes cr-scrolled-slide-next { from { opacity: 0.88; transform: translate3d(10px,0,0); } to { opacity: 1; transform: none; } }
+          @keyframes cr-scrolled-slide-prev { from { opacity: 0.88; transform: translate3d(-10px,0,0); } to { opacity: 1; transform: none; } }
+          @media (prefers-reduced-motion: reduce) {
+            .scrolled-section.chapter-transition-fade,
+            .scrolled-section.chapter-transition-slide-next,
+            .scrolled-section.chapter-transition-slide-prev,
+            .scrolled-section.chapter-transition-slidefade-next,
+            .scrolled-section.chapter-transition-slidefade-prev {
+              animation: none !important;
+            }
           }
           .scrolled-section > * + * { margin-top: 0.75em; }
           .scrolled-section > :not(style):first-child,

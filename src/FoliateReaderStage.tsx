@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { RefObject } from 'react';
 import type {
   AnnotationRecord,
   CRReaderSettings,
@@ -66,6 +67,7 @@ export interface FoliateReaderStageProps {
   initialChapterIndex?: number;
   initialProgress?: number;
   isMobile: boolean;
+  isAndroid?: boolean;
   typography: ReaderTypography;
   settings: CRReaderSettings;
   themeId: ThemeId;
@@ -78,6 +80,7 @@ export interface FoliateReaderStageProps {
   focusMode: boolean;
   hideProgressBar?: boolean;
   mobileChromeVisible?: boolean;
+  suppressTapUntilRef?: RefObject<number>;
   onToggleFocusMode: () => void;
   onReady?: (payload: { toc: TocEntry[]; sectionsCount: number }) => void;
   onStagePointerDown?: (centerRatio: number) => void;
@@ -457,17 +460,20 @@ function applyOverlayOpacity(target: Document | SVGElement | null | undefined) {
     svg.setAttribute('data-cr-overlay', 'true');
     svg.style.mixBlendMode = 'normal';
     svg.style.opacity = '1';
+    svg.style.pointerEvents = 'none';
     svg.style.setProperty('--overlayer-highlight-opacity', '1');
     svg.style.setProperty('--overlayer-highlight-blend-mode', 'normal');
     svg.querySelectorAll('g').forEach((gNode) => {
       const g = gNode as SVGGElement;
       g.style.opacity = '1';
       g.style.mixBlendMode = 'normal';
+      g.style.pointerEvents = 'none';
     });
     svg.querySelectorAll('rect, path, polygon').forEach((el) => {
       const shape = el as SVGElement;
       shape.style.mixBlendMode = 'normal';
       shape.style.fillOpacity = '1';
+      shape.style.pointerEvents = 'none';
     });
   });
 }
@@ -641,6 +647,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       initialChapterIndex = 0,
       initialProgress = 0,
       isMobile,
+      isAndroid = false,
       typography,
       settings,
       themeId,
@@ -653,6 +660,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       focusMode,
       hideProgressBar = false,
       mobileChromeVisible,
+      suppressTapUntilRef,
       onToggleFocusMode,
       onReady,
       onStagePointerDown,
@@ -868,7 +876,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       }
       const now = Date.now();
       // When flipping quickly, drop animation so pages never blend/ghost.
-      if (now - lastTransitionAtRef.current < 220) {
+      if (now - lastTransitionAtRef.current < 180) {
         if (transitionRafRef.current !== null) {
           window.cancelAnimationFrame(transitionRafRef.current);
           transitionRafRef.current = null;
@@ -882,7 +890,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       }
       lastTransitionAtRef.current = now;
       const next =
-        pageTransition === 'fade'
+        isAndroid || pageTransition === 'fade'
           ? 'chapter-transition-fade'
           : pageTransition === 'slide'
             ? (direction > 0 ? 'chapter-transition-slide-next' : 'chapter-transition-slide-prev')
@@ -904,9 +912,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         transitionTimerRef.current = window.setTimeout(() => {
           applyTransitionClass('');
           transitionTimerRef.current = null;
-        }, 800);
+        }, isAndroid ? 220 : 320);
       });
-    }, [pageTransition, applyTransitionClass]);
+    }, [pageTransition, applyTransitionClass, isAndroid]);
 
     useEffect(
       () => () => {
@@ -2021,13 +2029,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             );
 
             const secIdx = item.index ?? chapterIndexRef.current;
-            const onContextMenu = (ev: MouseEvent) => {
-              ev.preventDefault();
-              scheduleSelectionMenu();
-            };
             let selectionTimer: number | null = null;
             let touchActive = false;
             let activePointerType: string | null = null;
+            let lastSelectionOpenAt = 0;
             const clearSelectionTimer = () => {
               if (selectionTimer !== null) {
                 window.clearTimeout(selectionTimer);
@@ -2036,9 +2041,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             };
             const openSelectionMenuNow = () => {
               clearSelectionTimer();
+              const now = Date.now();
+              if (now - lastSelectionOpenAt < 250) return;
               const sel = doc.getSelection();
               const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
               if (!quote) return;
+              lastSelectionOpenAt = now;
               const exactCfi = extractExactSelectionCfi(viewRef.current, doc, secIdx);
               const range = sel!.rangeCount > 0 ? sel!.getRangeAt(0) : null;
               const r = range?.getBoundingClientRect();
@@ -2073,6 +2081,12 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 openSelectionMenuNow();
               }, delay);
             };
+            const onContextMenu = (ev: MouseEvent) => {
+              ev.preventDefault();
+              // Touch selection should open on release, not while the finger is still held.
+              if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+              scheduleSelectionMenu(0);
+            };
             const onSelectionChange = () => {
               const sel = doc.getSelection();
               const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
@@ -2080,9 +2094,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 clearSelectionTimer();
                 return;
               }
-              // On touch selection, wait for release; opening on a timer interrupts handle dragging.
+              // Touch selection opens on release. Desktop/Windows opens via right click only.
               if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
-              scheduleSelectionMenu(450);
             };
             let pointerStart: { id: number; x: number; y: number; type: string } | null = null;
             const onPointerDown = (ev: PointerEvent) => {
@@ -2102,10 +2115,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const hasSelection = !!(sel && !sel.isCollapsed && sel.toString().trim());
               if (hasSelection) {
                 if (pointerType === 'touch' || pointerType === 'pen') {
-                  window.setTimeout(() => openSelectionMenuNow(), 60);
-                } else if (pointerType === 'mouse') {
-                  window.setTimeout(() => openSelectionMenuNow(), 10);
+                  window.setTimeout(() => openSelectionMenuNow(), 0);
                 }
+                // On desktop/Windows, selection menu is opened via context menu (right click).
                 return;
               }
               const moved =
@@ -2113,6 +2125,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               if (moved >= 14) return;
               if (Date.now() - lastSwipeAt < 450) return;
               if (Date.now() - lastAnnotationTapAtRef.current < 700) return;
+              if (Date.now() < (suppressTapUntilRef?.current ?? 0)) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                return;
+              }
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
               const frameRect = frameEl?.getBoundingClientRect();
               const stageRect = element.getBoundingClientRect();
@@ -2181,7 +2198,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const sel = doc.getSelection();
               if (sel && !sel.isCollapsed && sel.toString().trim()) {
                 // User released finger after selecting/adjusting selection: show menu now.
-                window.setTimeout(() => openSelectionMenuNow(), 60);
+                window.setTimeout(() => openSelectionMenuNow(), 0);
                 return;
               }
               if (!wasMoved) return;
@@ -2244,6 +2261,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       goToChapter,
       handlePrev,
       handleNext,
+      suppressTapUntilRef,
     ]);
 
     useEffect(() => {
@@ -2359,6 +2377,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           const moved = Math.abs(e.clientX - start.x) + Math.abs(e.clientY - start.y);
           if (moved >= 14) return;
           if (Date.now() - (window as any).__crreaderLastSwipeAt < 450) return;
+          if (Date.now() < (suppressTapUntilRef?.current ?? 0)) return;
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
           onStagePointerDown?.(start.ratio);
@@ -2375,23 +2394,30 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <style>{`${READER_HIGHLIGHT_CSS}
-          .chapter-transition-fade,
-          .chapter-transition-slide-next,
-          .chapter-transition-slide-prev,
-          .chapter-transition-slidefade-next,
-          .chapter-transition-slidefade-prev,
-          @keyframes cr-reader-fade { from { opacity: 0.0; } to { opacity: 1; } }
-          @keyframes cr-reader-slide-next { from { opacity: 0.96; transform: translate3d(18%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes cr-reader-slide-prev { from { opacity: 0.96; transform: translate3d(-18%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes cr-reader-slidefade-next { from { opacity: 0.35; transform: translate3d(10%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes cr-reader-slidefade-prev { from { opacity: 0.35; transform: translate3d(-10%,0,0); } to { opacity: 1; transform: none; } }
-          @keyframes -next {
-            0% { opacity: 0.9; transform: perspective(1400px) translate3d(4%,0,0) rotateY(-16deg); }
-            100% { opacity: 1; transform: none; }
+          .chapter-transition-fade {
+            animation: cr-reader-fade 180ms ease-out both;
           }
-          @keyframes -prev {
-            0% { opacity: 0.9; transform: perspective(1400px) translate3d(-4%,0,0) rotateY(16deg); }
-            100% { opacity: 1; transform: none; }
+          .chapter-transition-slide-next {
+            animation: cr-reader-slide-next 220ms ease-out both;
+          }
+          .chapter-transition-slide-prev {
+            animation: cr-reader-slide-prev 220ms ease-out both;
+          }
+          .chapter-transition-slidefade-next,
+          .chapter-transition-slidefade-prev {
+            animation: cr-reader-fade 180ms ease-out both;
+          }
+          @keyframes cr-reader-fade { from { opacity: 0.72; } to { opacity: 1; } }
+          @keyframes cr-reader-slide-next { from { opacity: 0.88; transform: translate3d(10px,0,0); } to { opacity: 1; transform: none; } }
+          @keyframes cr-reader-slide-prev { from { opacity: 0.88; transform: translate3d(-10px,0,0); } to { opacity: 1; transform: none; } }
+          @media (prefers-reduced-motion: reduce) {
+            .chapter-transition-fade,
+            .chapter-transition-slide-next,
+            .chapter-transition-slide-prev,
+            .chapter-transition-slidefade-next,
+            .chapter-transition-slidefade-prev {
+              animation: none !important;
+            }
           }
         `}</style>
 
@@ -2434,6 +2460,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             initialLocation={knownCfi}
             initialProgress={overallProgress}
             isMobile={isMobile}
+            isAndroid={isAndroid}
             typography={typography}
             settings={settings}
             themeId={themeId}
@@ -2446,6 +2473,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             focusMode={focusMode}
             hideProgressBar={hideProgressBar}
             mobileChromeVisible={mobileChromeVisible}
+            suppressTapUntilRef={suppressTapUntilRef}
             onToggleFocusMode={onToggleFocusMode}
             onReady={handleScrolledReady}
             onLocationChange={handleScrolledLocationChange}

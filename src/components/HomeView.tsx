@@ -318,7 +318,7 @@ export function HomeView({
               </span>
             </button>
             {moreRecent.length > 0 ? (
-              <div className="home-recent-grid grid grid-cols-2 gap-3.5 md:grid-cols-4">
+              <div className="home-recent-grid grid grid-cols-3 gap-2.5 sm:gap-3.5 md:grid-cols-4">
                 {moreRecent.map((book) => (
                   <Fragment key={book.id}>{renderBookCard(book)}</Fragment>
                 ))}
