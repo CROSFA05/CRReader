@@ -498,7 +498,14 @@ export function App() {
       if (now - lastReaderTapRef.current < 350) return;
       lastReaderTapRef.current = now;
       const sel = window.getSelection?.();
-      if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+      if (sel && !sel.isCollapsed && sel.toString().trim()) {
+        markReaderMenuClosed();
+        setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+        setDictionaryPopup((m) => (m.open ? { ...m, open: false } : m));
+        try { window.getSelection()?.removeAllRanges?.(); } catch {}
+        try { readerStageRef.current?.clearSelection?.(); } catch {}
+        return;
+      }
       closeReaderMenus();
       if ((isMobile || focusMode) && centerRatio >= 0.25 && centerRatio <= 0.75) {
         setMobileReaderUiVisible((v) => !v);
@@ -524,6 +531,11 @@ export function App() {
     const timer = window.setTimeout(() => setMobileReaderUiVisible(false), 5000);
     return () => window.clearTimeout(timer);
   }, [mobileReaderUiVisible, showDesignPopover, showSearchPopover, showTocPanel, showNotesPanel]);
+
+  const handleSelectionClear = useCallback(() => {
+    setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+    setDictionaryPopup((m) => (m.open ? { ...m, open: false } : m));
+  }, []);
 
   const handleReaderContextMenu = useCallback(
     ({
@@ -613,8 +625,18 @@ export function App() {
   useDismissOutside(showSearchPopover, () => { markReaderMenuClosed(); clearReaderSearch(); }, searchPanelRef, searchBtnRef, undefined, { consumeEvent: true });
   useDismissOutside(showTocPanel, () => { markReaderMenuClosed(); setShowTocPanel(false); }, drawerAsideRef, drawerBtnRef, undefined, { consumeEvent: true });
   useDismissOutside(showNotesPanel, () => { markReaderMenuClosed(); setShowNotesPanel(false); }, notesAsideRef, undefined, undefined, { consumeEvent: true });
-  useDismissOutside(contextMenu.open, () => { markReaderMenuClosed(); setContextMenu((m) => ({ ...m, open: false })); }, contextMenuRef, undefined, dictionaryPopupRef, { consumeEvent: true });
-  useDismissOutside(dictionaryPopup.open, () => { markReaderMenuClosed(); setDictionaryPopup((m) => ({ ...m, open: false })); }, dictionaryPopupRef, undefined, contextMenuRef, { consumeEvent: true });
+  useDismissOutside(contextMenu.open, () => {
+    markReaderMenuClosed();
+    setContextMenu((m) => ({ ...m, open: false }));
+    setDictionaryPopup((m) => ({ ...m, open: false }));
+    try { readerStageRef.current?.clearSelection?.(); } catch {}
+  }, contextMenuRef, undefined, dictionaryPopupRef, { consumeEvent: true });
+  useDismissOutside(dictionaryPopup.open, () => {
+    markReaderMenuClosed();
+    setDictionaryPopup((m) => ({ ...m, open: false }));
+    setContextMenu((m) => ({ ...m, open: false }));
+    try { readerStageRef.current?.clearSelection?.(); } catch {}
+  }, dictionaryPopupRef, undefined, contextMenuRef, { consumeEvent: true });
   useDismissOutside(annotationMenu.open, () => { markReaderMenuClosed(); setAnnotationMenu((m) => ({ ...m, open: false })); }, annotationMenuRef, undefined, undefined, { consumeEvent: true });
   useDismissOutside(noteEditor.open, () => { markReaderMenuClosed(); setNoteEditor((m) => ({ ...m, open: false })); }, noteEditorRef, undefined, undefined, { consumeEvent: true });
   useDismissOutside(
@@ -2548,10 +2570,7 @@ export function App() {
                     onStagePointerDown={handleStagePointerDown}
                     onReaderDocumentInteract={handleStagePointerDown}
                     onContextMenuRequest={handleReaderContextMenu}
-                    onSelectionClear={() => {
-                      setContextMenu((m) => (m.open ? { ...m, open: false } : m));
-                      setDictionaryPopup((m) => (m.open ? { ...m, open: false } : m));
-                    }}
+                    onSelectionClear={handleSelectionClear}
                     onAnnotationClick={handleAnnotationClick}
                     onLocationChange={handleReaderLocationChange}
                     onError={(message) => {

@@ -2075,7 +2075,15 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           if (Date.now() - lastAnnotationTapAtRef.current < 700) return;
           if (Date.now() < (suppressTapUntilRef?.current ?? 0)) return;
           const target = e.target as HTMLElement | null;
-          if (target?.closest?.('mark[data-cr-highlight="true"]')) return;
+          const mark = target?.closest?.('mark[data-cr-highlight="true"]') as HTMLElement | null;
+          if (mark) {
+            const annotationId = mark.getAttribute('data-cr-annotation-id') || undefined;
+            const cfi = mark.getAttribute('data-cr-cfi') || undefined;
+            lastAnnotationTapAtRef.current = Date.now();
+            (window as any).__crreaderLastSwipeAt = Date.now();
+            onAnnotationClickRef.current?.({ annotationId, cfi, clientX: e.clientX, clientY: e.clientY });
+            return;
+          }
           const sel = window.getSelection?.();
           if (sel && !sel.isCollapsed && sel.toString().trim()) return;
           interactionHandler?.(s.ratio);

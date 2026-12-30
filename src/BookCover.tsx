@@ -1,3 +1,5 @@
+import { memo } from 'react';
+
 interface BookCoverProps {
   bookHash: string;
   title: string;
@@ -16,7 +18,7 @@ function hashSeed(input: string): number {
   return h >>> 0;
 }
 
-export function BookCover({
+export const BookCover = memo(function BookCover({
   bookHash,
   title,
   author,
@@ -100,6 +102,6 @@ export function BookCover({
       )}
     </div>
   );
-}
+});
 
 export default BookCover;
