@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import {
   FONT_OPTIONS,
@@ -421,7 +421,10 @@ export function DictionaryPopup({
     open && !inline,
     anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined
   );
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
+  useEffect(() => {
+    if (open) setCollapsed(true);
+  }, [open, word]);
   if (!open) return null;
   return (
     <div
@@ -681,7 +684,15 @@ export function ReaderDesignPopover({
   onSettingsChange,
   onSelectReaderTheme,
 }: ReaderDesignPopoverProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    text: true,
+    font: false,
+    align: false,
+    theme: true,
+    layout: false,
+    footer: false,
+  });
+  const toggleSection = (key: string) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   if (!open) return null;
 
   const horizontalMargin = Math.max(
@@ -757,16 +768,31 @@ export function ReaderDesignPopover({
     },
   ];
 
+  const SectionHeader = ({ id, label }: { id: string; label: string }) => {
+    const isOpen = openSections[id] !== false;
+    return (
+      <button
+        type="button"
+        onClick={() => toggleSection(id)}
+        className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-left"
+        aria-expanded={isOpen}
+      >
+        <span className="reader-menu-label">{label}</span>
+        <SimpleIcon name="chevron" className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+      </button>
+    );
+  };
+
   return (
     <div
       ref={panelRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed inset-x-2 bottom-2 top-auto z-40 flex ${collapsed ? 'max-h-none' : (isAndroid ? 'max-h-[74vh]' : 'max-h-[82vh]')} flex-col overflow-hidden rounded-2xl text-xs md:absolute md:inset-auto md:top-3 md:right-4 ${collapsed ? 'md:max-h-none' : 'md:max-h-[calc(100vh-6rem)]'} md:w-[320px] md:rounded-2xl`}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed inset-x-2 bottom-2 top-auto z-40 flex ${isAndroid ? 'max-h-[74vh]' : 'max-h-[82vh]'} flex-col overflow-hidden rounded-2xl text-xs md:absolute md:inset-auto md:top-3 md:right-4 md:max-h-[calc(100vh-6rem)] md:w-[320px] md:rounded-2xl`}
     >
       <div className="shrink-0 px-3 pt-2 md:hidden">
         <SheetHandle />
       </div>
-      <div className={`reader-menu-header shrink-0 ${collapsed ? '' : 'border-b border-[var(--border)]/60'} ${isAndroid ? `px-3 ${collapsed ? 'pb-2' : 'pb-2'} pt-0.5` : `px-4 ${collapsed ? 'pb-3' : 'pb-3'} pt-1`} md:pt-4`}>
+      <div className={`reader-menu-header shrink-0 border-b border-[var(--border)]/60 ${isAndroid ? 'px-3 pb-2 pt-0.5' : 'px-4 pb-3 pt-1'} md:pt-4`}>
         <span className="reader-menu-icon">
           <SimpleIcon name="theme" className="h-4 w-4" />
         </span>
@@ -774,228 +800,238 @@ export function ReaderDesignPopover({
           <div className="reader-menu-eyebrow">Personalizar</div>
           <div className="reader-menu-title">Diseño del lector</div>
         </div>
-        <button
-          type="button"
-          onClick={() => setCollapsed((v) => !v)}
-          className="menu-close-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)]/70"
-          aria-label={collapsed ? 'Expandir diseño' : 'Colapsar diseño'}
-          title={collapsed ? 'Expandir' : 'Colapsar'}
-        >
-          <SimpleIcon name="chevron" className={`h-4 w-4 transition-transform ${collapsed ? 'rotate-90' : '-rotate-90'}`} />
-        </button>
         <MenuCloseButton onClick={onClose} label="Cerrar diseño" />
       </div>
 
-      {!collapsed && <div className={`reader-mobile-sheet-scroll flex-1 overflow-y-auto ${isAndroid ? 'space-y-2.5 px-3 pb-3 pt-2.5' : 'space-y-3.5 px-4 pb-4 pt-3'}`}>
-        <div className={`${isAndroid ? 'space-y-1.5 p-2.5' : 'space-y-2.5 p-3'} rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)]`}>
-          {ranges.map((range) => (
-            <div key={range.key}>
-              <div className="mb-0.5 flex items-center justify-between gap-2">
-                <span className="text-[11.5px] text-[var(--text-muted)]">{range.label}</span>
-                <span className="rounded-md bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--accent)]">
-                  {range.display}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={range.min}
-                max={range.max}
-                step={range.step}
-                value={range.value}
-                aria-label={range.label}
-                onChange={(e) => range.onChange(Number(e.target.value))}
-                className={`reader-range w-full md:h-5 ${isAndroid ? 'h-9' : 'h-11'}`}
-                style={rangeStyle(range.value, range.min, range.max)}
-              />
-            </div>
-          ))}
-        </div>
-
-        <div>
-          <div className="reader-menu-label mb-1.5 px-0.5">Fuente</div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {FONT_OPTIONS.map((o) => {
-              const active = typography.fontFamily === o.value;
-              return (
-                <button
-                  key={o.label}
-                  type="button"
-                  onClick={() => onTypographyChange((t) => ({ ...t, fontFamily: o.value }))}
-                  style={{ fontFamily: o.value }}
-                  aria-pressed={active}
-                  className={`reader-choice-btn rounded-xl border text-left text-[13px] md:min-h-0 md:py-2 ${isAndroid ? 'min-h-9 px-2.5 py-2' : 'min-h-11 px-3 py-2.5'} ${
-                    active ? 'is-active' : ''
-                  }`}
-                >
-                  {o.label}
-                </button>
-              );
-            })}
+      <div className={`reader-mobile-sheet-scroll flex-1 overflow-y-auto ${isAndroid ? 'space-y-2 px-3 pb-3 pt-2.5' : 'space-y-3 px-4 pb-4 pt-3'}`}>
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)]">
+          <div className="px-2 pt-1">
+            <SectionHeader id="text" label="Texto y márgenes" />
           </div>
-        </div>
-
-        <div>
-          <div className="reader-menu-label mb-1.5 px-0.5">Alineación</div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {([
-              { id: 'left', label: 'Izquierda' },
-              { id: 'justify', label: 'Justificado' },
-              { id: 'right', label: 'Derecha' },
-            ] as const).map((o) => {
-              const active = (typography.textAlign ?? 'justify') === o.id;
-              return (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => {
-                    onTypographyChange((t) => ({ ...t, textAlign: o.id }));
-                    onSettingsChange((s) => ({ ...s, overrideAlignment: true }));
-                  }}
-                  aria-pressed={active}
-                  className={`reader-choice-btn rounded-xl border text-center text-[12px] md:min-h-0 md:py-2 ${isAndroid ? 'min-h-9 px-2 py-1.5' : 'min-h-11 px-2 py-2.5'} ${
-                    active ? 'is-active' : ''
-                  }`}
-                >
-                  {o.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <div className="reader-menu-label mb-1.5 px-0.5">Tema de página</div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {themeOptions.map((t) => {
-              const active = readerThemeId === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  data-theme-swatch={t.id}
-                  onClick={() => onSelectReaderTheme(t.id)}
-                  style={themeButtonStyle(t)}
-                  aria-pressed={active}
-                  className={`reader-theme-btn rounded-xl border text-left text-[12px] font-medium md:min-h-0 ${isAndroid ? 'min-h-9 px-2 py-1.5' : 'min-h-11 px-2.5 py-2'} ${
-                    active ? 'is-active' : ''
-                  }`}
-                >
-                  <span className="reader-theme-preview" aria-hidden="true">
-                    <span className="reader-theme-preview-dot" />
-                    <span className="reader-theme-preview-lines">
-                      <span />
-                      <span />
+          {openSections.text !== false && (
+            <div className={`${isAndroid ? 'space-y-1.5 px-2.5 pb-2.5 pt-1' : 'space-y-2.5 px-3 pb-3 pt-1'}`}>
+              {ranges.map((range) => (
+                <div key={range.key}>
+                  <div className="mb-0.5 flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] text-[var(--text-muted)]">{range.label}</span>
+                    <span className="rounded-md bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--accent)]">
+                      {range.display}
                     </span>
-                  </span>
-                  <span className="truncate">{t.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <div className="hidden md:block">
-            <div className="reader-menu-label mb-1.5 px-0.5">Columnas</div>
-            <div className="reader-segment">
-              <button
-                type="button"
-                onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
-                aria-pressed={typography.columns === 1}
-                className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
-                  typography.columns === 1 ? 'is-active' : ''
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-3 w-2.5 rounded-[2px] border border-current"
-                />
-                1 col
-              </button>
-              <button
-                type="button"
-                onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
-                aria-pressed={typography.columns === 2}
-                className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
-                  typography.columns === 2 ? 'is-active' : ''
-                }`}
-              >
-                <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
-                  <span className="flex-1 rounded-[1px] border border-current" />
-                  <span className="flex-1 rounded-[1px] border border-current" />
-                </span>
-                2 cols
-              </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={range.min}
+                    max={range.max}
+                    step={range.step}
+                    value={range.value}
+                    aria-label={range.label}
+                    onChange={(e) => range.onChange(Number(e.target.value))}
+                    className={`reader-range w-full md:h-5 ${isAndroid ? 'h-9' : 'h-11'}`}
+                    style={rangeStyle(range.value, range.min, range.max)}
+                  />
+                </div>
+              ))}
             </div>
-          </div>
+          )}
+        </div>
 
-          <div>
-            <div className="reader-menu-label mb-1.5 px-0.5">Modo de lectura</div>
-            <div className="reader-segment">
-              <button
-                type="button"
-                onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
-                aria-pressed={typography.flowMode === 'paginated'}
-                className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
-                  typography.flowMode === 'paginated' ? 'is-active' : ''
-                }`}
-              >
-                Paginado
-              </button>
-              <button
-                type="button"
-                onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
-                aria-pressed={typography.flowMode === 'scroll'}
-                className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
-                  typography.flowMode === 'scroll' ? 'is-active' : ''
-                }`}
-              >
-                Desplazamiento
-              </button>
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
+          <SectionHeader id="font" label="Fuente" />
+          {openSections.font !== false && (
+            <div className="grid grid-cols-2 gap-1.5 px-1 pb-2 pt-1">
+              {FONT_OPTIONS.map((o) => {
+                const active = typography.fontFamily === o.value;
+                return (
+                  <button
+                    key={o.label}
+                    type="button"
+                    onClick={() => onTypographyChange((t) => ({ ...t, fontFamily: o.value }))}
+                    style={{ fontFamily: o.value }}
+                    aria-pressed={active}
+                    className={`reader-choice-btn rounded-xl border text-left text-[13px] md:min-h-0 md:py-2 ${isAndroid ? 'min-h-9 px-2.5 py-2' : 'min-h-11 px-3 py-2.5'} ${
+                      active ? 'is-active' : ''
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          )}
         </div>
 
-        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] p-2.5">
-          <div className="reader-menu-label mb-1 px-1.5">Pie de página del lector</div>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Mostrar pie de página</span>
-            <input type="checkbox" checked={settings.readerShowFooter} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowFooter: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Barra de progreso</span>
-            <input type="checkbox" checked={settings.readerShowProgressBar} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowProgressBar: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Nombre del capítulo</span>
-            <input type="checkbox" checked={settings.readerShowChapterLabel} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowChapterLabel: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Páginas restantes del capítulo</span>
-            <input type="checkbox" checked={settings.footerShowPagesLeft} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPagesLeft: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Página actual / total</span>
-            <input type="checkbox" checked={settings.footerShowPageOfTotal} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPageOfTotal: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Capítulo actual / total</span>
-            <input type="checkbox" checked={settings.footerShowChapter} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowChapter: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Porcentaje del capítulo</span>
-            <input type="checkbox" checked={settings.footerShowChapterPercent} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowChapterPercent: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Porcentaje del libro</span>
-            <input type="checkbox" checked={settings.footerShowBookPercent} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookPercent: e.target.checked }))} className="reader-switch" />
-          </label>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
-            <span>Título del libro</span>
-            <input type="checkbox" checked={settings.footerShowBookTitle} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookTitle: e.target.checked }))} className="reader-switch" />
-          </label>
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
+          <SectionHeader id="align" label="Alineación" />
+          {openSections.align !== false && (
+            <div className="grid grid-cols-3 gap-1.5 px-1 pb-2 pt-1">
+              {([
+                { id: 'left', label: 'Izquierda' },
+                { id: 'justify', label: 'Justificado' },
+                { id: 'right', label: 'Derecha' },
+              ] as const).map((o) => {
+                const active = (typography.textAlign ?? 'justify') === o.id;
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => {
+                      onTypographyChange((t) => ({ ...t, textAlign: o.id }));
+                      onSettingsChange((s) => ({ ...s, overrideAlignment: true }));
+                    }}
+                    aria-pressed={active}
+                    className={`reader-choice-btn rounded-xl border text-center text-[12px] md:min-h-0 md:py-2 ${isAndroid ? 'min-h-9 px-2 py-1.5' : 'min-h-11 px-2 py-2.5'} ${
+                      active ? 'is-active' : ''
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </div>}
+
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
+          <SectionHeader id="theme" label="Tema de página" />
+          {openSections.theme !== false && (
+            <div className="grid grid-cols-2 gap-1.5 px-1 pb-2 pt-1">
+              {themeOptions.map((t) => {
+                const active = readerThemeId === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    data-theme-swatch={t.id}
+                    onClick={() => onSelectReaderTheme(t.id)}
+                    style={themeButtonStyle(t)}
+                    aria-pressed={active}
+                    className={`reader-theme-btn rounded-xl border text-left text-[12px] font-medium md:min-h-0 ${isAndroid ? 'min-h-9 px-2 py-1.5' : 'min-h-11 px-2.5 py-2'} ${
+                      active ? 'is-active' : ''
+                    }`}
+                  >
+                    <span className="reader-theme-preview" aria-hidden="true">
+                      <span className="reader-theme-preview-dot" />
+                      <span className="reader-theme-preview-lines">
+                        <span />
+                        <span />
+                      </span>
+                    </span>
+                    <span className="truncate">{t.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
+          <SectionHeader id="layout" label="Diseño y modo" />
+          {openSections.layout !== false && (
+            <div className="space-y-3 px-1 pb-2 pt-1">
+              <div className="hidden md:block">
+                <div className="reader-menu-label mb-1.5 px-0.5">Columnas</div>
+                <div className="reader-segment">
+                  <button
+                    type="button"
+                    onClick={() => onTypographyChange((t) => ({ ...t, columns: 1 }))}
+                    aria-pressed={typography.columns === 1}
+                    className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
+                      typography.columns === 1 ? 'is-active' : ''
+                    }`}
+                  >
+                    <span aria-hidden="true" className="h-3 w-2.5 rounded-[2px] border border-current" />
+                    1 col
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTypographyChange((t) => ({ ...t, columns: 2 }))}
+                    aria-pressed={typography.columns === 2}
+                    className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
+                      typography.columns === 2 ? 'is-active' : ''
+                    }`}
+                  >
+                    <span aria-hidden="true" className="flex h-3 w-4 gap-0.5">
+                      <span className="flex-1 rounded-[1px] border border-current" />
+                      <span className="flex-1 rounded-[1px] border border-current" />
+                    </span>
+                    2 cols
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="reader-menu-label mb-1.5 px-0.5">Modo de lectura</div>
+                <div className="reader-segment">
+                  <button
+                    type="button"
+                    onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'paginated' }))}
+                    aria-pressed={typography.flowMode === 'paginated'}
+                    className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
+                      typography.flowMode === 'paginated' ? 'is-active' : ''
+                    }`}
+                  >
+                    Paginado
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTypographyChange((t) => ({ ...t, flowMode: 'scroll' }))}
+                    aria-pressed={typography.flowMode === 'scroll'}
+                    className={`reader-segment-btn md:min-h-0 ${isAndroid ? 'min-h-9 py-1.5 text-[12px]' : 'min-h-11'} ${
+                      typography.flowMode === 'scroll' ? 'is-active' : ''
+                    }`}
+                  >
+                    Desplazamiento
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_45%,transparent)] px-2 py-1">
+          <SectionHeader id="footer" label="Pie de página" />
+          {openSections.footer !== false && (
+            <div className="px-0.5 pb-2 pt-1">
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Mostrar pie de página</span>
+                <input type="checkbox" checked={settings.readerShowFooter} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowFooter: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Barra de progreso</span>
+                <input type="checkbox" checked={settings.readerShowProgressBar} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowProgressBar: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Nombre del capítulo</span>
+                <input type="checkbox" checked={settings.readerShowChapterLabel} onChange={(e) => onSettingsChange((s) => ({ ...s, readerShowChapterLabel: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Páginas restantes del capítulo</span>
+                <input type="checkbox" checked={settings.footerShowPagesLeft} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPagesLeft: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Página actual / total</span>
+                <input type="checkbox" checked={settings.footerShowPageOfTotal} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowPageOfTotal: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Capítulo actual / total</span>
+                <input type="checkbox" checked={settings.footerShowChapter} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowChapter: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Porcentaje del capítulo</span>
+                <input type="checkbox" checked={settings.footerShowChapterPercent} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowChapterPercent: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Porcentaje del libro</span>
+                <input type="checkbox" checked={settings.footerShowBookPercent} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookPercent: e.target.checked }))} className="reader-switch" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-1.5 text-[12px] text-[var(--text-primary)] transition-colors hover:bg-[color-mix(in_srgb,var(--text-primary)_5%,transparent)] md:min-h-0 md:py-1.5">
+                <span>Título del libro</span>
+                <input type="checkbox" checked={settings.footerShowBookTitle} onChange={(e) => onSettingsChange((s) => ({ ...s, footerShowBookTitle: e.target.checked }))} className="reader-switch" />
+              </label>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

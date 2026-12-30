@@ -2545,6 +2545,10 @@ export function App() {
                     onStagePointerDown={handleStagePointerDown}
                     onReaderDocumentInteract={handleStagePointerDown}
                     onContextMenuRequest={handleReaderContextMenu}
+                    onSelectionClear={() => {
+                      setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+                      setDictionaryPopup((m) => (m.open ? { ...m, open: false } : m));
+                    }}
                     onAnnotationClick={handleAnnotationClick}
                     onLocationChange={handleReaderLocationChange}
                     onError={(message) => {

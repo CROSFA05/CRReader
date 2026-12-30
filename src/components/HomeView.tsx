@@ -70,7 +70,7 @@ function SectionEmpty({ icon, text }: { icon: IconName; text: string }) {
   );
 }
 
-const HOME_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5';
+const HOME_GRID_CLASS = 'grid grid-cols-2 gap-3 px-3 sm:gap-4 sm:px-0 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5';
 
 export function HomeView({
   recentBooks,
@@ -318,7 +318,7 @@ export function HomeView({
               </span>
             </button>
             {moreRecent.length > 0 ? (
-              <div className="home-recent-grid grid grid-cols-3 gap-2.5 sm:gap-3.5 md:grid-cols-4">
+              <div className="home-recent-grid grid grid-cols-2 gap-3 px-3 sm:gap-4 sm:px-0 md:grid-cols-4">
                 {moreRecent.map((book) => (
                   <Fragment key={book.id}>{renderBookCard(book)}</Fragment>
                 ))}

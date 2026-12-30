@@ -82,6 +82,7 @@ export interface ScrolledReaderProps {
     selectionTop?: number;
     selectionBottom?: number;
   }) => void;
+  onSelectionClear?: () => void;
   onStagePointerDown?: (centerRatio: number) => void;
   onReaderDocumentInteract?: (centerRatio: number) => void;
 }
@@ -444,6 +445,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       onReady,
       onLocationChange,
       onContextMenuRequest,
+      onSelectionClear,
       onAnnotationClick,
       onStagePointerDown,
       onReaderDocumentInteract,
@@ -1694,12 +1696,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
         if (!quote) {
           clearSelectionTimer();
+          onSelectionClear?.();
           return;
         }
         const range = sel!.rangeCount ? sel!.getRangeAt(0) : null;
         if (range && !content.contains(range.commonAncestorContainer)) return;
-        // Touch selection opens on release. Desktop/Windows opens via right click only.
-        if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+        // While actively selecting/adjusting selection, hide menu until selection settles.
+        if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') {
+          clearSelectionTimer();
+          onSelectionClear?.();
+          return;
+        }
+        if (isAndroid) schedule(280);
       };
       const onContextMenu = (ev: MouseEvent) => {
         ev.preventDefault();
@@ -1708,11 +1716,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const range = sel.getRangeAt(0);
           if (content.contains(range.commonAncestorContainer)) {
             if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+            if (isAndroid) {
+              schedule(280);
+              return;
+            }
             schedule(0);
           }
         }
       };
-      const onPointerDown = (ev: PointerEvent) => { activePointerType = ev.pointerType; };
+      const onPointerDown = (ev: PointerEvent) => {
+        activePointerType = ev.pointerType;
+        if (ev.pointerType === 'touch' || ev.pointerType === 'pen') clearSelectionTimer();
+      };
       const onPointerUp = (_ev: PointerEvent) => {
         const type = activePointerType;
         activePointerType = null;
@@ -1724,7 +1739,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         // On desktop/Windows, selection menu is opened via context menu (right click).
       };
       const onPointerCancel = () => { activePointerType = null; };
-      const onTouchStart = () => { touchActive = true; };
+      const onTouchStart = () => { touchActive = true; clearSelectionTimer(); };
       const onTouchEnd = () => {
         touchActive = false;
         const sel = window.getSelection();

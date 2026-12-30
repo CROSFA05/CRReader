@@ -97,6 +97,7 @@ export interface FoliateReaderStageProps {
     selectionTop?: number;
     selectionBottom?: number;
   }) => void;
+  onSelectionClear?: () => void;
   onLocationChange: (chapterIndex: number, progressPct: number, cfi: string) => void;
   onError?: (message: string) => void;
 }
@@ -667,6 +668,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
       onReaderDocumentInteract,
       onAnnotationClick,
       onContextMenuRequest,
+      onSelectionClear,
       onLocationChange,
       onError,
     },
@@ -739,6 +741,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const onReadyRef = useRef(onReady);
     const onLocationChangeRef = useRef(onLocationChange);
     const onContextMenuRequestRef = useRef(onContextMenuRequest);
+    const onSelectionClearRef = useRef(onSelectionClear);
     const onReaderDocumentInteractRef = useRef(onReaderDocumentInteract);
     const onAnnotationClickRef = useRef(onAnnotationClick);
     const onToggleFocusModeRef = useRef(onToggleFocusMode);
@@ -761,6 +764,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     useEffect(() => {
       onContextMenuRequestRef.current = onContextMenuRequest;
     }, [onContextMenuRequest]);
+    useEffect(() => {
+      onSelectionClearRef.current = onSelectionClear;
+    }, [onSelectionClear]);
     useEffect(() => {
       onReaderDocumentInteractRef.current = onReaderDocumentInteract;
     }, [onReaderDocumentInteract]);
@@ -2085,6 +2091,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               ev.preventDefault();
               // Touch selection should open on release, not while the finger is still held.
               if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+              if (isAndroid) {
+                scheduleSelectionMenu(280);
+                return;
+              }
               scheduleSelectionMenu(0);
             };
             const onSelectionChange = () => {
@@ -2092,15 +2102,23 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
               if (!quote) {
                 clearSelectionTimer();
+                onSelectionClearRef.current?.();
                 return;
               }
-              // Touch selection opens on release. Desktop/Windows opens via right click only.
-              if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+              // While actively selecting/adjusting selection, hide menu until selection settles.
+              if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') {
+                clearSelectionTimer();
+                onSelectionClearRef.current?.();
+                return;
+              }
+              // Android long-press can fire touchcancel/contextmenu quirks; fall back after selection settles.
+              if (isAndroid) scheduleSelectionMenu(280);
             };
             let pointerStart: { id: number; x: number; y: number; type: string } | null = null;
             const onPointerDown = (ev: PointerEvent) => {
               if (ev.pointerType === 'mouse' && ev.button !== 0) return;
               activePointerType = ev.pointerType;
+              if (ev.pointerType === 'touch' || ev.pointerType === 'pen') clearSelectionTimer();
               pointerStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, type: ev.pointerType };
             };
             let suppressClickUntil = 0;
@@ -2172,6 +2190,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               touchStarted = true;
               touchMoved = false;
               touchActive = true;
+              clearSelectionTimer();
               touchStartX = ev.touches[0]!.clientX;
               touchStartY = ev.touches[0]!.clientY;
             };
@@ -2478,6 +2497,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             onReady={handleScrolledReady}
             onLocationChange={handleScrolledLocationChange}
             onContextMenuRequest={onContextMenuRequest}
+            onSelectionClear={onSelectionClear}
             onAnnotationClick={onAnnotationClick}
             onStagePointerDown={onStagePointerDown}
             onReaderDocumentInteract={onReaderDocumentInteract}
