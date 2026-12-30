@@ -20,6 +20,9 @@ interface SyncFilePlugin {
     uri: string;
     name?: string;
   }): Promise<{ name: string; dataBase64: string }>;
+  lookupDictionary(o: { word: string; wordNorm: string }): Promise<{
+    entries: Array<{ word: string; word_norm: string; pos: string; definition: string }>;
+  }>;
 }
 
 interface AppUpdaterPlugin {
@@ -73,6 +76,13 @@ if (Capacitor.isNativePlatform()) {
       } catch {
         window.open(url, '_blank', 'noopener,noreferrer');
       }
+    },
+    lookupDictionary: async (query: { word: string; wordNorm: string }) => {
+      const res = await SyncFile.lookupDictionary({
+        word: query?.word ?? '',
+        wordNorm: query?.wordNorm ?? '',
+      });
+      return Array.isArray(res?.entries) ? res.entries : [];
     },
     checkForUpdate: () => AppUpdater.checkUpdate(),
     installUpdate: () => AppUpdater.downloadAndInstallUpdate(),

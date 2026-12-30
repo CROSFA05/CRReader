@@ -3,6 +3,7 @@ import logoUrl from '../assets/logo.png';
 import { BookCover } from '../BookCover';
 import type { BookRecord, LibraryViewMode } from '../types';
 import { BookList } from './BookList';
+import { SimpleIcon, type IconName } from './Icons';
 
 interface HomeViewProps {
   recentBooks: BookRecord[];
@@ -32,24 +33,25 @@ function SectionHeader({
   count?: number;
 }) {
   return (
-    <div className="mb-4 flex items-end justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2.5">
-          <span className="mt-0.5 h-5 w-1 shrink-0 rounded-full bg-[linear-gradient(180deg,var(--accent),color-mix(in_srgb,var(--accent)_25%,transparent))]" aria-hidden="true" />
-          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] sm:text-[17px]">
-            {title}
-          </h2>
-          {typeof count === 'number' && count > 0 && (
-            <span className="rounded-full border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_65%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-              {count}
-            </span>
-          )}
-        </div>
+    <div className="section-header mb-4 flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span
+          className="section-header-bar h-5 w-1 shrink-0 rounded-full bg-[linear-gradient(180deg,var(--accent),color-mix(in_srgb,var(--accent)_25%,transparent))]"
+          aria-hidden="true"
+        />
+        <h2 className="section-header-title text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] sm:text-[17px]">
+          {title}
+        </h2>
+        {typeof count === 'number' && count > 0 && (
+          <span className="section-header-count rounded-full border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-card)_65%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+            {count}
+          </span>
+        )}
       </div>
       <button
         type="button"
         onClick={onAction}
-        className="shrink-0 rounded-xl px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] hover:text-[var(--accent)]"
+        className="section-header-action shrink-0 rounded-xl px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-muted)] transition hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] hover:text-[var(--accent)]"
       >
         {actionLabel}
       </button>
@@ -57,32 +59,18 @@ function SectionHeader({
   );
 }
 
-function EmptySlots({ count, className, mobileClassName }: { count: number; className: string; mobileClassName?: string }) {
+function SectionEmpty({ icon, text }: { icon: IconName; text: string }) {
   return (
-    <>
-      <div className={className}>
-        {Array.from({ length: count }).map((_, i) => (
-          <div
-            key={i}
-            aria-hidden="true"
-            className="aspect-[2/3] w-full rounded-2xl border border-dashed border-[var(--border)]/55 bg-[color-mix(in_srgb,var(--bg-card)_35%,transparent)]"
-          />
-        ))}
-      </div>
-      {mobileClassName ? (
-        <div className={mobileClassName}>
-          {Array.from({ length: Math.max(count, 4) }).map((_, i) => (
-            <div
-              key={`m-${i}`}
-              aria-hidden="true"
-              className="aspect-[2/3] w-[calc(50%-0.375rem)] shrink-0 snap-start rounded-2xl border border-dashed border-[var(--border)]/55 bg-[color-mix(in_srgb,var(--bg-card)_35%,transparent)]"
-            />
-          ))}
-        </div>
-      ) : null}
-    </>
+    <div className="home-empty-slot">
+      <span className="home-empty-slot-icon" aria-hidden="true">
+        <SimpleIcon name={icon} className="h-4 w-4" />
+      </span>
+      <p className="min-w-0">{text}</p>
+    </div>
   );
 }
+
+const HOME_GRID_CLASS = 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5';
 
 export function HomeView({
   recentBooks,
@@ -140,33 +128,40 @@ export function HomeView({
     clearLongPress();
   };
 
-  const renderBookCard = (book: BookRecord, coverClassName?: string) => (
+  const bookButtonProps = (book: BookRecord) => ({
+    type: 'button' as const,
+    onClick: () => {
+      if (consumeLongPress(book.id)) return;
+      onOpenBook(book);
+    },
+    onContextMenu: (e: MouseEvent) => onContextMenu(e, book),
+    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => handlePointerDown(e, book),
+    onPointerMove: handlePointerMove,
+    onPointerUp: handlePointerUpOrCancel,
+    onPointerCancel: handlePointerUpOrCancel,
+    onPointerLeave: handlePointerUpOrCancel,
+  });
+
+  const renderBookCard = (book: BookRecord) => (
     <div className="group relative min-w-0">
       <button
-        type="button"
-        onClick={() => {
-          if (consumeLongPress(book.id)) return;
-          onOpenBook(book);
-        }}
-        onContextMenu={(e) => onContextMenu(e, book)}
-        onPointerDown={(e) => handlePointerDown(e, book)}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUpOrCancel}
-        onPointerCancel={handlePointerUpOrCancel}
-        onPointerLeave={handlePointerUpOrCancel}
-        className="block w-full overflow-hidden rounded-2xl border border-[var(--border)]/80 bg-[var(--bg-card)] text-left shadow-[0_8px_24px_-18px_rgba(0,0,0,0.7)] transition duration-200 hover:-translate-y-1 hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] hover:shadow-[0_18px_36px_-20px_rgba(0,0,0,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
+        {...bookButtonProps(book)}
+        className="book-card block w-full overflow-hidden rounded-2xl border border-[var(--border)]/80 bg-[var(--bg-card)] text-left shadow-[0_8px_24px_-18px_rgba(0,0,0,0.7)] transition duration-200 hover:-translate-y-1 hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] hover:shadow-[0_18px_36px_-20px_rgba(0,0,0,0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
       >
         <BookCover
           bookHash={book.bookHash}
           title={book.title}
           author={book.author}
           coverUrl={covers[book.bookHash]}
-          className={coverClassName}
         />
       </button>
       <div className="mt-2 min-w-0 px-0.5">
-        <div className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--text-primary)]">{book.title}</div>
-        <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">{book.author?.trim() || 'Autor desconocido'}</div>
+        <div className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--text-primary)]">
+          {book.title}
+        </div>
+        <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
+          {book.author?.trim() || 'Autor desconocido'}
+        </div>
       </div>
     </div>
   );
@@ -177,25 +172,28 @@ export function HomeView({
   if (isEmptyLibrary && onImportClick) {
     return (
       <main className="p-4 pb-28 sm:p-6 md:pb-8">
-        <section className="mx-auto flex max-w-2xl flex-col items-center rounded-3xl border border-[var(--border)]/70 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--bg-surface)_88%,white_4%),color-mix(in_srgb,var(--bg-surface)_72%,transparent))] px-6 py-10 text-center shadow-[0_24px_60px_-34px_rgba(0,0,0,0.75)] sm:px-10 sm:py-14">
-          <div className="mb-5 rounded-3xl border border-[var(--border)]/70 bg-[var(--bg-card)] p-2 shadow-lg shadow-black/10">
+        <section className="home-empty-hero mx-auto flex max-w-2xl flex-col items-center rounded-3xl border border-[var(--border)]/70 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--bg-surface)_88%,white_4%),color-mix(in_srgb,var(--bg-surface)_72%,transparent))] px-6 py-10 text-center shadow-[0_24px_60px_-34px_rgba(0,0,0,0.75)] sm:px-10 sm:py-14">
+          <div className="home-empty-hero-logo mb-5 rounded-3xl border border-[var(--border)]/70 bg-[var(--bg-card)] p-2 shadow-lg shadow-black/10">
             <img
               src={logoUrl}
               alt="CRReader"
               className="h-20 w-20 rounded-2xl object-cover sm:h-24 sm:w-24"
             />
           </div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">Tu biblioteca</p>
+          <p className="home-empty-hero-eyebrow text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--accent)]">
+            Tu biblioteca
+          </p>
           <h1 className="mt-3 text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)] sm:text-3xl">
             Empieza tu colección
           </h1>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--text-muted)] sm:text-[15px]">
-            Importa tus primeros EPUBs para empezar a leer. Tus libros, progreso y notas se guardan localmente en este dispositivo.
+            Importa tus primeros EPUBs para empezar a leer. Tus libros, progreso y notas se guardan
+            localmente en este dispositivo.
           </p>
           <button
             type="button"
             onClick={onImportClick}
-            className="mt-7 inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-black shadow-[0_10px_24px_-12px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition hover:brightness-105 active:scale-[0.98]"
+            className="home-empty-hero-btn mt-7 inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-black shadow-[0_10px_24px_-12px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition hover:brightness-105 active:scale-[0.98]"
           >
             Importar EPUBs
           </button>
@@ -212,6 +210,7 @@ export function HomeView({
         onAction: onOpenLibrary,
         books: recentBooks.slice(0, 5),
         emptyText: 'Aún no has abierto ningún libro.',
+        emptyIcon: 'books' as const,
         count: recentBooks.length,
       },
       {
@@ -220,29 +219,36 @@ export function HomeView({
         onAction: onOpenFavorites,
         books: favoriteBooks.slice(0, 5),
         emptyText: 'Marca libros como favoritos para verlos aquí.',
+        emptyIcon: 'heart' as const,
         count: favoriteBooks.length,
       },
       ...(recentlyAddedBooks.length > 0
-        ? [{
-            title: 'Agregados recientemente',
-            actionLabel: 'Ver biblioteca',
-            onAction: onOpenLibrary,
-            books: recentlyAddedBooks.slice(0, 4),
-            emptyText: 'Los libros que importes aparecerán aquí.',
-            count: recentlyAddedBooks.length,
-          }]
+        ? [
+            {
+              title: 'Agregados recientemente',
+              actionLabel: 'Ver biblioteca',
+              onAction: onOpenLibrary,
+              books: recentlyAddedBooks.slice(0, 5),
+              emptyText: 'Los libros que importes aparecerán aquí.',
+              emptyIcon: 'books' as const,
+              count: recentlyAddedBooks.length,
+            },
+          ]
         : []),
     ];
 
     return (
-      <main className="mx-auto w-full max-w-6xl space-y-8 p-4 pb-28 sm:p-6 md:space-y-10 md:pb-8">
+      <main className="home-view mx-auto w-full max-w-6xl space-y-9 p-4 pb-28 sm:p-6 md:space-y-11 md:pb-8">
         {sections.map((section) => (
           <section key={section.title}>
-            <SectionHeader title={section.title} actionLabel={section.actionLabel} onAction={section.onAction} count={section.count} />
+            <SectionHeader
+              title={section.title}
+              actionLabel={section.actionLabel}
+              onAction={section.onAction}
+              count={section.count}
+            />
             {section.books.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[var(--border)]/60 bg-[color-mix(in_srgb,var(--bg-surface)_42%,transparent)] px-6 py-8 text-center text-sm text-[var(--text-muted)]">
-                {section.emptyText}
-              </div>
+              <SectionEmpty icon={section.emptyIcon} text={section.emptyText} />
             ) : (
               <BookList
                 books={section.books}
@@ -259,114 +265,104 @@ export function HomeView({
     );
   }
 
+  const featured = recentBooks[0];
+  const featuredProgress = featured
+    ? Math.max(0, Math.min(100, Math.round(featured.progress ?? 0)))
+    : 0;
+  const moreRecent = recentBooks.slice(1, 5);
+
   return (
-    <main className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-8 p-4 pb-28 sm:p-6 md:pb-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] xl:gap-10">
+    <main className="home-view mx-auto w-full max-w-7xl space-y-9 p-4 pb-28 sm:p-6 md:space-y-12 md:pb-8">
       <section>
-        <SectionHeader title="Lecturas recientes" actionLabel="Ver biblioteca" onAction={onOpenLibrary} count={recentBooks.length} />
-        {recentBooks.length === 0 ? (
-          <>
-            <div className="hidden grid-cols-[1.25fr_1fr] gap-3 md:grid">
-              <div
-                aria-hidden="true"
-                className="aspect-[2/3] min-h-[320px] rounded-2xl border border-dashed border-[var(--border)]/55 bg-[color-mix(in_srgb,var(--bg-card)_35%,transparent)]"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div
-                    key={i}
-                    aria-hidden="true"
-                    className="aspect-[2/3] rounded-2xl border border-dashed border-[var(--border)]/55 bg-[color-mix(in_srgb,var(--bg-card)_35%,transparent)]"
-                  />
+        <SectionHeader
+          title="Lecturas recientes"
+          actionLabel="Ver biblioteca"
+          onAction={onOpenLibrary}
+          count={recentBooks.length}
+        />
+        {featured ? (
+          <div className="home-featured">
+            <button {...bookButtonProps(featured)} className="home-continue">
+              <span className="home-continue-cover">
+                <BookCover
+                  bookHash={featured.bookHash}
+                  title={featured.title}
+                  author={featured.author}
+                  coverUrl={covers[featured.bookHash]}
+                  className="aspect-[2/3] h-full w-full"
+                />
+              </span>
+              <span className="home-continue-body">
+                <span className="home-continue-eyebrow">
+                  {featured.completed ? 'Lectura completada' : 'Continuar leyendo'}
+                </span>
+                <span className="home-continue-title">{featured.title}</span>
+                <span className="home-continue-author">
+                  {featured.author?.trim() || 'Autor desconocido'}
+                </span>
+                <span className="home-continue-progress">
+                  <span className="home-continue-track">
+                    <span style={{ width: `${featuredProgress}%` }} />
+                  </span>
+                  <span className="home-continue-pct">{featuredProgress}%</span>
+                </span>
+                <span className="home-continue-footer">
+                  <span className="home-continue-meta">
+                    {featured.completed ? 'Lo terminaste' : 'Tu progreso está guardado'}
+                  </span>
+                  <span className="home-continue-cta">
+                    Abrir libro
+                    <SimpleIcon name="chevron" className="h-3.5 w-3.5" />
+                  </span>
+                </span>
+              </span>
+            </button>
+            {moreRecent.length > 0 ? (
+              <div className="home-recent-grid grid grid-cols-2 gap-3.5 md:grid-cols-4">
+                {moreRecent.map((book) => (
+                  <Fragment key={book.id}>{renderBookCard(book)}</Fragment>
                 ))}
               </div>
-            </div>
-            <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={`slot-${i}`}
-                  aria-hidden="true"
-                  className="aspect-[2/3] w-[calc(50%-0.375rem)] shrink-0 snap-start rounded-2xl border border-dashed border-[var(--border)]/55 bg-[color-mix(in_srgb,var(--bg-card)_35%,transparent)]"
-                />
-              ))}
-            </div>
-          </>
+            ) : null}
+          </div>
         ) : (
-          <>
-            <div className="hidden grid-cols-[1.25fr_1fr] gap-3 md:grid">
-              <div className="relative">
-                {renderBookCard(recentBooks[0]!, "h-full min-h-[320px] w-full")}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 4 }).map((_, i) => {
-                  const b = recentBooks[i + 1];
-                  if (!b) {
-                    return (
-                      <div
-                        key={`recent-slot-${i}`}
-                        aria-hidden="true"
-                        className="aspect-[2/3] rounded-2xl border border-dashed border-[var(--border)]/55 bg-[color-mix(in_srgb,var(--bg-card)_35%,transparent)]"
-                      />
-                    );
-                  }
-                  return <Fragment key={b.id}>{renderBookCard(b)}</Fragment>;
-                })}
-              </div>
-            </div>
-            <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden">
-              {recentBooks.slice(0, 5).map((b) => (
-                <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
-                  {renderBookCard(b)}
-                </div>
-              ))}
-            </div>
-          </>
+          <SectionEmpty icon="books" text="Aún no has abierto ningún libro." />
         )}
       </section>
 
-      <section className="space-y-8">
-        <div>
-          <SectionHeader title="Favoritos" actionLabel="Ver todos" onAction={onOpenFavorites} count={favoriteBooks.length} />
-          {favoriteBooks.length === 0 ? (
-            <EmptySlots
-              count={5}
-              className="hidden grid-cols-5 gap-3 md:grid"
-              mobileClassName="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden"
-            />
-          ) : (
-            <>
-              <div className="hidden grid-cols-5 gap-3 md:grid">
-                {favoriteBooks.slice(0, 5).map((b) => (
-                  <Fragment key={b.id}>{renderBookCard(b)}</Fragment>
-                ))}
-              </div>
-              <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden">
-                {favoriteBooks.slice(0, 5).map((b) => (
-                  <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
-                    {renderBookCard(b)}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-        {recentlyAddedBooks.length > 0 ? (
-          <div>
-            <SectionHeader title="Agregados recientemente" actionLabel="Ver biblioteca" onAction={onOpenLibrary} count={recentlyAddedBooks.length} />
-            <div className="hidden grid-cols-4 gap-3 md:grid">
-              {recentlyAddedBooks.slice(0, 4).map((b) => (
-                <Fragment key={b.id}>{renderBookCard(b)}</Fragment>
-              ))}
-            </div>
-            <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 md:hidden">
-              {recentlyAddedBooks.slice(0, 4).map((b) => (
-                <div key={b.id} className="w-[calc(50%-0.375rem)] shrink-0 snap-start">
-                  {renderBookCard(b)}
-                </div>
-              ))}
-            </div>
+      <section>
+        <SectionHeader
+          title="Favoritos"
+          actionLabel="Ver todos"
+          onAction={onOpenFavorites}
+          count={favoriteBooks.length}
+        />
+        {favoriteBooks.length === 0 ? (
+          <SectionEmpty icon="heart" text="Marca libros como favoritos para verlos aquí." />
+        ) : (
+          <div className={HOME_GRID_CLASS}>
+            {favoriteBooks.slice(0, 5).map((book) => (
+              <Fragment key={book.id}>{renderBookCard(book)}</Fragment>
+            ))}
           </div>
-        ) : null}
+        )}
       </section>
+
+      {recentlyAddedBooks.length > 0 ? (
+        <section>
+          <SectionHeader
+            title="Agregados recientemente"
+            actionLabel="Ver biblioteca"
+            onAction={onOpenLibrary}
+            count={recentlyAddedBooks.length}
+          />
+          <div className={HOME_GRID_CLASS}>
+            {recentlyAddedBooks.slice(0, 5).map((book) => (
+              <Fragment key={book.id}>{renderBookCard(book)}</Fragment>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </main>
   );
 }

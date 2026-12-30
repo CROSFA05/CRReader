@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('CRReaderNative', {
   listEpubFolder: () => ipcRenderer.invoke('crreader:folder:list'),
   readEpubFolderFile: (fileRef) => ipcRenderer.invoke('crreader:folder:read', fileRef),
   openExternalUrl: (url) => ipcRenderer.invoke('crreader:open-external', url),
+  lookupDictionary: (query) => ipcRenderer.invoke('crreader:dictionary:lookup', query),
   checkForUpdate: () => ipcRenderer.invoke('crreader:update:check'),
   installUpdate: () => ipcRenderer.invoke('crreader:update:install'),
   onUpdateProgress: (callback) => {

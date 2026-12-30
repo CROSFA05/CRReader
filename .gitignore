@@ -30,4 +30,4 @@ release
 
 /src/foliate-js/.git/
 /resources/dict
-
+/android/app/src/main/assets/dict/

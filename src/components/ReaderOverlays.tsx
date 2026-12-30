@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
-import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import {
   FONT_OPTIONS,
   MENU_SURFACE_CLASS,
@@ -92,6 +92,87 @@ function useClampedMenuPosition<T extends HTMLElement>(
   return open ? pos : { x, y };
 }
 
+interface ReaderPopupStackProps {
+  open: boolean;
+  x: number;
+  y: number;
+  anchorTop?: number;
+  anchorBottom?: number;
+  children: ReactNode;
+}
+
+/**
+ * Coloca los popups de selección (menú contextual + diccionario) como un
+ * único bloque para que nunca se superpongan: en fila cuando hay ancho
+ * suficiente y apilados en vertical en pantallas estrechas.
+ */
+export function ReaderPopupStack({
+  open,
+  x,
+  y,
+  anchorTop,
+  anchorBottom,
+  children,
+}: ReaderPopupStackProps) {
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ x, y });
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = stackRef.current;
+    if (!el) return;
+    let frame = 0;
+    const place = () => {
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      const margin = 8;
+      const gap = 10;
+      const maxX = Math.max(margin, window.innerWidth - width - margin);
+      const maxY = Math.max(margin, window.innerHeight - height - margin);
+      const nx = Math.max(margin, Math.min(x, maxX));
+
+      let ny = Math.max(margin, Math.min(y, maxY));
+      if (anchorTop != null && anchorBottom != null) {
+        const below = anchorBottom + gap;
+        const above = anchorTop - height - gap;
+        const fitsBelow = below + height <= window.innerHeight - margin;
+        const fitsAbove = above >= margin;
+        if (fitsBelow) ny = below;
+        else if (fitsAbove) ny = above;
+        else ny = below;
+        ny = Math.max(margin, Math.min(ny, maxY));
+      }
+
+      setPos((prev) => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }));
+    };
+    const schedulePlace = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+
+    place();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedulePlace) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', schedulePlace);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', schedulePlace);
+    };
+  }, [open, x, y, anchorTop, anchorBottom]);
+
+  if (!open) return null;
+  return (
+    <div
+      ref={stackRef}
+      className="reader-popup-stack"
+      style={{ left: pos.x, top: pos.y }}
+    >
+      {children}
+    </div>
+  );
+}
+
 interface ReaderContextMenuProps {
   open: boolean;
   x: number;
@@ -102,6 +183,7 @@ interface ReaderContextMenuProps {
   searchEngine: SearchEngineId;
   allowCopy: boolean;
   isAndroid?: boolean;
+  inline?: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   onHighlight: (color: HighlightColor) => void;
@@ -120,6 +202,7 @@ export function ReaderContextMenu({
   searchEngine,
   allowCopy,
   isAndroid = false,
+  inline = false,
   menuRef,
   onClose,
   onHighlight,
@@ -127,15 +210,21 @@ export function ReaderContextMenu({
   onWebSearch,
   onCopy,
 }: ReaderContextMenuProps) {
-  const pos = useClampedMenuPosition(menuRef, x, y, open, anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined);
+  const pos = useClampedMenuPosition(
+    menuRef,
+    x,
+    y,
+    open && !inline,
+    anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined
+  );
   const [showColors, setShowColors] = useState(true);
   if (!open) return null;
   return (
     <div
       ref={menuRef}
       onPointerDown={(e) => e.stopPropagation()}
-      style={{ left: pos.x, top: pos.y }}
-      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu fixed z-50 ${isAndroid ? 'w-[17rem] max-w-[calc(100vw-1rem)] p-2.5' : 'w-[19rem] max-w-[calc(100vw-1.5rem)] p-3'} text-xs`}
+      style={inline ? undefined : { left: pos.x, top: pos.y }}
+      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu ${inline ? 'relative' : 'fixed z-50'} ${isAndroid ? 'w-[17rem] max-w-[calc(100vw-1rem)] p-2.5' : 'w-[19rem] max-w-[calc(100vw-1.5rem)] p-3'} text-xs`}
     >
       <div className={`reader-menu-header border-b border-[var(--border)]/60 ${isAndroid ? 'mb-2 pb-2' : 'mb-3 pb-2.5'}`}>
         <span className="reader-menu-icon">
@@ -223,6 +312,93 @@ export function ReaderContextMenu({
           <span className="reader-menu-kbd hidden sm:inline">Ctrl+C</span>
         </button>
       </div>
+    </div>
+  );
+}
+
+interface DictionaryPopupEntry {
+  word: string;
+  word_norm: string;
+  pos: string;
+  definition: string;
+}
+
+interface DictionaryPopupProps {
+  open: boolean;
+  x: number;
+  y: number;
+  anchorTop?: number;
+  anchorBottom?: number;
+  word: string;
+  entries: DictionaryPopupEntry[];
+  loading?: boolean;
+  isAndroid?: boolean;
+  inline?: boolean;
+  menuRef: RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+}
+
+export function DictionaryPopup({
+  open,
+  x,
+  y,
+  anchorTop,
+  anchorBottom,
+  word,
+  entries,
+  loading = false,
+  isAndroid = false,
+  inline = false,
+  menuRef,
+  onClose,
+}: DictionaryPopupProps) {
+  const pos = useClampedMenuPosition(
+    menuRef,
+    x,
+    y,
+    open && !inline,
+    anchorTop != null && anchorBottom != null ? { top: anchorTop, bottom: anchorBottom } : undefined
+  );
+  if (!open) return null;
+  return (
+    <div
+      ref={menuRef}
+      onPointerDown={(e) => e.stopPropagation()}
+      style={inline ? undefined : { left: pos.x, top: pos.y }}
+      className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu ${inline ? 'relative' : 'fixed z-50'} ${isAndroid ? 'w-[16rem] max-w-[calc(100vw-1rem)] p-2.5' : 'w-[18rem] max-w-[calc(100vw-1.5rem)] p-3'} text-xs`}
+    >
+      <div className={`reader-menu-header border-b border-[var(--border)]/60 ${isAndroid ? 'mb-2 pb-2' : 'mb-2.5 pb-2.5'}`}>
+        <span className="reader-menu-icon">
+          <SimpleIcon name="search" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">Diccionario</div>
+          <div className="reader-menu-title truncate">{word}</div>
+        </div>
+        <MenuCloseButton onClick={onClose} label="Cerrar diccionario" />
+      </div>
+
+      {loading ? (
+        <div className="px-1 py-2 text-[12px] text-[var(--text-muted)]">Buscando definición...</div>
+      ) : entries.length > 0 ? (
+        <div className="reader-dict-entries max-h-56 space-y-2 overflow-auto pr-1">
+          {entries.slice(0, 6).map((entry, index) => (
+            <div key={`${entry.word_norm}-${entry.pos}-${index}`} className="reader-dict-entry text-[12px] leading-relaxed text-[var(--text-muted)]">
+              <div className="mb-0.5 flex items-center gap-2">
+                <span className="inline-flex rounded bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
+                  {entry.pos || 'def'}
+                </span>
+                {entry.word && entry.word !== word ? (
+                  <span className="truncate text-[11px] text-[var(--text-muted)]">{entry.word}</span>
+                ) : null}
+              </div>
+              <div className="text-[var(--text-primary)]">{entry.definition}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="px-1 py-2 text-[12px] text-[var(--text-muted)]">No se encontró definición local.</div>
+      )}
     </div>
   );
 }

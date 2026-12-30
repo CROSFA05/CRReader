@@ -381,7 +381,7 @@ export function CustomThemeModal({
   useModalA11y(open, handleClose, dialogRef);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
+    <div className="app-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"
@@ -572,7 +572,7 @@ export function CantookModal({
   useModalA11y(open, onClose, dialogRef);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
+    <div className="app-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"
@@ -652,7 +652,7 @@ export function EditBookModal({
   useModalA11y(Boolean(book), onClose, dialogRef);
   if (!book) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
+    <div className="app-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"
@@ -781,7 +781,7 @@ export function BookInfoModal({
   if (!book) return null;
   const description = book.description?.trim() ? plainTextDescription(book.description) : '';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
+    <div className="app-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[6px]">
       <div
         ref={dialogRef}
         role="dialog"

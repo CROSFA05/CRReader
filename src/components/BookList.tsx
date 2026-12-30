@@ -136,7 +136,7 @@ function BookListItem({
         }
         onContextMenu(e, book);
       }}
-      className={`group relative transition-colors ${
+      className={`book-list-row group relative transition-colors ${
         selected
           ? 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]'
           : 'hover:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)]'
@@ -164,7 +164,7 @@ function BookListItem({
           onClick={handleOpenCell}
           className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none"
         >
-          <span className="relative block h-[4.5rem] w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] shadow-sm transition group-hover:border-[var(--accent)]/50 sm:h-20 sm:w-14">
+          <span className="book-list-cover relative block h-[4.5rem] w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] shadow-sm transition group-hover:border-[var(--accent)]/50 sm:h-20 sm:w-14">
             <BookCover
               bookHash={book.bookHash}
               title={book.title}
@@ -250,7 +250,7 @@ export function BookList({
   return (
     <ul
       aria-label={ariaLabel}
-      className="divide-y divide-[var(--border)]/60 overflow-hidden rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_58%,transparent)] shadow-[0_20px_45px_-36px_rgba(0,0,0,0.75)]"
+      className="book-list divide-y divide-[var(--border)]/60 overflow-hidden rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg-surface)_58%,transparent)] shadow-[0_20px_45px_-36px_rgba(0,0,0,0.75)]"
     >
       {books.map((book) => (
         <BookListItem

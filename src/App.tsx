@@ -15,6 +15,8 @@ import { LibrarySidebar } from './components/LibrarySidebar';
 import {
   ReaderContextMenu,
   AnnotationContextMenu,
+  DictionaryPopup,
+  ReaderPopupStack,
   ReaderDesignPopover,
   ReaderDrawer,
   ReaderSearchPopover,
@@ -65,6 +67,12 @@ import type {
   ThemeId,
 } from './types';
 import { isDesktopShell, syncDesktopWindowChrome } from './windowChrome';
+import { applyAppearanceMode } from './appearance';
+import {
+  lookupDictionaryDefinition,
+  normalizeDictionaryWord,
+  type DictionaryEntry,
+} from './dictionaryLookup';
 
 const FoliateReaderStage = lazy(() =>
   import('./FoliateReaderStage').then((mod) => ({ default: mod.FoliateReaderStage }))
@@ -148,6 +156,7 @@ export function App() {
   const [readerSearching, setReaderSearching] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [mobileReaderUiVisible, setMobileReaderUiVisible] = useState(false);
+  const [settingsMobileContentOpen, setSettingsMobileContentOpen] = useState(false);
   const readerStageRef = useRef<FoliateReaderStageHandle | null>(null);
 
   const {
@@ -218,8 +227,12 @@ export function App() {
   } = useThemePreferences(customThemes, Boolean(activeBookId));
 
   useLayoutEffect(() => {
+    applyAppearanceMode(settings.appearanceMode);
+  }, [settings.appearanceMode]);
+
+  useLayoutEffect(() => {
     syncDesktopWindowChrome();
-  }, [activeThemeOption]);
+  }, [activeThemeOption, settings.appearanceMode]);
 
   const {
     importProgress,
@@ -317,6 +330,16 @@ export function App() {
     offsetEnd: undefined as number | undefined,
     sectionIndex: 0,
   });
+  const [dictionaryPopup, setDictionaryPopup] = useState({
+    open: false,
+    x: 0,
+    y: 0,
+    anchorTop: 0,
+    anchorBottom: 0,
+    word: '',
+    entries: [] as DictionaryEntry[],
+    loading: false,
+  });
   const [annotationMenu, setAnnotationMenu] = useState<{
     open: boolean;
     x: number;
@@ -339,6 +362,7 @@ export function App() {
   const designPanelRef = useRef<HTMLDivElement | null>(null);
   const searchBtnRef = useRef<HTMLButtonElement | null>(null);
   const searchPanelRef = useRef<HTMLDivElement | null>(null);
+  const dictionaryPopupRef = useRef<HTMLDivElement | null>(null);
   const drawerBtnRef = useRef<HTMLButtonElement | null>(null);
   const drawerAsideRef = useRef<HTMLElement | null>(null);
   const notesAsideRef = useRef<HTMLElement | null>(null);
@@ -365,6 +389,7 @@ export function App() {
     setShowTocPanel(false);
     setShowNotesPanel(false);
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+    setDictionaryPopup((m) => (m.open ? { ...m, open: false } : m));
     setAnnotationMenu((m) => (m.open ? { ...m, open: false } : m));
     setNotePreviewId('');
     setNoteEditor((m) => ({ ...m, open: false }));
@@ -481,20 +506,47 @@ export function App() {
       const top = Math.max(56, selectionTop ?? clientY);
       const bottom = Math.max(top, selectionBottom ?? clientY);
       closeReaderMenus();
+      const trimmedQuote = quote.trim();
+      const normalizedWord = normalizeDictionaryWord(trimmedQuote);
+
+      // Always show the normal selection menu (even for a single letter/word)
       setContextMenu({
         open: true,
         x: clampedX,
         y: bottom,
         anchorTop: top,
         anchorBottom: bottom,
-        quote,
+        quote: trimmedQuote,
         cfi: cfi || '',
         offsetStart,
         offsetEnd,
         sectionIndex,
       });
+
+      // Show dictionary popup only for a single-word selection when enabled.
+      if (settings.dictionaryEnabled && normalizedWord) {
+        const lookupWord = normalizedWord.word;
+        setDictionaryPopup({
+          open: true,
+          x: clampedX,
+          y: top,
+          anchorTop: top,
+          anchorBottom: bottom,
+          word: lookupWord,
+          entries: [],
+          loading: true,
+        });
+        void lookupDictionaryDefinition(lookupWord).then((entries) => {
+          setDictionaryPopup((prev) => {
+            if (!prev.open || prev.word !== lookupWord) return prev;
+            return { ...prev, entries, loading: false };
+          });
+        });
+      } else {
+        setDictionaryPopup((m) => (m.open ? { ...m, open: false } : m));
+      }
     },
-    [closeReaderMenus]
+    [closeReaderMenus, settings.dictionaryEnabled]
   );
 
   const handleReaderLocationChange = useCallback(
@@ -515,7 +567,8 @@ export function App() {
   useDismissOutside(showSearchPopover, clearReaderSearch, searchPanelRef, searchBtnRef);
   useDismissOutside(showTocPanel, () => setShowTocPanel(false), drawerAsideRef, drawerBtnRef);
   useDismissOutside(showNotesPanel, () => setShowNotesPanel(false), notesAsideRef);
-  useDismissOutside(contextMenu.open, () => setContextMenu((m) => ({ ...m, open: false })), contextMenuRef);
+  useDismissOutside(contextMenu.open, () => setContextMenu((m) => ({ ...m, open: false })), contextMenuRef, undefined, dictionaryPopupRef);
+  useDismissOutside(dictionaryPopup.open, () => setDictionaryPopup((m) => ({ ...m, open: false })), dictionaryPopupRef, undefined, contextMenuRef);
   useDismissOutside(annotationMenu.open, () => setAnnotationMenu((m) => ({ ...m, open: false })), annotationMenuRef);
   useDismissOutside(noteEditor.open, () => setNoteEditor((m) => ({ ...m, open: false })), noteEditorRef);
   useDismissOutside(
@@ -691,8 +744,14 @@ export function App() {
         setSearchQuery('');
         return true;
       }
-      if (tab === 'settings' && settingsSection !== 'reader') {
+      if (tab === 'settings' && settingsMobileContentOpen) {
+        setSettingsMobileContentOpen(false);
+        return true;
+      }
+      if (tab === 'settings') {
+        setSettingsMobileContentOpen(false);
         setSettingsSection('reader');
+        setTab('home');
         return true;
       }
       if ((tab === 'all' || tab === 'shelves' || tab === 'completed') && (favoritesOnly || completedOnly || selectedShelf !== 'Todas' || searchQuery.trim())) {
@@ -1124,6 +1183,7 @@ export function App() {
   const handleGoToSyncSettings = useCallback(() => {
     setTab('settings');
     setSettingsSection('folders');
+    setSettingsMobileContentOpen(true);
   }, [setSettingsSection, setTab]);
 
   const handleResetApp = useCallback(() => {
@@ -1848,6 +1908,7 @@ export function App() {
             }}
             onSelectSettings={() => {
               setTab('settings');
+              setSettingsMobileContentOpen(false);
               setRailExpanded(false);
             }}
           />
@@ -1867,42 +1928,66 @@ export function App() {
                 handleToggleFocusMode();
               }}
             >
-              <ReaderContextMenu
-                open={contextMenu.open}
-                x={contextMenu.x}
-                y={contextMenu.y}
-                anchorTop={contextMenu.anchorTop}
-                anchorBottom={contextMenu.anchorBottom}
-                quote={contextMenu.quote}
-                searchEngine={settings.searchEngine}
-                allowCopy={typography.allowCopy}
-                isAndroid={isAndroid}
-                menuRef={contextMenuRef}
-                onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
-                onHighlight={applyContextHighlight}
-                onAddNote={() => {
-                  setQuoteDraft(contextMenu.quote);
-                  setNoteDraft('');
-                  setEditingAnnotationId('');
-                  setNoteColor('amber');
-                  setNoteTargetCfi(contextMenu.cfi);
-                  setNoteTargetOffsetStart(contextMenu.offsetStart);
-                  setNoteTargetOffsetEnd(contextMenu.offsetEnd);
-                  setNoteTargetSectionIndex(contextMenu.sectionIndex);
-                  setNoteEditor({ open: true, x: contextMenu.x, y: contextMenu.y });
-                  setContextMenu((m) => ({ ...m, open: false }));
-                }}
-                onWebSearch={() => {
-                  if (!contextMenu.quote) return;
-                  window.open(buildWebSearchUrl(contextMenu.quote), '_blank', 'noopener,noreferrer');
-                  setContextMenu((m) => ({ ...m, open: false }));
-                }}
-                onCopy={() => {
-                  if (!contextMenu.quote || !typography.allowCopy) return;
-                  void copyTextToClipboard(contextMenu.quote);
-                  setContextMenu((m) => ({ ...m, open: false }));
-                }}
-              />
+              <ReaderPopupStack
+                open={contextMenu.open || dictionaryPopup.open}
+                x={contextMenu.open ? contextMenu.x : dictionaryPopup.x}
+                y={contextMenu.open ? contextMenu.y : dictionaryPopup.y}
+                anchorTop={contextMenu.open ? contextMenu.anchorTop : dictionaryPopup.anchorTop}
+                anchorBottom={contextMenu.open ? contextMenu.anchorBottom : dictionaryPopup.anchorBottom}
+              >
+                <ReaderContextMenu
+                  open={contextMenu.open}
+                  inline
+                  x={contextMenu.x}
+                  y={contextMenu.y}
+                  anchorTop={contextMenu.anchorTop}
+                  anchorBottom={contextMenu.anchorBottom}
+                  quote={contextMenu.quote}
+                  searchEngine={settings.searchEngine}
+                  allowCopy={typography.allowCopy}
+                  isAndroid={isAndroid}
+                  menuRef={contextMenuRef}
+                  onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
+                  onHighlight={applyContextHighlight}
+                  onAddNote={() => {
+                    setQuoteDraft(contextMenu.quote);
+                    setNoteDraft('');
+                    setEditingAnnotationId('');
+                    setNoteColor('amber');
+                    setNoteTargetCfi(contextMenu.cfi);
+                    setNoteTargetOffsetStart(contextMenu.offsetStart);
+                    setNoteTargetOffsetEnd(contextMenu.offsetEnd);
+                    setNoteTargetSectionIndex(contextMenu.sectionIndex);
+                    setNoteEditor({ open: true, x: contextMenu.x, y: contextMenu.y });
+                    setContextMenu((m) => ({ ...m, open: false }));
+                  }}
+                  onWebSearch={() => {
+                    if (!contextMenu.quote) return;
+                    window.open(buildWebSearchUrl(contextMenu.quote), '_blank', 'noopener,noreferrer');
+                    setContextMenu((m) => ({ ...m, open: false }));
+                  }}
+                  onCopy={() => {
+                    if (!contextMenu.quote || !typography.allowCopy) return;
+                    void copyTextToClipboard(contextMenu.quote);
+                    setContextMenu((m) => ({ ...m, open: false }));
+                  }}
+                />
+
+                <DictionaryPopup
+                  open={dictionaryPopup.open}
+                  inline
+                  x={dictionaryPopup.x}
+                  y={dictionaryPopup.y}
+                  anchorTop={dictionaryPopup.anchorTop}
+                  anchorBottom={dictionaryPopup.anchorBottom}
+                  word={dictionaryPopup.word}
+                  entries={dictionaryPopup.entries}
+                  loading={dictionaryPopup.loading}
+                  isAndroid={isAndroid}
+                  menuRef={dictionaryPopupRef}
+                  onClose={() => setDictionaryPopup((m) => ({ ...m, open: false }))}
+                />
+              </ReaderPopupStack>
 
               {(() => {
                 const ann = annotationMenu.open
@@ -2439,7 +2524,9 @@ export function App() {
               readerThemeOption={readerThemeOption}
               readerFollowLibrary={readerFollowLibrary}
               syncing={syncing}
+              mobileShowContent={settingsMobileContentOpen}
               onSelectSection={setSettingsSection}
+              onMobileShowContentChange={setSettingsMobileContentOpen}
               onUpdateSettings={setSettings}
               onOpenCustomThemeModal={(draft) => {
                 setCustomThemeDraft(draft);

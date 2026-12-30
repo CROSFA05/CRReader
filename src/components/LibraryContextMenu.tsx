@@ -23,7 +23,7 @@ interface LibraryContextMenuProps {
 }
 
 const ITEM_CLASS =
-  'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-white/10';
+  'library-menu-item flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-white/10';
 const ICON_CLASS = 'h-4 w-4 shrink-0 text-[var(--text-muted)]';
 
 export function LibraryContextMenu({

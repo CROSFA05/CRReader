@@ -170,7 +170,7 @@ export function BookGrid({
                   }
                   onOpenBook(book);
                 }}
-                className="block w-full overflow-hidden rounded-2xl border border-[var(--border)]/80 bg-[var(--bg-card)] shadow-[0_8px_24px_-18px_rgba(0,0,0,0.7)] transition duration-200 group-hover:-translate-y-1 group-hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] group-hover:shadow-[0_18px_36px_-20px_rgba(0,0,0,0.75)]"
+                className="book-card block w-full overflow-hidden rounded-2xl border border-[var(--border)]/80 bg-[var(--bg-card)] shadow-[0_8px_24px_-18px_rgba(0,0,0,0.7)] transition duration-200 group-hover:-translate-y-1 group-hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--border))] group-hover:shadow-[0_18px_36px_-20px_rgba(0,0,0,0.75)]"
               >
                 <BookCover
                   bookHash={book.bookHash}

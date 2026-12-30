@@ -1,4 +1,5 @@
 ﻿import type {
+  AppearanceMode,
   CRReaderSettings,
   CustomTheme,
   LibraryTab,
@@ -35,7 +36,26 @@ export const COVER_GRID_CLASS: Record<CoverSize, string> = {
   xl: 'grid-cols-1 gap-x-7 gap-y-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
 };
 
+export const APPEARANCE_OPTIONS: Array<{
+  id: AppearanceMode;
+  name: string;
+  description: string;
+}> = [
+  {
+    id: 'classic',
+    name: 'Clásico',
+    description: 'El aspecto de siempre, con profundidad, brillos y bordes suaves.',
+  },
+  {
+    id: 'modern',
+    name: 'Minimalista',
+    description: 'Superficies planas, tipografía limpia y menos elementos decorativos.',
+  },
+];
+
 export const DEFAULT_SETTINGS: CRReaderSettings = {
+  appearanceMode: 'classic',
+  dictionaryEnabled: true,
   overrideMargins: true,
   overrideAlignment: false,
   autoSingleColumnPortrait: false,
@@ -137,7 +157,7 @@ export const NON_CHAPTER_LABELS = new Set([
 ]);
 
 export const MENU_SURFACE_CLASS =
-  'rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_18px_44px_rgba(0,0,0,0.42)]';
+  'cc-surface rounded-xl border border-[var(--border)]/80 bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_18px_44px_rgba(0,0,0,0.42)]';
 
 export const DEFAULT_CUSTOM_THEME_DRAFT: CustomTheme = {
   id: '',

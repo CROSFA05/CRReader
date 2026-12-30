@@ -262,7 +262,7 @@ export function ToggleRow({
   onChange: (val: boolean) => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-[var(--border)]/70 py-4">
+    <div className="toggle-row flex items-start justify-between gap-4 border-b border-[var(--border)]/70 py-4">
       <div>
         <div className="text-[15px] font-medium">{title}</div>
         <div className="mt-1 max-w-xl text-sm text-[var(--text-muted)]">{description}</div>
@@ -271,13 +271,16 @@ export function ToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={title}
         onClick={() => onChange(!checked)}
-        className={`relative flex h-11 w-16 shrink-0 items-center self-center rounded-full transition active:opacity-80 md:h-7 md:w-12 ${
-          checked ? 'bg-[var(--accent)]' : 'bg-white/20'
+        className={`toggle-row-switch relative flex h-11 w-16 shrink-0 cursor-pointer items-center self-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] active:opacity-80 md:h-7 md:w-12 ${
+          checked
+            ? 'bg-[var(--accent)]'
+            : 'bg-[color-mix(in_srgb,var(--text-primary)_17%,transparent)]'
         }`}
       >
         <span
-          className={`block h-6 w-6 rounded-full bg-black transition md:h-5 md:w-5 ${
+          className={`toggle-row-thumb pointer-events-none block h-6 w-6 rounded-full bg-black shadow-sm transition md:h-5 md:w-5 ${
             checked ? 'translate-x-9 md:translate-x-6' : 'translate-x-1'
           }`}
         />

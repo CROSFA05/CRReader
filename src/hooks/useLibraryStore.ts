@@ -72,6 +72,7 @@ export function useLibraryStore() {
       if (!raw) return DEFAULT_SETTINGS;
       const parsed = JSON.parse(raw) as CRReaderSettings & { _v?: number };
       const merged = { ...DEFAULT_SETTINGS, ...parsed };
+      merged.appearanceMode = parsed.appearanceMode === 'modern' ? 'modern' : 'classic';
       if ((parsed._v ?? 1) < SETTINGS_VERSION) {
         merged.rememberLastBook = false;
       }

@@ -8,6 +8,11 @@ files:
   - electron/**/*
   - package.json
   - "!node_modules/**/*"
+extraResources:
+  - from: resources/dict
+    to: dict
+    filter:
+      - dictionary.db
 win:
   target:
     - nsis

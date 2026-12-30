@@ -40,7 +40,7 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
         <div
           key={toast.id}
           role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-[var(--bg-surface)]/95 p-3 text-xs text-[var(--text-primary)] shadow-2xl backdrop-blur-md ${TONE_CLASS[toast.tone]}`}
+          className={`app-toast pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-[var(--bg-surface)]/95 p-3 text-xs text-[var(--text-primary)] shadow-2xl backdrop-blur-md ${TONE_CLASS[toast.tone]}`}
         >
           <span className={`mt-1 inline-block h-2 w-2 shrink-0 rounded-full ${DOT_CLASS[toast.tone]}`} />
           <div className="min-w-0 flex-1">

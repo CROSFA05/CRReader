@@ -99,6 +99,70 @@ function isPathInside(parentDir, candidatePath) {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
+let dictionaryDb = null;
+let dictionaryDbAttempted = false;
+
+function resolveDictionaryDbPath() {
+  const candidates = [
+    path.join(process.resourcesPath || '', 'dict', 'dictionary.db'),
+    path.join(process.resourcesPath || '', 'resources', 'dict', 'dictionary.db'),
+    path.join(__dirname, '..', 'resources', 'dict', 'dictionary.db'),
+    path.join(app.getPath('userData'), 'dict', 'dictionary.db'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (candidate && fs.existsSync(candidate)) return candidate;
+    } catch {}
+  }
+  return null;
+}
+
+function getDictionaryDb() {
+  if (dictionaryDb) return dictionaryDb;
+  if (dictionaryDbAttempted) return null;
+  dictionaryDbAttempted = true;
+  const dbPath = resolveDictionaryDbPath();
+  if (!dbPath) return null;
+  try {
+    // Prefer Node built-in sqlite (Node 22+ / Electron with modern Node)
+    const { DatabaseSync } = require('node:sqlite');
+    dictionaryDb = new DatabaseSync(dbPath, { readOnly: true });
+    return dictionaryDb;
+  } catch {}
+  try {
+    const BetterSqlite3 = require('better-sqlite3');
+    dictionaryDb = new BetterSqlite3(dbPath, { readonly: true });
+    return dictionaryDb;
+  } catch (error) {
+    console.error('No se pudo abrir dictionary.db', error);
+    return null;
+  }
+}
+
+function registerDictionaryIpc() {
+  ipcMain.handle('crreader:dictionary:lookup', async (_event, query) => {
+    const word = typeof query?.word === 'string' ? query.word.trim().toLowerCase() : '';
+    const wordNorm = typeof query?.wordNorm === 'string' ? query.wordNorm.trim().toLowerCase() : '';
+    if (!word && !wordNorm) return [];
+    const db = getDictionaryDb();
+    if (!db) return [];
+    try {
+      const stmt = db.prepare(
+        `SELECT word, word_norm, pos, definition
+         FROM entries
+         WHERE word = ? OR word_norm = ?
+         ORDER BY CASE WHEN word = ? THEN 0 ELSE 1 END, id
+         LIMIT 12`
+      );
+      const rows = stmt.all(word, wordNorm || word, word);
+      return Array.isArray(rows) ? rows : [];
+    } catch (error) {
+      console.error('Error consultando dictionary.db', error);
+      return [];
+    }
+  });
+}
+
 function registerSyncIpc() {
   ipcMain.handle('crreader:sync:pick', async (_event, options) => {
     const create = Boolean(options && options.create);
@@ -445,6 +509,7 @@ if (!gotLock) {
     }
     Menu.setApplicationMenu(null);
     registerSyncIpc();
+    registerDictionaryIpc();
     registerUpdateIpc();
     createWindow();
     app.on('activate', () => {

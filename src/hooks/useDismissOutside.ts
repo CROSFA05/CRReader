@@ -4,7 +4,8 @@ export function useDismissOutside(
   open: boolean,
   onClose: () => void,
   panelRef: RefObject<HTMLElement | null>,
-  triggerRef?: RefObject<HTMLElement | null>
+  triggerRef?: RefObject<HTMLElement | null>,
+  extraRef?: RefObject<HTMLElement | null>
 ) {
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -29,6 +30,12 @@ export function useDismissOutside(
       ) {
         return;
       }
+      if (
+        extraRef?.current &&
+        (path.includes(extraRef.current) || (target && extraRef.current.contains(target)))
+      ) {
+        return;
+      }
       onCloseRef.current();
     };
 
@@ -42,5 +49,5 @@ export function useDismissOutside(
       window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, panelRef, triggerRef]);
+  }, [open, panelRef, triggerRef, extraRef]);
 }

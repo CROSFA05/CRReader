@@ -11,6 +11,7 @@ import {
   type UpdateProgress,
 } from '../appUpdates';
 import {
+  APPEARANCE_OPTIONS,
   DEFAULT_CUSTOM_THEME_DRAFT,
   type SettingsSection,
   type ThemeOption,
@@ -33,7 +34,9 @@ interface SettingsViewProps {
   readerThemeOption: ThemeOption;
   readerFollowLibrary: boolean;
   syncing: boolean;
+  mobileShowContent: boolean;
   onSelectSection: (section: SettingsSection) => void;
+  onMobileShowContentChange: (show: boolean) => void;
   onUpdateSettings: Dispatch<SetStateAction<CRReaderSettings>>;
   onOpenCustomThemeModal: (draft: CustomTheme) => void;
   onDeleteCustomTheme: (id: string) => void;
@@ -77,7 +80,9 @@ export function SettingsView({
   readerThemeOption,
   readerFollowLibrary,
   syncing,
+  mobileShowContent,
   onSelectSection,
+  onMobileShowContentChange,
   onUpdateSettings,
   onOpenCustomThemeModal,
   onDeleteCustomTheme,
@@ -102,7 +107,6 @@ export function SettingsView({
   onScanEpubFolder,
   onResetApp,
 }: SettingsViewProps) {
-  const [mobileShowContent, setMobileShowContent] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateInstalling, setUpdateInstalling] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
@@ -234,7 +238,7 @@ export function SettingsView({
           : 'text-[var(--text-muted)]';
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-7xl flex-col md:grid md:grid-cols-[260px_minmax(0,1fr)] md:gap-0">
+    <div className="settings-view mx-auto flex min-h-full w-full max-w-7xl flex-col md:grid md:grid-cols-[260px_minmax(0,1fr)] md:gap-0">
       <aside
         className={`no-scrollbar border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-surface)_72%,transparent)] p-3 text-sm md:block md:min-h-full md:border-r md:p-4 ${
           mobileShowContent ? 'hidden md:block' : 'block'
@@ -245,11 +249,12 @@ export function SettingsView({
           <button
             key={key}
             type="button"
+            data-active={settingsSection === key}
             onClick={() => {
               onSelectSection(key);
-              setMobileShowContent(true);
+              onMobileShowContentChange(true);
             }}
-            className={`mb-1 flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-3 text-left outline-none transition-colors focus:outline-none focus-visible:outline-none active:bg-white/10 md:min-h-0 md:py-2.5 md:hover:bg-white/5 ${
+            className={`settings-nav-item mb-1 flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-3 text-left outline-none transition-colors focus:outline-none focus-visible:outline-none active:bg-white/10 md:min-h-0 md:py-2.5 md:hover:bg-white/5 ${
   settingsSection === key
     ? 'md:bg-white/10 md:font-semibold md:text-[var(--text-primary)]'
     : 'text-[var(--text-muted)]'
@@ -268,8 +273,8 @@ export function SettingsView({
       >
         <button
           type="button"
-          onClick={() => setMobileShowContent(false)}
-          className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-surface)_70%,transparent)] px-3 py-2 text-sm text-[var(--text-muted)] transition hover:text-[var(--text-primary)] md:hidden"
+          onClick={() => onMobileShowContentChange(false)}
+          className="settings-back-btn mb-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)]/70 bg-[color-mix(in_srgb,var(--bg-surface)_70%,transparent)] px-3 py-2 text-sm text-[var(--text-muted)] transition hover:text-[var(--text-primary)] md:hidden"
         >
           <span aria-hidden="true">←</span>
           <span>Configuración</span>
@@ -277,98 +282,164 @@ export function SettingsView({
 
         {settingsSection === 'reader' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">Configuración del lector</h1>
-            <ToggleRow
-              title="Estandarizar márgenes"
-              description="Aplica márgenes consistentes en todo el libro."
-              checked={settings.overrideMargins}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, overrideMargins: v }))}
-            />
-            <ToggleRow
-              title="Cambio automático a diseño de 1 columna"
-              description="En modo vertical cambia automáticamente a 1 columna."
-              checked={settings.autoSingleColumnPortrait}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, autoSingleColumnPortrait: v }))}
-            />
-            <ToggleRow
-              title="Partición silábica"
-              description="Mejora el corte de palabras largas."
-              checked={settings.hyphenation}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, hyphenation: v }))}
-            />
-            <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="font-medium">Motor de búsqueda</div>
-                <div className="text-sm text-[var(--text-muted)]">
-                  Motor usado al buscar selecciones externas.
+            <h1 className="mb-5 text-xl font-semibold">Configuración del lector</h1>
+            <div className="settings-group">
+              <ToggleRow
+                title="Estandarizar márgenes"
+                description="Aplica márgenes consistentes en todo el libro."
+                checked={settings.overrideMargins}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, overrideMargins: v }))}
+              />
+              <ToggleRow
+                title="Cambio automático a diseño de 1 columna"
+                description="En modo vertical cambia automáticamente a 1 columna."
+                checked={settings.autoSingleColumnPortrait}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, autoSingleColumnPortrait: v }))}
+              />
+              <ToggleRow
+                title="Partición silábica"
+                description="Mejora el corte de palabras largas."
+                checked={settings.hyphenation}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, hyphenation: v }))}
+              />
+              <div className="settings-row flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="font-medium">Motor de búsqueda</div>
+                  <div className="text-sm text-[var(--text-muted)]">
+                    Motor usado al buscar selecciones externas.
+                  </div>
                 </div>
+                <select
+                  value={settings.searchEngine}
+                  onChange={(e) =>
+                    onUpdateSettings((s) => ({
+                      ...s,
+                      searchEngine: e.target.value as SearchEngineId,
+                    }))
+                  }
+                  className="settings-select min-h-11 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm sm:min-h-0 sm:min-w-36"
+                >
+                  <option value="google">Google</option>
+                  <option value="duckduckgo">DuckDuckGo</option>
+                  <option value="wikipedia">Wikipedia</option>
+                </select>
               </div>
-              <select
-                value={settings.searchEngine}
-                onChange={(e) =>
-                  onUpdateSettings((s) => ({
-                    ...s,
-                    searchEngine: e.target.value as SearchEngineId,
-                  }))
-                }
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm"
-              >
-                <option value="google">Google</option>
-                <option value="duckduckgo">DuckDuckGo</option>
-                <option value="wikipedia">Wikipedia</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="font-medium">Estilo de transición de página</div>
-                <div className="text-sm text-[var(--text-muted)]">
-                  Animación al avanzar o retroceder.
+              <div className="settings-row flex flex-col gap-2 border-b border-[var(--border)]/70 py-4 text-[15px] sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="font-medium">Estilo de transición de página</div>
+                  <div className="text-sm text-[var(--text-muted)]">
+                    Animación al avanzar o retroceder.
+                  </div>
                 </div>
+                <select
+                  value={settings.pageTransition}
+                  onChange={(e) =>
+                    onUpdateSettings((s) => ({
+                      ...s,
+                      pageTransition: e.target.value as PageTransitionMode,
+                    }))
+                  }
+                  className="settings-select min-h-11 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm sm:min-h-0 sm:min-w-36"
+                >
+                  <option value="none">Ninguno</option>
+                  <option value="fade">Fundido</option>
+                  <option value="slide">Deslizar</option>
+                </select>
               </div>
-              <select
-                value={settings.pageTransition}
-                onChange={(e) =>
-                  onUpdateSettings((s) => ({
-                    ...s,
-                    pageTransition: e.target.value as PageTransitionMode,
-                  }))
-                }
-                className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-sm"
-              >                <option value="none">Ninguno</option>
-                <option value="fade">Fundido</option>
-                <option value="slide">Deslizar</option>
-              </select>
             </div>
           </>
         )}
         {settingsSection === 'general' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">General</h1>
-            <ToggleRow
-              title="Recordar último libro abierto"
-              description="Abre automáticamente el último libro al iniciar la app."
-              checked={settings.rememberLastBook}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, rememberLastBook: v }))}
-            />
-            <ToggleRow
-              title="Confirmar antes de eliminar"
-              description="Pide confirmación antes de borrar un EPUB y su portada."
-              checked={settings.confirmDeleteBook}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, confirmDeleteBook: v }))}
-            />
-            <ToggleRow
-              title="Ocultar libros completados"
-              description="Oculta los libros marcados como completados en Inicio, Favoritos y Todos los libros."
-              checked={settings.hideCompletedBooks}
-              onChange={(v) => onUpdateSettings((s) => ({ ...s, hideCompletedBooks: v }))}
-            />
+            <h1 className="mb-5 text-xl font-semibold">General</h1>
+            <div className="appearance-section settings-group mb-4">
+              <div className="mb-3">
+                <div className="text-[15px] font-medium">Apariencia</div>
+                <div className="mt-1 max-w-xl text-sm text-[var(--text-muted)]">
+                  Cambia el estilo visual de la interfaz sin modificar el tema de color.
+                </div>
+              </div>
+              <div className="appearance-options" role="radiogroup" aria-label="Modo de apariencia">
+                {APPEARANCE_OPTIONS.map((option) => {
+                  const active = settings.appearanceMode === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() =>
+                        onUpdateSettings((s) => ({ ...s, appearanceMode: option.id }))
+                      }
+                      className="appearance-option"
+                    >
+                      <span
+                        className={`appearance-preview appearance-preview--${option.id}`}
+                        aria-hidden="true"
+                      >
+                        <span className="appearance-preview-side">
+                          <span className="appearance-preview-line" />
+                          <span className="appearance-preview-line appearance-preview-line--active" />
+                          <span className="appearance-preview-line" />
+                        </span>
+                        <span className="appearance-preview-main">
+                          <span className="appearance-preview-header">
+                            <span className="appearance-preview-brand" />
+                            <span className="appearance-preview-actions">
+                              <span />
+                              <span />
+                            </span>
+                          </span>
+                          <span className="appearance-preview-grid">
+                            <span />
+                            <span />
+                            <span />
+                          </span>
+                        </span>
+                      </span>
+                      <span className="appearance-option-head">
+                        <span className="appearance-option-name">{option.name}</span>
+                        <span className="appearance-option-radio" aria-hidden="true" />
+                      </span>
+                      <span className="appearance-option-desc">{option.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="settings-group">
+              <ToggleRow
+                title="Recordar último libro abierto"
+                description="Abre automáticamente el último libro al iniciar la app."
+                checked={settings.rememberLastBook}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, rememberLastBook: v }))}
+              />
+              <ToggleRow
+                title="Confirmar antes de eliminar"
+                description="Pide confirmación antes de borrar un EPUB y su portada."
+                checked={settings.confirmDeleteBook}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, confirmDeleteBook: v }))}
+              />
+              <ToggleRow
+                title="Diccionario local"
+                description="Muestra una definición al seleccionar una sola palabra en el lector."
+                checked={settings.dictionaryEnabled}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, dictionaryEnabled: v }))}
+              />
+              <ToggleRow
+                title="Ocultar libros completados"
+                description="Oculta los libros marcados como completados en Inicio, Favoritos y Todos los libros."
+                checked={settings.hideCompletedBooks}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, hideCompletedBooks: v }))}
+              />
+            </div>
           </>
         )}
         {settingsSection === 'folders' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">Sincronización</h1>
+            <h1 className="mb-5 text-xl font-semibold">Sincronización</h1>
 
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
+            <div className="settings-card mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2">
                 <div className="text-base font-semibold">Archivo de sincronización</div>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -443,7 +514,7 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
+            <div className="settings-card mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 md:p-5">
               <div className="mb-2 text-base font-semibold">Carpeta de EPUBs</div>
               <p className="mb-3 text-xs text-[var(--text-muted)]">
                 Vincula una carpeta para importar automáticamente los EPUBs que tenga dentro al abrir
@@ -526,7 +597,7 @@ export function SettingsView({
         )}
         {settingsSection === 'personalization' && (
           <>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
               <h1 className="text-xl font-semibold">Personalización</h1>
               <button
                 type="button"
@@ -537,7 +608,7 @@ export function SettingsView({
               </button>
             </div>
             {customThemes.length > 0 && (
-              <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-xs">
+              <div className="settings-card mb-6 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 text-xs">
                 <div className="mb-2 text-sm font-semibold">Temas personalizados</div>
                 <div className="space-y-2">
                   {customThemes.map((ct) => (
@@ -589,6 +660,7 @@ export function SettingsView({
                     key={`lib-${t.id}`}
                     type="button"
                     data-theme-swatch={t.id}
+                    data-active={libraryThemeOption.id === t.id}
                     onClick={() => onLibraryThemeChange(t.id)}
                     className={`theme-swatch-card rounded-xl border p-3.5 text-left text-sm transition hover:-translate-y-0.5 ${
                       libraryThemeOption.id === t.id
@@ -627,6 +699,7 @@ export function SettingsView({
                     key={`reader-${t.id}`}
                     type="button"
                     data-theme-swatch={t.id}
+                    data-active={readerThemeOption.id === t.id && !readerFollowLibrary}
                     onClick={() => {
                       onReaderFollowLibraryChange(false);
                       onReaderThemeChange(t.id);
@@ -647,7 +720,7 @@ export function SettingsView({
         )}
         {settingsSection === 'backup' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">Respaldo y restauración</h1>
+            <h1 className="mb-5 text-xl font-semibold">Respaldo y restauración</h1>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
@@ -682,8 +755,8 @@ export function SettingsView({
         )}
         {settingsSection === 'about' && (
           <>
-            <h1 className="mb-4 text-xl font-semibold">Acerca de</h1>
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5 md:p-6">
+            <h1 className="mb-5 text-xl font-semibold">Acerca de</h1>
+            <div className="settings-card rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-5 md:p-6">
               <div className="flex items-center gap-4">
                 <img
                   src={logoUrl}
@@ -761,7 +834,7 @@ export function SettingsView({
                 Ver el repositorio en GitHub
               </a>
 
-              <div className="mt-5 rounded-xl border border-[var(--border)]/70 bg-[var(--bg-surface)] p-4">
+              <div className="settings-card settings-card--nested mt-5 rounded-xl border border-[var(--border)]/70 bg-[var(--bg-surface)] p-4">
                 <div className="text-sm font-medium">Actualizaciones</div>
                 {updateSupported ? (
                   <>

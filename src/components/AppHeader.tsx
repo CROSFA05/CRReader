@@ -186,7 +186,7 @@ export function AppHeader({
               aria-hidden="true"
             />
             <div className="min-w-0">
-              <div className="hidden text-[9px] font-semibold tracking-[0.2em] text-[var(--accent)] uppercase sm:block">
+              <div className="app-header-eyebrow hidden text-[9px] font-semibold tracking-[0.2em] text-[var(--accent)] uppercase sm:block">
                 Leyendo
               </div>
               <div className="truncate text-[13px] leading-tight font-semibold sm:text-sm">
@@ -225,8 +225,8 @@ export function AppHeader({
                 className="app-header-search min-w-0 flex-1 px-3 py-2 text-sm outline-none md:hidden"
               />
             )}
-            <div className={`${searchOpen ? 'hidden md:block' : 'hidden sm:block'} min-w-0`}>
-              <div className="hidden text-[9px] font-semibold tracking-[0.22em] text-[var(--accent)] uppercase md:block">
+            <div className={`${searchOpen ? 'hidden md:block' : 'block'} min-w-0`}>
+              <div className="app-header-eyebrow hidden text-[9px] font-semibold tracking-[0.22em] text-[var(--accent)] uppercase md:block">
                 CRReader
               </div>
               <div className="truncate text-[13px] leading-tight font-semibold md:text-[15px]">

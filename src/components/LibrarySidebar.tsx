@@ -64,7 +64,7 @@ export function LibrarySidebar({
       >
         <div className="flex flex-col gap-1 px-3 py-3.5">
           {railExpanded && (
-            <div className="px-2.5 pb-2 text-[10px] font-semibold tracking-[0.2em] text-[var(--text-muted)] uppercase">
+            <div className="sidebar-section-label px-2.5 pb-2 text-[10px] font-semibold tracking-[0.2em] text-[var(--text-muted)] uppercase">
               Explorar
             </div>
           )}
@@ -223,7 +223,7 @@ export function LibrarySidebar({
 
         <div className="mt-2 border-t border-[color-mix(in_srgb,var(--border)_70%,transparent)] px-3 py-3">
           {railExpanded && (
-            <div className="px-2.5 pb-2 text-[10px] font-semibold tracking-[0.2em] text-[var(--text-muted)] uppercase">
+            <div className="sidebar-section-label px-2.5 pb-2 text-[10px] font-semibold tracking-[0.2em] text-[var(--text-muted)] uppercase">
               Sistema
             </div>
           )}

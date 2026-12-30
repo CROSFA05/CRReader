@@ -30,6 +30,7 @@ export type SortField =
 export type SortDirection = 'asc' | 'desc';
 export type LibraryViewMode = 'grid' | 'list';
 export type FlowMode = 'paginated' | 'scroll';
+export type AppearanceMode = 'classic' | 'modern';
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';
 export type PageTransitionMode = 'none' | 'slide' | 'fade';
@@ -115,6 +116,8 @@ export interface ReaderTypography {
 }
 
 export interface CRReaderSettings {
+  appearanceMode: AppearanceMode;
+  dictionaryEnabled: boolean;
   overrideMargins: boolean;
   overrideAlignment: boolean;
   autoSingleColumnPortrait: boolean;
