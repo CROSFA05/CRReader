@@ -81,6 +81,7 @@ export const DEFAULT_SETTINGS: CRReaderSettings = {
   readerShowChapterLabel: true,
   hideCompletedBooks: false,
   doubleClickFocusMode: false,
+  descriptiveSelectionMenu: false,
 };
 
 export const FONT_OPTIONS = [

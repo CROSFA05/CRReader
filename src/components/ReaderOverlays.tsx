@@ -183,6 +183,7 @@ interface ReaderContextMenuProps {
   searchEngine: SearchEngineId;
   allowCopy: boolean;
   isAndroid?: boolean;
+  descriptive?: boolean;
   inline?: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
@@ -201,7 +202,8 @@ export function ReaderContextMenu({
   quote,
   searchEngine,
   allowCopy,
-  isAndroid = false,
+  isAndroid: _isAndroid = false,
+  descriptive = true,
   inline = false,
   menuRef,
   onClose,
@@ -220,7 +222,7 @@ export function ReaderContextMenu({
   const [showColors] = useState(true);
   if (!open) return null;
 
-  if (isAndroid) {
+  if (!descriptive) {
     return (
       <div
         ref={menuRef}

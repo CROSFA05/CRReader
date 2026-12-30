@@ -2015,6 +2015,7 @@ export function App() {
                   searchEngine={settings.searchEngine}
                   allowCopy={typography.allowCopy}
                   isAndroid={isAndroid}
+                  descriptive={settings.descriptiveSelectionMenu}
                   menuRef={contextMenuRef}
                   onClose={() => setContextMenu((m) => ({ ...m, open: false }))}
                   onHighlight={applyContextHighlight}

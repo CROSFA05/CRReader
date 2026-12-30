@@ -142,5 +142,6 @@ export interface CRReaderSettings {
   readerShowChapterLabel: boolean;
   hideCompletedBooks: boolean;
   doubleClickFocusMode: boolean;
+  descriptiveSelectionMenu: boolean;
 }
 

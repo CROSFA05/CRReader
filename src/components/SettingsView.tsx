@@ -285,6 +285,12 @@ export function SettingsView({
             <h1 className="mb-5 text-xl font-semibold">Configuración del lector</h1>
             <div className="settings-group">
               <ToggleRow
+                title="Menú de selección descriptivo"
+                description="Muestra el menú de selección con texto. Si se desactiva, usa el menú compacto de iconos."
+                checked={settings.descriptiveSelectionMenu}
+                onChange={(v) => onUpdateSettings((s) => ({ ...s, descriptiveSelectionMenu: v }))}
+              />
+              <ToggleRow
                 title="Estandarizar márgenes"
                 description="Aplica márgenes consistentes en todo el libro."
                 checked={settings.overrideMargins}

@@ -2574,13 +2574,19 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             <>
               {isMobile && settings.readerShowFooter && footerParts.length > 0 ? (
                 <footer
+                  className={`reader-footer relative flex h-7 shrink-0 items-center px-3 text-[11px] text-[var(--text-muted)] ${
+                    footerParts.slice(0, 3).length >= 3 ? 'justify-between' : footerParts.slice(0, 3).length === 2 ? 'justify-center gap-6' : 'justify-center'
+                  }`}
                   style={{
-                    backgroundColor: themeSurface || 'var(--bg-surface)',
-                    borderColor: themeBorder || 'var(--border)',
+                    backgroundColor: 'transparent',
+                    borderTop: '1px solid color-mix(in srgb, var(--text-primary) 10%, transparent)',
                   }}
-                  className="reader-footer relative flex h-7 shrink-0 items-center justify-end border-t px-3 text-[11px] text-[var(--text-muted)]"
                 >
-                  <span className="font-mono">{footerParts[0]}</span>
+                  {footerParts.slice(0, 3).map((part, index) => (
+                    <span key={`${part}-${index}`} className="truncate font-mono">
+                      {part}
+                    </span>
+                  ))}
                 </footer>
               ) : null}
             </>
