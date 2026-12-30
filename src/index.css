@@ -2286,13 +2286,12 @@
 :root[data-appearance='modern'] textarea,
 :root[data-appearance='modern'] select {
   border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-  border-radius: 0.625rem;
-  background-color: color-mix(in srgb, var(--bg-app) 55%, transparent);
+  border-radius: 0.375rem;
+  background-color: color-mix(in srgb, var(--bg-app) 45%, transparent);
   color: var(--text-primary);
   box-shadow: none;
   transition:
     border-color 160ms ease,
-    box-shadow 160ms ease,
     background-color 160ms ease;
 }
 
@@ -2301,9 +2300,9 @@
 :root[data-appearance='modern'] textarea:focus,
 :root[data-appearance='modern'] select:focus {
   outline: none;
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background-color: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 72%, var(--border));
+  background-color: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+  box-shadow: none;
 }
 
 :root[data-appearance='modern'] input::placeholder,
@@ -2317,17 +2316,18 @@
 }
 
 :root[data-appearance='modern'] button[class*='bg-[var(--accent)]'] {
-  border-radius: 0.625rem;
+  border-radius: 0.2rem;
   box-shadow: none;
 }
 
 /* Cabecera */
 :root[data-appearance='modern'] .app-header {
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 48%, transparent);
-  background: color-mix(in srgb, var(--bg-app) 86%, transparent);
+  height: calc(3.4rem + env(safe-area-inset-top, 0px));
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 46%, transparent);
+  background: var(--bg-app);
   box-shadow: none;
-  backdrop-filter: blur(18px) saturate(120%);
-  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .app-header::after {
@@ -2335,14 +2335,26 @@
 }
 
 :root[data-appearance='modern'] .app-header-chip {
-  border-color: color-mix(in srgb, var(--border) 48%, transparent);
-  border-radius: 0.625rem;
-  background: color-mix(in srgb, var(--bg-surface) 50%, transparent);
+  border-color: color-mix(in srgb, var(--border) 42%, transparent);
+  border-radius: 0.35rem;
+  background: transparent;
   box-shadow: none;
 }
 
+:root[data-appearance='modern'] .app-header-chip:has(> img) {
+  width: 2rem;
+  height: 2rem;
+  border-color: transparent;
+  border-radius: 0.4rem;
+  padding: 0;
+}
+
+:root[data-appearance='modern'] .app-header-chip > img {
+  border-radius: 0.35rem;
+}
+
 :root[data-appearance='modern'] .app-header-btn {
-  border-radius: 0.625rem;
+  border-radius: 0.35rem;
   transition:
     color 160ms ease,
     background-color 160ms ease,
@@ -2361,20 +2373,24 @@
 
 :root[data-appearance='modern'] .app-header-btn[data-active='true'] {
   color: var(--accent);
-  background-color: var(--modern-active);
-  box-shadow: none;
+  background-color: transparent;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 :root[data-appearance='modern'] .app-header-eyebrow {
-  letter-spacing: 0.14em;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--accent) 82%, var(--text-muted));
+  display: none;
+}
+
+:root[data-appearance='modern'] .app-header > div:first-child > div:last-child > div:last-child {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 :root[data-appearance='modern'] .app-header-select {
   height: 2rem;
   border: 1px solid transparent;
-  border-radius: 0.55rem;
+  border-radius: 0.4rem;
   background-color: transparent;
   color: var(--text-primary);
 }
@@ -2386,8 +2402,8 @@
 :root[data-appearance='modern'] .app-header-search {
   min-height: 2.25rem;
   border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
-  border-radius: 0.625rem;
-  background-color: color-mix(in srgb, var(--bg-surface) 50%, transparent);
+  border-radius: 0.4rem;
+  background-color: transparent;
   box-shadow: none;
 }
 
@@ -2396,38 +2412,37 @@
 }
 
 :root[data-appearance='modern'] .app-header-search:focus {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background-color: color-mix(in srgb, var(--bg-surface) 85%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+  background-color: color-mix(in srgb, var(--bg-surface) 65%, transparent);
+  box-shadow: none;
 }
 
 :root[data-appearance='modern'] .app-header-menu {
   border: 1px solid color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--bg-surface) 97%, transparent);
-  box-shadow:
-    0 18px 44px -24px rgba(0, 0, 0, 0.48),
-    0 2px 8px -4px rgba(0, 0, 0, 0.16);
-  backdrop-filter: blur(18px) saturate(120%);
-  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  border-radius: 0.65rem;
+  background: var(--bg-surface);
+  box-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .app-header-menu button {
-  border-radius: 0.55rem;
+  border-radius: 0.4rem;
 }
 
 /* Barra lateral y navegación móvil */
 :root[data-appearance='modern'] .desktop-sidebar {
-  border-right: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 40%, var(--bg-app));
+  border-right: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  background: var(--bg-app);
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .sidebar-nav {
-  border-radius: 0.6rem;
-  padding: 0.5rem 0.65rem;
+  position: relative;
+  border-radius: 0.35rem;
+  padding: 0.5rem 0.7rem;
   transition:
     color 160ms ease,
     background-color 160ms ease;
@@ -2435,7 +2450,7 @@
 
 :root[data-appearance='modern'] .sidebar-nav:hover {
   color: var(--text-primary);
-  background-color: var(--modern-hover);
+  background-color: transparent;
 }
 
 :root[data-appearance='modern'] .sidebar-nav:active {
@@ -2445,150 +2460,272 @@
 :root[data-appearance='modern'] .sidebar-nav-active,
 :root[data-appearance='modern'] .sidebar-nav-active:hover {
   color: var(--accent);
-  background: var(--modern-active);
+  background: transparent;
   box-shadow: none;
 }
 
 :root[data-appearance='modern'] .sidebar-nav-active::before {
-  display: none;
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0.1rem;
+  display: block;
+  width: 2px;
+  height: 1.2rem;
+  transform: translateY(-50%);
+  border-radius: 0;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+:root[data-appearance='modern'] .sidebar-nav > span:first-child {
+  border-radius: 0.4rem;
+  background: transparent;
 }
 
 :root[data-appearance='modern'] .sidebar-section-label {
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: color-mix(in srgb, var(--text-muted) 88%, transparent);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: color-mix(in srgb, var(--text-muted) 82%, transparent);
 }
 
 :root[data-appearance='modern'] .sidebar-shelves {
-  border: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--bg-app) 42%, transparent);
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
 :root[data-appearance='modern'] .sidebar-count {
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  padding: 0.05rem 0.45rem;
+  border-radius: 0.25rem;
+  background: transparent;
+  padding: 0 0.2rem;
+  color: color-mix(in srgb, var(--text-primary) 55%, transparent);
 }
 
 :root[data-appearance='modern'] .sidebar-shelf-active .sidebar-count {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: transparent;
 }
 
 :root[data-appearance='modern'] .mobile-bottom-nav {
-  border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
-  background: color-mix(in srgb, var(--bg-app) 90%, transparent);
-  box-shadow: 0 -8px 28px -24px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(20px) saturate(120%);
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  border-top: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  background: var(--bg-app);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .mobile-bottom-nav > button {
-  border-radius: 0.75rem;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
+}
+
+:root[data-appearance='modern'] .mobile-bottom-nav > button[aria-current='page'] {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+:root[data-appearance='modern'] .mobile-bottom-nav > button > span {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+:root[data-appearance='modern'] .section-header {
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 46%, transparent);
+}
+
+:root[data-appearance='modern'] .section-header-bar {
+  display: none;
 }
 
 /* Biblioteca: tarjetas, listas y encabezados de sección */
 :root[data-appearance='modern'] .section-header-bar {
-  width: 3px;
-  height: 1.05rem;
-  background: var(--accent);
-  opacity: 0.9;
+  display: none;
 }
 
 :root[data-appearance='modern'] .section-header-title {
-  letter-spacing: -0.02em;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 :root[data-appearance='modern'] .section-header-count {
-  border-color: color-mix(in srgb, var(--border) 45%, transparent);
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  margin-left: 0.15rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--text-muted) 72%, transparent);
 }
 
 :root[data-appearance='modern'] .section-header-action {
-  border-radius: 0.55rem;
+  border-radius: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+}
+
+:root[data-appearance='modern'] .section-header-action:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 :root[data-appearance='modern'] .book-card {
-  border-color: color-mix(in srgb, var(--border) 55%, transparent);
-  border-radius: 0.875rem;
-  background: var(--bg-card);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 10px 24px -20px rgba(0, 0, 0, 0.35);
+  border: 0;
+  border-radius: 0.15rem;
+  background: transparent;
+  box-shadow: none;
   transition:
-    transform 200ms ease,
-    box-shadow 200ms ease,
-    border-color 200ms ease;
+    box-shadow 160ms ease,
+    transform 160ms ease;
 }
 
-:root[data-appearance='modern'] .book-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  box-shadow: 0 14px 30px -22px rgba(0, 0, 0, 0.42);
-  transform: translateY(-2px);
+:root[data-appearance='modern'] .book-card:hover,
+:root[data-appearance='modern'] .group:hover .book-card {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+  transform: none;
 }
 
 :root[data-appearance='modern'] .book-list {
-  border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--bg-surface) 52%, var(--bg-app));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
+:root[data-appearance='modern'] .book-list > li > div {
+  padding-right: 0;
+  padding-left: 0;
+}
+
 :root[data-appearance='modern'] .book-list-cover {
-  border-radius: 0.5rem;
+  border-radius: 0.15rem;
   box-shadow: none;
   transition: border-color 160ms ease;
 }
 
+:root[data-appearance='modern'] .book-list-row:hover {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
 :root[data-appearance='modern'] .home-empty-hero {
-  border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  border-radius: 1.25rem;
-  background: color-mix(in srgb, var(--bg-surface) 45%, var(--bg-app));
+  max-width: 32rem;
+  margin-right: auto;
+  margin-left: 0;
+  align-items: flex-start;
+  border: 0;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
+  padding: 0.85rem 0 0.85rem 1.5rem;
+  text-align: left;
 }
 
 :root[data-appearance='modern'] .home-empty-hero-logo {
-  border-color: color-mix(in srgb, var(--border) 48%, transparent);
-  border-radius: 1rem;
+  margin-bottom: 1.35rem;
+  border: 0;
+  border-radius: 0.55rem;
   background: transparent;
   padding: 0;
   box-shadow: none;
 }
 
 :root[data-appearance='modern'] .home-empty-hero-logo img {
-  border-radius: 1rem;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 0.55rem;
 }
 
 :root[data-appearance='modern'] .home-empty-hero-eyebrow {
-  font-size: 10px;
-  letter-spacing: 0.16em;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
   color: var(--text-muted);
 }
 
+:root[data-appearance='modern'] .home-empty-hero h1 {
+  margin-top: 0.85rem;
+  font-size: clamp(1.65rem, 4vw, 2.2rem);
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+:root[data-appearance='modern'] .home-empty-hero > p:not(.home-empty-hero-eyebrow) {
+  max-width: 26rem;
+  margin-top: 0.85rem;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
 :root[data-appearance='modern'] .home-empty-hero-btn {
-  border-radius: 0.625rem;
-  background: var(--accent);
+  margin-top: 1.65rem;
+  border-radius: 0.15rem;
+  background: var(--text-primary);
   color: var(--bg-app);
+  padding: 0.65rem 1.2rem;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   box-shadow: none;
+}
+
+:root[data-appearance='modern'] .home-empty-hero-btn:hover {
+  filter: brightness(0.92);
+}
+
+:root[data-appearance='modern'] .home-empty-hero-btn:active {
+  opacity: 0.85;
+  transform: none;
+}
+
+:root[data-appearance='modern'] .home-featured {
+  display: block;
+}
+
+:root[data-appearance='modern'] .home-recent-grid {
+  margin-top: 1.1rem;
 }
 
 :root[data-appearance='modern'] .home-continue {
-  border-color: color-mix(in srgb, var(--border) 46%, transparent);
-  border-radius: 1rem;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--bg-surface) 62%, var(--bg-app)) 0%,
-    color-mix(in srgb, var(--bg-surface) 28%, var(--bg-app)) 100%
-  );
+  gap: 1rem;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 46%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 46%, transparent);
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--bg-surface) 22%, transparent);
   box-shadow: none;
+  padding: 0.85rem 1rem 0.85rem 1.1rem;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
 :root[data-appearance='modern'] .home-continue:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  transform: none;
+  border-color: color-mix(in srgb, var(--border) 58%, transparent);
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--bg-surface) 40%, transparent);
   box-shadow: none;
 }
 
@@ -2597,37 +2734,63 @@
 }
 
 :root[data-appearance='modern'] .home-continue-cover {
-  border-color: color-mix(in srgb, var(--border) 48%, transparent);
-  border-radius: 0.65rem;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  width: clamp(4.25rem, 14vw, 4.9rem);
+  border: 0;
+  border-radius: 0.15rem;
+  box-shadow: none;
 }
 
 :root[data-appearance='modern'] .home-continue-eyebrow {
-  font-weight: 600;
-  letter-spacing: 0.13em;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
   color: var(--text-muted);
 }
 
 :root[data-appearance='modern'] .home-continue-title {
+  font-size: clamp(1.05rem, 1.8vw, 1.35rem);
   font-weight: 600;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.025em;
+}
+
+:root[data-appearance='modern'] .home-continue-progress {
+  max-width: 22rem;
+  margin-top: 0.35rem;
 }
 
 :root[data-appearance='modern'] .home-continue-track {
-  height: 0.25rem;
+  height: 0.15rem;
+  border-radius: 0;
   background: color-mix(in srgb, var(--text-primary) 9%, transparent);
 }
 
 :root[data-appearance='modern'] .home-continue-track > span {
+  border-radius: 0;
   background: var(--accent);
+}
+
+:root[data-appearance='modern'] .home-continue-pct {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 
 :root[data-appearance='modern'] .home-continue-footer {
   border-top-color: color-mix(in srgb, var(--border) 42%, transparent);
+  margin-top: 0.35rem;
+  padding-top: 0.55rem;
+}
+
+:root[data-appearance='modern'] .home-continue-meta {
+  font-size: 10.5px;
 }
 
 :root[data-appearance='modern'] .home-continue-cta {
   color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
 :root[data-appearance='modern'] .home-continue:hover .home-continue-cta {
@@ -2635,50 +2798,65 @@
 }
 
 :root[data-appearance='modern'] .home-empty-slot {
-  border-style: solid;
-  border-color: color-mix(in srgb, var(--border) 44%, transparent);
-  border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--bg-surface) 32%, transparent);
+  gap: 0.65rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.65rem 0;
+  font-size: 12.5px;
 }
 
 :root[data-appearance='modern'] .home-empty-slot-icon {
-  border-color: transparent;
-  border-radius: 0.55rem;
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-radius: 0.35rem;
+  background: transparent;
   color: var(--text-muted);
 }
 
 /* Ajustes */
 :root[data-appearance='modern'] .settings-view aside {
-  border-color: color-mix(in srgb, var(--border) 42%, transparent);
+  border-color: color-mix(in srgb, var(--border) 48%, transparent);
   background: transparent;
 }
 
 :root[data-appearance='modern'] .settings-group {
-  border-color: color-mix(in srgb, var(--border) 48%, transparent);
-  border-radius: 0.9rem;
-  background: color-mix(in srgb, var(--bg-surface) 42%, var(--bg-app));
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
+  margin-bottom: 1.35rem;
+}
+
+:root[data-appearance='modern'] .settings-group > .appearance-section,
+:root[data-appearance='modern'] .settings-group.appearance-section {
+  padding: 1rem 0;
 }
 
 :root[data-appearance='modern'] .settings-group > .toggle-row,
 :root[data-appearance='modern'] .settings-group > .settings-row {
   border-color: color-mix(in srgb, var(--border) 42%, transparent);
+  padding-right: 0;
+  padding-left: 0;
 }
 
 :root[data-appearance='modern'] .settings-row .settings-select {
-  background: color-mix(in srgb, var(--bg-app) 48%, transparent);
+  border-radius: 0.375rem;
+  background: transparent;
 }
 
 :root[data-appearance='modern'] .settings-back-btn {
   border-color: color-mix(in srgb, var(--border) 48%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.375rem;
   background: transparent;
 }
 
 :root[data-appearance='modern'] .theme-swatch-card {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 0.8rem;
+  border-radius: 0.45rem;
   box-shadow: none;
   transition:
     border-color 160ms ease,
@@ -2697,7 +2875,7 @@
 }
 
 :root[data-appearance='modern'] .settings-nav-item {
-  border-radius: 0.6rem;
+  border-radius: 0.35rem;
   color: var(--text-muted);
   transition:
     color 160ms ease,
@@ -2706,35 +2884,37 @@
 
 :root[data-appearance='modern'] .settings-nav-item:hover {
   color: var(--text-primary);
-  background: var(--modern-hover);
+  background: transparent;
 }
 
 :root[data-appearance='modern'] .settings-nav-item[data-active='true'],
 :root[data-appearance='modern'] .settings-nav-item[data-active='true']:hover {
   color: var(--accent);
-  background: var(--modern-active);
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--accent);
   font-weight: 600;
 }
 
 :root[data-appearance='modern'] .settings-view section > h1 {
-  font-size: 1.375rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 1.35rem;
+  font-weight: 620;
+  letter-spacing: -0.03em;
 }
 
 :root[data-appearance='modern'] .settings-view section button:not([role='switch']):not(.appearance-option) {
-  border-radius: 0.625rem;
+  border-radius: 0.4rem;
 }
 
 :root[data-appearance='modern'] .settings-card {
-  border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  border-radius: 0.9rem;
-  background: color-mix(in srgb, var(--bg-surface) 48%, var(--bg-app));
+  border-color: color-mix(in srgb, var(--border) 50%, transparent);
+  border-radius: 0.5rem;
+  background: transparent;
   box-shadow: none;
 }
 
 :root[data-appearance='modern'] .settings-card--nested {
-  background: color-mix(in srgb, var(--bg-surface) 34%, transparent);
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--bg-surface) 35%, transparent);
 }
 
 :root[data-appearance='modern'] .toggle-row {
@@ -2754,46 +2934,44 @@
 
 :root[data-appearance='modern'] .toggle-row-thumb {
   background: var(--bg-app);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  box-shadow: none;
 }
 
 :root[data-appearance='modern'] .appearance-option {
   border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  border-radius: 0.8rem;
-  background: color-mix(in srgb, var(--bg-surface) 38%, transparent);
+  border-radius: 0.5rem;
+  background: transparent;
 }
 
 :root[data-appearance='modern'] .appearance-option:hover {
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
-  background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
+  background: transparent;
 }
 
 :root[data-appearance='modern'] .appearance-option[aria-checked='true'] {
   border-color: color-mix(in srgb, var(--accent) 72%, transparent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
   box-shadow: none;
 }
 
 /* Superficies de menús, modales y avisos */
 :root[data-appearance='modern'] .cc-surface {
   border-color: color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--bg-surface) 97%, transparent);
-  box-shadow:
-    0 22px 54px -28px rgba(0, 0, 0, 0.5),
-    0 2px 10px -4px rgba(0, 0, 0, 0.16);
-  backdrop-filter: blur(20px) saturate(120%);
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  border-radius: 0.6rem;
+  background: var(--bg-surface);
+  box-shadow: 0 16px 38px -26px rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .app-modal-backdrop {
-  background: rgba(0, 0, 0, 0.46);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .library-menu-item {
-  border-radius: 0.55rem;
+  border-radius: 0.25rem;
   transition:
     color 160ms ease,
     background-color 160ms ease;
@@ -2805,21 +2983,21 @@
 
 :root[data-appearance='modern'] .app-toast {
   border-color: color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-  box-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.45);
+  border-radius: 0.35rem;
+  background: var(--bg-surface);
+  box-shadow: 0 12px 28px -22px rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Menús y paneles del lector */
 :root[data-appearance='modern'] .reader-menu {
   border-color: color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--bg-surface) 97%, transparent);
-  box-shadow:
-    0 22px 54px -28px rgba(0, 0, 0, 0.5),
-    0 2px 10px -4px rgba(0, 0, 0, 0.16);
-  backdrop-filter: blur(20px) saturate(120%);
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  border-radius: 0.6rem;
+  background: var(--bg-surface);
+  box-shadow: 0 16px 38px -26px rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .reader-menu-header {
@@ -2827,11 +3005,11 @@
 }
 
 :root[data-appearance='modern'] .reader-menu-icon {
-  width: 2rem;
-  height: 2rem;
-  border-color: transparent;
-  border-radius: 0.6rem;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border-radius: 0.25rem;
+  background: transparent;
   color: var(--accent);
   box-shadow: none;
 }
@@ -2857,7 +3035,7 @@
 }
 
 :root[data-appearance='modern'] .reader-menu-item {
-  border-radius: 0.55rem;
+  border-radius: 0.35rem;
   transition:
     background-color 160ms ease,
     color 160ms ease;
@@ -2872,9 +3050,9 @@
 }
 
 :root[data-appearance='modern'] .reader-menu-item-icon {
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 0.5rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 0.3rem;
   background: transparent;
   color: var(--text-muted);
 }
@@ -2892,7 +3070,7 @@
 
 :root[data-appearance='modern'] .reader-color-btn {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 0.6rem;
+  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--bg-card) 28%, transparent);
   transition:
     border-color 160ms ease,
@@ -2922,14 +3100,14 @@
 
 :root[data-appearance='modern'] .reader-quote-card {
   border-left: 2px solid var(--note-color, var(--accent));
-  border-radius: 0.5rem;
+  border-radius: 0.2rem;
   background: color-mix(in srgb, var(--note-color, var(--accent)) 9%, transparent);
 }
 
 :root[data-appearance='modern'] .reader-input,
 :root[data-appearance='modern'] .reader-textarea {
   border: 1px solid color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--bg-app) 55%, transparent);
   box-shadow: none;
 }
@@ -2941,9 +3119,9 @@
 
 :root[data-appearance='modern'] .reader-input:focus,
 :root[data-appearance='modern'] .reader-textarea:focus {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
   background: color-mix(in srgb, var(--bg-app) 75%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: none;
 }
 
 :root[data-appearance='modern'] .reader-range::-webkit-slider-runnable-track {
@@ -2991,7 +3169,7 @@
 
 :root[data-appearance='modern'] .reader-choice-btn {
   border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--bg-card) 28%, transparent);
   transition:
     border-color 160ms ease,
@@ -3017,7 +3195,7 @@
 
 :root[data-appearance='modern'] .reader-theme-btn {
   border-color: color-mix(in srgb, var(--border) 55%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.35rem;
   box-shadow: none;
 }
 
@@ -3037,12 +3215,12 @@
 
 :root[data-appearance='modern'] .reader-segment {
   border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  border-radius: 0.75rem;
+  border-radius: 0.45rem;
   background: color-mix(in srgb, var(--bg-app) 45%, transparent);
 }
 
 :root[data-appearance='modern'] .reader-segment-btn {
-  border-radius: 0.55rem;
+  border-radius: 0.3rem;
 }
 
 :root[data-appearance='modern'] .reader-segment-btn:active {
@@ -3055,14 +3233,14 @@
 }
 
 :root[data-appearance='modern'] .reader-primary-btn {
-  border-radius: 0.625rem;
-  background: var(--accent);
+  border-radius: 0.35rem;
+  background: var(--text-primary);
   color: var(--bg-app);
   box-shadow: none;
 }
 
 :root[data-appearance='modern'] .reader-primary-btn:hover {
-  filter: brightness(1.06);
+  filter: brightness(0.92);
 }
 
 :root[data-appearance='modern'] .reader-primary-btn:active {
@@ -3072,7 +3250,7 @@
 
 :root[data-appearance='modern'] .reader-ghost-btn {
   border-color: color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 0.625rem;
+  border-radius: 0.35rem;
   background: transparent;
 }
 
@@ -3087,7 +3265,7 @@
 
 :root[data-appearance='modern'] .reader-result-card {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--bg-card) 28%, transparent);
   transition:
     border-color 160ms ease,
@@ -3105,12 +3283,12 @@
 }
 
 :root[data-appearance='modern'] .reader-empty-state {
-  border-radius: 0.75rem;
+  border-radius: 0.35rem;
   border-color: color-mix(in srgb, var(--border) 55%, transparent);
 }
 
 :root[data-appearance='modern'] .reader-toc-item {
-  border-radius: 0.6rem;
+  border-radius: 0.25rem;
 }
 
 :root[data-appearance='modern'] .reader-toc-item:hover {
@@ -3137,7 +3315,7 @@
 
 :root[data-appearance='modern'] .reader-note-group {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 0.8rem;
+  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--bg-card) 22%, transparent);
 }
 
@@ -3147,7 +3325,7 @@
 
 :root[data-appearance='modern'] .reader-note-card {
   border-color: color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.35rem;
   background: color-mix(in srgb, var(--note-color, var(--accent)) 7%, transparent);
 }
 
@@ -3157,31 +3335,32 @@
 }
 
 :root[data-appearance='modern'] .reader-modal-backdrop {
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .reader-note-modal {
   border: 1px solid color-mix(in srgb, var(--border) 58%, transparent);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--bg-surface) 98%, transparent);
-  box-shadow: 0 30px 80px -32px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(20px) saturate(120%);
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  border-radius: 0.6rem;
+  background: var(--bg-surface);
+  box-shadow: 0 22px 54px -28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .reader-focus-toolbar {
   border-bottom-color: color-mix(in srgb, var(--border) 48%, transparent);
-  background: color-mix(in srgb, var(--bg-app) 86%, transparent);
+  background: var(--bg-app);
   box-shadow: none;
-  backdrop-filter: blur(18px) saturate(120%);
-  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-appearance='modern'] .reader-focus-group {
   border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  border-radius: 0.35rem;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -3191,7 +3370,8 @@
 
 :root[data-appearance='modern'] .reader-focus-btn--surface {
   border-color: color-mix(in srgb, var(--border) 52%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  border-radius: 0.35rem;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -3206,6 +3386,16 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+}
+
+:root[data-appearance='modern'] .reader-dict-entry > div:first-child > span:first-child {
+  border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-radius: 0.15rem;
+  background: transparent;
+  padding: 0.05rem 0.35rem;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
 }
 
 :root[data-appearance='modern'] .reader-dict-entry + .reader-dict-entry {
