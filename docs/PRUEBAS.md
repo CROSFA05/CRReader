@@ -67,6 +67,17 @@ Lista exhaustiva para validar los cambios sin romper funciones existentes. No ej
 - [ ] El cambio hecho en Android se refleja inmediatamente en el footer (paginado y scroll).
 - [ ] “Estandarizar márgenes” y márgenes horizontal/vertical afectan el lector en ambos dispositivos.
 
+## Apariencia y diccionario
+- [ ] En Ajustes > General aparecen los modos de apariencia **Clásico** y **Editorial**; cambiar entre ambos actualiza la interfaz inmediatamente.
+- [ ] El modo **Clásico** conserva el aspecto original; **Editorial** se ve claramente distinto en inicio, biblioteca, ajustes y lector.
+- [ ] La apariencia elegida persiste al recargar/reabrir la app.
+- [ ] Si existía una configuración antigua con el valor `modern`, la app la migra a **Editorial** sin romper ajustes.
+- [ ] En Ajustes > General funciona el toggle **Diccionario local**.
+- [ ] Con diccionario activado, seleccionar una sola palabra en el lector muestra el popup de definiciones (sin romper el menú normal de selección).
+- [ ] La búsqueda de diccionario ignora espacios accidentales y signos de puntuación alrededor de la palabra.
+- [ ] Selecciones de varias palabras o solo signos de puntuación no disparan el popup de diccionario.
+- [ ] Con diccionario desactivado, la selección de una palabra no muestra el popup de definiciones.
+
 ## Sync y persistencia
 - [ ] “Sincronizar ahora” funciona con archivo vinculado.
 - [ ] No aparece opción de crear archivo nuevo en Android.

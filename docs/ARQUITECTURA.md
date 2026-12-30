@@ -90,6 +90,7 @@ CRReader/
 - **Scroll:** oculta `<foliate-view>`, renderiza las secciones con `ScrolledReader`, carga capítulos secuenciales y calcula el progreso con tamaños de sección.
 - **Anotaciones:** crea overlays de subrayado/nota y traduce selecciones a CFI.
 - **Búsqueda:** recorre capítulos con el buscador de foliate-js y expone resultados con CFI.
+- **Diccionario local:** si `dictionaryEnabled` está activo y la selección es una sola palabra, `dictionaryLookup.ts` normaliza la consulta (minúsculas, espacios accidentales y signos de puntuación alrededor) y pide definiciones al puente nativo (`window.CRReaderNative.lookupDictionary`) o al endpoint de desarrollo `/__dict/lookup`. La base SQLite local se sirve como recurso local y no se versiona (`resources/dict`, `android/app/src/main/assets/dict/`).
 - **Entrada:** detecta toques, swipes y pulsaciones sin interferir con selección de texto ni con el menú de Android.
 - **Enfoque:** muestra/oculta controles y barra inferior según `focusMode`, `isMobile` y los ajustes.
 
@@ -169,7 +170,7 @@ App.tsx
 - `BookRecord`: identidad por `bookHash`; incluye título, autor, descripción, géneros, estanterías, favorito, progreso, capítulo, CFI, completado y marcas de tiempo.
 - `AnnotationRecord`: subrayados y notas ligados a `bookHash` + CFI.
 - `ReaderTypography`: fuente, tamaño, márgenes, interlineado, alineación, flujo, columnas y copia.
-- `CRReaderSettings`: comportamiento de biblioteca, lector, barra inferior, sincronización y temas.
+- `CRReaderSettings`: comportamiento de biblioteca, lector, barra inferior, sincronización, temas, modo de apariencia (`classic`/`editorial`) y diccionario local.
 - `CustomTheme`: paleta de 7 colores con id/nombre y fechas de sync.
 
 Los valores por defecto y las opciones válidas están en `src/constants/appConfig.ts` y `src/types.ts`.
@@ -178,6 +179,8 @@ Los valores por defecto y las opciones válidas están en `src/constants/appConf
 
 - `index.css` define variables CSS (`--bg-app`, `--bg-surface`, `--accent`, etc.) y temas integrados.
 - Las paletas se aplican con variables en `document.documentElement`; biblioteca y lector pueden tener temas independientes.
+- La apariencia de interfaz se controla con `data-appearance` (`classic` o `editorial`) y `appearance.ts`; los valores antiguos `modern` se normalizan a `editorial`.
+- El estilo base/Clásico se apoya en utilidades Tailwind y componentes compartidos; la apariencia Editorial añade overrides específicos bajo `:root[data-appearance='editorial']` sin modificar el baseline clásico.
 - Tailwind CSS v4 se integra mediante `@tailwindcss/vite`.
 - La barra de progreso, overlays y diálogos usan clases utilitarias y variables para respetar el tema activo.
 
@@ -198,8 +201,10 @@ Los valores por defecto y las opciones válidas están en `src/constants/appConf
 | Carátulas o selección | `src/components/BookGrid.tsx`, `HomeView.tsx`, `BulkSelectionBar.tsx` |
 | Modal de información o edición | `src/components/LibraryModals.tsx` |
 | Ajustes y Personalización | `src/components/SettingsView.tsx`, `src/types.ts`, `src/constants/appConfig.ts` |
+| Apariencia de interfaz | `src/index.css`, `src/appearance.ts`, `src/constants/appConfig.ts`, `src/components/SettingsView.tsx` |
 | Paginado, scroll, progreso | `src/FoliateReaderStage.tsx`, `src/ScrolledReader.tsx` |
 | Anotaciones, índice, búsqueda | `src/FoliateReaderStage.tsx`, `src/components/ReaderOverlays.tsx` |
+| Diccionario local | `src/dictionaryLookup.ts`, `src/App.tsx`, `src/components/ReaderOverlays.tsx`, puente nativo / endpoint de desarrollo |
 | Persistencia y migraciones | `src/storage.ts` |
 | Sincronización | `src/sync/syncOps.ts`, `syncEngine.ts`, adaptadores |
 | Windows / Android nativo | `electron/`, `android/`, `src/nativeBridge.ts` |

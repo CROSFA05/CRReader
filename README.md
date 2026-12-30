@@ -8,7 +8,8 @@ Lector de EPUB local-first construido con React, TypeScript, Tailwind CSS y [fol
 - Inicio (recientes, favoritos y agregados recientemente), estanterías personalizadas, filtros, búsqueda, ordenamiento (varios criterios + asc/desc) y selección múltiple en lote.
 - Carpeta de EPUBs opcional: vincula una carpeta local o sincronizada y usa **Importar libros de carpeta** (menú de nube) o **Importar ahora** (Configuración › Sincronización) para incorporar los `.epub` nuevos sin duplicar los ya importados. La importación de carpeta es manual; no se ejecuta automáticamente al abrir la app.
 - Lector EPUB paginado (1 o 2 columnas) en escritorio y modo de desplazamiento continuo en móvil. Incluye tipografía, márgenes, alineación izquierda/derecha/justificada, animación de página (fade o slide), modo enfoque, índice filtrado, búsqueda en el libro con CFI exacto, subrayados en 4 colores, notas y menú contextual de selección.
-- 10 temas integrados + editor de temas personalizados (independientes para biblioteca y lector).
+- Diccionario local sin conexión: al seleccionar una sola palabra (opcional, activable desde Ajustes) se muestra un popup con definiciones. La consulta ignora espacios accidentales y signos de puntuación alrededor de la palabra.
+- 10 temas integrados + editor de temas personalizados (independientes para biblioteca y lector), y dos modos de apariencia de interfaz: **Clásico** y **Editorial**.
 - Exportación/restauración de respaldos JSON con fusión incremental (`updatedAt` + `deletedAt`).
 - Sincronización opcional entre dispositivos mediante un archivo `crreader-sync.json` elegido por el usuario: al abrir la app, al cerrar un libro, con guardado automático en segundo plano y al cerrar/ocultar la app. Sin OAuth, sin backend, sin cuotas de API y sin integración directa con Google Drive.
 - Protección contra archivos de sincronización dañados (no se sobrescriben) y respaldo del último contenido válido.

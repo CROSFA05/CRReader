@@ -7,7 +7,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Archivo de sincronizaciÃ³n local (datos del usuario)
+# Archivo de sincronización local (datos del usuario)
 /crreader-sync.json
 
 node_modules
@@ -16,12 +16,18 @@ dist-ssr
 release
 /android
 *.local
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
@@ -30,4 +36,3 @@ release
 
 /src/foliate-js/.git/
 /resources/dict
-/android/app/src/main/assets/dict/
