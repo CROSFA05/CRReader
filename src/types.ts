@@ -31,7 +31,7 @@ export type SortDirection = 'asc' | 'desc';
 export type LibraryViewMode = 'grid' | 'list';
 export type FlowMode = 'paginated' | 'scroll';
 export type AppearanceMode = 'classic' | 'editorial';
-export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky';
+export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky' | 'violet';
 export type SearchEngineId = 'google' | 'duckduckgo' | 'wikipedia';
 export type PageTransitionMode = 'none' | 'slide' | 'fade';
 

@@ -149,7 +149,7 @@ type FoliateViewLike = HTMLElement & {
   close?: () => void;
 };
 
-const VALID_HIGHLIGHT_COLORS: HighlightColor[] = ['amber', 'rose', 'mint', 'sky'];
+const VALID_HIGHLIGHT_COLORS: HighlightColor[] = ['amber', 'rose', 'mint', 'sky', 'violet'];
 const MAX_SEARCH_HITS = 40;
 
 interface CssHighlightLike {
@@ -2044,8 +2044,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 selectionTimer = null;
               }
             };
+            let lastContextMenuPoint: { x: number; y: number } | null = null;
             const openSelectionMenuNow = () => {
               clearSelectionTimer();
+              const point = lastContextMenuPoint;
+              lastContextMenuPoint = null;
               const now = Date.now();
               if (now - lastSelectionOpenAt < 250) return;
               const sel = doc.getSelection();
@@ -2057,8 +2060,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const r = range?.getBoundingClientRect();
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
               const fr = frameEl?.getBoundingClientRect();
-              const clientX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
-              const clientY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
+              const rangeX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
+              const rangeY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
+              const clientX = point?.x ?? rangeX;
+              const clientY = point?.y ?? rangeY;
               const selectionTop = r ? (fr?.top ?? 0) + r.top : clientY;
               const selectionBottom = r ? (fr?.top ?? 0) + r.bottom : clientY;
               const selOffsets = range ? getRangeTextOffset(getDocTextRoot(doc) ?? doc.body ?? doc.documentElement, range) : null;
@@ -2090,6 +2095,9 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               ev.preventDefault();
               // Touch selection should open on release, not while the finger is still held.
               if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+              const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
+              const fr = frameEl?.getBoundingClientRect();
+              lastContextMenuPoint = { x: (fr?.left ?? 0) + ev.clientX, y: (fr?.top ?? 0) + ev.clientY };
               if (isAndroid) {
                 scheduleSelectionMenu(280);
                 return;

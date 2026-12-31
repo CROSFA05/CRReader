@@ -491,6 +491,7 @@ interface AnnotationContextMenuProps {
   color: HighlightColor;
   allowCopy: boolean;
   isAndroid?: boolean;
+  descriptive?: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   onChangeColor: (color: HighlightColor) => void;
@@ -511,6 +512,7 @@ export function AnnotationContextMenu({
   color,
   allowCopy,
   isAndroid = false,
+  descriptive = true,
   menuRef,
   onClose,
   onChangeColor,
@@ -524,6 +526,87 @@ export function AnnotationContextMenu({
   const [showNote, setShowNote] = useState(false);
   if (!open) return null;
   const colorMeta = HIGHLIGHT_PALETTE[color] ?? HIGHLIGHT_PALETTE.amber;
+
+  if (!descriptive) {
+    return (
+      <div
+        ref={menuRef}
+        onPointerDown={(e) => e.stopPropagation()}
+        style={{ left: pos.x, top: pos.y, ...noteStyle(colorMeta.hex) }}
+        className={`${MENU_SURFACE_CLASS} reader-menu reader-context-menu fixed z-50 max-w-[calc(100vw-1rem)] rounded-2xl px-2 py-1.5 text-xs`}
+      >
+        <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex items-center gap-0.5 pr-1">
+            {PALETTE_ENTRIES.map((c) => {
+              const selected = c.id === color;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onChangeColor(c.id)}
+                  style={swatchStyle(c.hex)}
+                  className={`reader-color-dot-btn shrink-0 ${selected ? 'is-active' : ''}`}
+                  title={`Color ${c.label}`}
+                  aria-label={`Color ${c.label}`}
+                  aria-pressed={selected}
+                >
+                  <span aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          <div className="h-7 w-px shrink-0 bg-[var(--border)]/70" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onEditNote}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title={note ? 'Editar nota' : 'Agregar nota'}
+            aria-label={note ? 'Editar nota' : 'Agregar nota'}
+          >
+            <SimpleIcon name="edit" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onExpand}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title="Ver en grande"
+            aria-label="Ver en grande"
+          >
+            <SimpleIcon name="expand" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            disabled={!allowCopy || !quote}
+            onClick={onCopy}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] disabled:opacity-40 active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title="Copiar texto"
+            aria-label="Copiar texto"
+          >
+            <SimpleIcon name="copy" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-red-400 active:bg-[color-mix(in_srgb,#f87171_12%,transparent)]"
+            title="Borrar"
+            aria-label="Borrar anotación"
+          >
+            <SimpleIcon name="trash" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] active:bg-[color-mix(in_srgb,var(--text-primary)_10%,transparent)]"
+            title="Cerrar"
+            aria-label="Cerrar menú de nota"
+          >
+            <SimpleIcon name="close" className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={menuRef}

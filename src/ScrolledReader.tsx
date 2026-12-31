@@ -1652,8 +1652,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
 
         const rect = range.getBoundingClientRect();
-        const clientX = rect.left + rect.width / 2;
-        const clientY = rect.top;
+        const point = lastContextMenuPoint;
+        lastContextMenuPoint = null;
+        const clientX = point?.x ?? (rect.left + rect.width / 2);
+        const clientY = point?.y ?? rect.top;
         onContextMenuRequest({
           clientX,
           clientY,
@@ -1671,6 +1673,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       let touchActive = false;
       let activePointerType: string | null = null;
       let lastSelectionOpenAt = 0;
+      let lastContextMenuPoint: { x: number; y: number } | null = null;
       const clearSelectionTimer = () => {
         if (selectionTimer !== null) {
           window.clearTimeout(selectionTimer);
@@ -1716,6 +1719,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const range = sel.getRangeAt(0);
           if (content.contains(range.commonAncestorContainer)) {
             if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') return;
+            lastContextMenuPoint = { x: ev.clientX, y: ev.clientY };
             if (isAndroid) {
               schedule(280);
               return;

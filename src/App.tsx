@@ -2076,6 +2076,7 @@ export function App() {
                     color={ann.color}
                     allowCopy={typography.allowCopy}
                     isAndroid={isAndroid}
+                    descriptive={settings.descriptiveSelectionMenu}
                     menuRef={annotationMenuRef}
                     onClose={() => setAnnotationMenu((m) => ({ ...m, open: false }))}
                     onChangeColor={(color) => {
