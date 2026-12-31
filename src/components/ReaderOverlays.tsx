@@ -1284,9 +1284,7 @@ export function ReaderDrawer({
     <aside
       ref={drawerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[80vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:bottom-auto md:max-h-[calc(100vh-6rem)] md:w-[360px] md:rounded-2xl ${
-        drawerTab === 'notes' ? 'md:left-4 md:right-auto' : 'md:right-4 md:left-auto'
-      }`}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[80vh] w-auto flex-col overflow-hidden rounded-2xl text-sm md:absolute md:top-3 md:bottom-auto md:max-h-[calc(100vh-6rem)] md:w-[360px] md:rounded-2xl md:right-4 md:left-auto`}
     >
       <div className="shrink-0 px-3 pt-2 md:hidden">
         <SheetHandle />

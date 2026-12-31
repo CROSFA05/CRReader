@@ -38,6 +38,8 @@ export interface ReaderSearchHit {
   sectionIndex?: number;
   excerpt: string;
   label?: string;
+  offsetStart?: number;
+  offsetEnd?: number;
 }
 
 export interface FoliateReaderStageHandle {
@@ -47,6 +49,7 @@ export interface FoliateReaderStageHandle {
   getCurrentCfi: () => string;
   search: (query: string) => Promise<ReaderSearchHit[]>;
   clearSearch: () => void;
+  showSearchHit: (hit: ReaderSearchHit) => Promise<void>;
   clearSelection: () => void;
   addAnnotation: (ann: {
     value: string;
@@ -678,6 +681,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     const [chapterPage, setChapterPage] = useState<number>(1);
     const [chapterTotalPages, setChapterTotalPages] = useState<number>(1);
     const [overallProgress, setOverallProgress] = useState<number>(clampPct(initialProgress));
+    const [progressDragRatio, setProgressDragRatio] = useState<number | null>(null);
+    const progressDragActiveRef = useRef(false);
     const [knownCfi, setKnownCfi] = useState<string>(initialLocation || '');
     const [currentTocLabel, setCurrentTocLabel] = useState<string>('');
     const [loadedDocsVersion, setLoadedDocsVersion] = useState<number>(0);
@@ -721,6 +726,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
     }, [highlights]);
     const paginatedCssHighlightsRef = useRef<Map<string, CssHighlightRecord>>(new Map());
     const searchRunIdRef = useRef<number>(0);
+    const searchHitRef = useRef<{ value: string; annotationId: string } | null>(null);
     const scrolledReaderRef = useRef<ScrolledReaderHandle | null>(null);
     const tocMeasureRef = useRef<TocMeasureEntry | null>(null);
     const tocMeasureRunIdRef = useRef<number>(0);
@@ -1119,6 +1125,8 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               cfi: h.cfi,
               sectionIndex: h.sectionIndex,
               excerpt: h.excerpt,
+              offsetStart: h.offsetStart,
+              offsetEnd: h.offsetEnd,
             }));
           }
           const q = query.trim();
@@ -1165,10 +1173,61 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
         clearSearch: () => {
           if (isScrollMode && scrolledReaderRef.current) {
             scrolledReaderRef.current.clearSearch();
+            searchHitRef.current = null;
             return;
           }
+          const prev = searchHitRef.current;
+          if (prev?.value) {
+            try {
+              removeCssHighlightRecord(paginatedCssHighlightsRef.current, prev.value);
+              if (viewRef.current?.deleteAnnotation) {
+                void viewRef.current.deleteAnnotation({ value: prev.value });
+              }
+              for (const key of Array.from(appliedHighlightsRef.current)) {
+                if (key.startsWith(`${prev.value}::`)) appliedHighlightsRef.current.delete(key);
+              }
+            } catch { /* noop */ }
+          }
+          searchHitRef.current = null;
           searchRunIdRef.current += 1;
           viewRef.current?.clearSearch?.();
+        },
+        showSearchHit: async (hit) => {
+          if (isScrollMode && scrolledReaderRef.current) {
+            await scrolledReaderRef.current.showSearchHit(hit);
+            return;
+          }
+          const prev = searchHitRef.current;
+          if (prev?.value && prev.value !== hit.cfi) {
+            try {
+              removeCssHighlightRecord(paginatedCssHighlightsRef.current, prev.value);
+              if (viewRef.current?.deleteAnnotation) {
+                await viewRef.current.deleteAnnotation({ value: prev.value });
+              }
+              for (const key of Array.from(appliedHighlightsRef.current)) {
+                if (key.startsWith(`${prev.value}::`)) appliedHighlightsRef.current.delete(key);
+              }
+            } catch { /* noop */ }
+          }
+          const cfi = (hit.cfi ?? '').trim();
+          if (!isExactRangeCfi(cfi)) return;
+          const palette = getPaletteEntry('sky');
+          const view = viewRef.current;
+          syncAllLoadedDocs();
+          if (view?.addAnnotation) {
+            await view.addAnnotation({
+              value: cfi,
+              color: palette.rgba,
+              note: '',
+              annotationId: '__search-hit__',
+              offsetStart: hit.offsetStart,
+              offsetEnd: hit.offsetEnd,
+              chapterIndex: hit.sectionIndex,
+            });
+          }
+          searchHitRef.current = { value: cfi, annotationId: '__search-hit__' };
+          appliedHighlightsRef.current.add(`${cfi}::${palette.safe}`);
+          syncAllLoadedDocs();
         },
         clearSelection: () => {
           if (isScrollMode && scrolledReaderRef.current) {
@@ -2529,13 +2588,30 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               role="slider"
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={overallProgress}
+              aria-valuenow={progressDragRatio !== null ? Math.round(progressDragRatio * 100) : overallProgress}
               tabIndex={(!hideProgressBar || mobileChromeVisible) && (!focusMode || mobileChromeVisible) ? 0 : -1}
-              className="reader-progress group relative cursor-pointer px-3 py-3 sm:py-2"
-              title={`Progreso: ${overallProgress}% · Clic para saltar`}
-              onClick={(e) => {
+              className="reader-progress group relative cursor-pointer px-3 py-3 sm:py-2 touch-none select-none"
+              title={`Progreso: ${progressDragRatio !== null ? Math.round(progressDragRatio * 100) : overallProgress}% · Desliza o haz clic para saltar`}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                progressDragActiveRef.current = true;
+                setProgressDragRatio(ratio);
+                try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+              }}
+              onPointerMove={(e) => {
+                if (!progressDragActiveRef.current) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                setProgressDragRatio(ratio);
+              }}
+              onPointerUp={(e) => {
+                if (!progressDragActiveRef.current) return;
+                progressDragActiveRef.current = false;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                setProgressDragRatio(null);
                 const view = viewRef.current;
                 if (view?.goToFraction) {
                   void Promise.resolve(view.goToFraction(ratio)).catch(() => {
@@ -2549,6 +2625,10 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 const clamped = Math.max(0, Math.min(totalSectionsRef.current - 1, targetSection));
                 void goToChapter(clamped);
               }}
+              onPointerCancel={() => {
+                progressDragActiveRef.current = false;
+                setProgressDragRatio(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowLeft') {
                   e.preventDefault();
@@ -2561,13 +2641,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             >
               <div className="reader-progress-track relative h-1.5 w-full rounded-full bg-[color-mix(in_srgb,var(--text-primary)_14%,transparent)]">
                 <div
-                  className="reader-progress-fill h-full rounded-full transition-[width] duration-200 ease-out"
-                  style={{ width: `${overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
+                  className={`reader-progress-fill h-full rounded-full ${progressDragRatio !== null ? '' : 'transition-[width] duration-200 ease-out'}`}
+                  style={{ width: `${progressDragRatio !== null ? progressDragRatio * 100 : overallProgress}%`, backgroundColor: themeAccent || 'var(--accent)' }}
                 />
                 <div
-                  className="reader-progress-thumb absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm transition-[left] duration-200 ease-out"
+                  className={`reader-progress-thumb absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm ${progressDragRatio !== null ? '' : 'transition-[left] duration-200 ease-out'}`}
                   style={{
-                    left: `${overallProgress}%`,
+                    left: `${progressDragRatio !== null ? progressDragRatio * 100 : overallProgress}%`,
                     backgroundColor: themeAccent || 'var(--accent)',
                     borderColor: themeSurface || 'var(--bg-surface)',
                   }}

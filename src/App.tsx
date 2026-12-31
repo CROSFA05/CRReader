@@ -375,7 +375,7 @@ export function App() {
 
   const suppressReaderTapUntilRef = useRef(0);
   const markReaderMenuClosed = useCallback(() => {
-    suppressReaderTapUntilRef.current = Date.now() + 450;
+    suppressReaderTapUntilRef.current = Date.now() + 220;
   }, []);
 
   const clearReaderSearch = useCallback(() => {
@@ -2244,12 +2244,18 @@ export function App() {
                 onSelectHit={async (h) => {
                   const targetCfi = h.cfi;
                   const targetSection = h.sectionIndex;
-                  clearReaderSearch();
+                  markReaderMenuClosed();
+                  setShowSearchPopover(false);
+                  setReaderSearch('');
+                  setReaderSearchResults([]);
+                  setReaderSearching(false);
+                  try { readerStageRef.current?.clearSearch(); } catch { /* noop */ }
                   if (targetCfi) {
                     await readerStageRef.current?.goTo(targetCfi);
                   } else if (typeof targetSection === 'number') {
                     await readerStageRef.current?.goTo(targetSection);
                   }
+                  try { await readerStageRef.current?.showSearchHit?.(h); } catch { /* noop */ }
                 }}
               />
 

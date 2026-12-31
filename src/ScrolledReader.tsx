@@ -30,8 +30,9 @@ export interface ScrolledReaderHandle {
   getCurrentCfi: () => string;
   search: (
     query: string
-  ) => Promise<Array<{ cfi: string; excerpt: string; sectionIndex: number; offset: number }>>;
+  ) => Promise<Array<{ cfi: string; excerpt: string; sectionIndex: number; offsetStart: number; offsetEnd: number }>>;
   clearSearch: () => void;
+  showSearchHit: (hit: { cfi: string; sectionIndex?: number; offsetStart?: number; offsetEnd?: number }) => Promise<void>;
   clearSelection: () => void;
   addAnnotation: (ann: {
     value: string;
@@ -551,6 +552,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
     const initialTargetAppliedRef = useRef(false);
     const bookGenerationRef = useRef(0);
     const searchRunIdRef = useRef(0);
+    const searchHitMarkRef = useRef<{ value: string; annotationId: string } | null>(null);
     const currentCfiRef = useRef('');
     const lastReportRef = useRef<{ chapter: number; pct: number; cfi: string } | null>(null);
     const scrollRafRef = useRef<number | null>(null);
@@ -1818,7 +1820,7 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           const q = query.trim();
           if (q.length < 2) return [];
           const runId = ++searchRunIdRef.current;
-          const hits: Array<{ cfi: string; excerpt: string; sectionIndex: number; offset: number }> =
+          const hits: Array<{ cfi: string; excerpt: string; sectionIndex: number; offsetStart: number; offsetEnd: number }> =
             [];
           const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           let matcher: RegExp;
@@ -1873,13 +1875,99 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
                 .slice(Math.max(0, start - 42), Math.min(text.length, end + 42))
                 .replace(/\s+/g, ' ')
                 .trim();
-              hits.push({ cfi, excerpt, sectionIndex: index, offset: start });
+              hits.push({ cfi, excerpt, sectionIndex: index, offsetStart: start, offsetEnd: end });
             }
           }
           return runId === searchRunIdRef.current ? hits : [];
         },
         clearSearch: () => {
           searchRunIdRef.current += 1;
+          const prev = searchHitMarkRef.current;
+          if (prev) {
+            const content = sectionContentRef.current;
+            if (content) {
+              const safeId =
+                typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                  ? CSS.escape(prev.annotationId)
+                  : prev.annotationId.replace(/["\\]/g, '\\$&');
+              content.querySelectorAll(`mark[data-cr-id="${safeId}"]`).forEach((el) => {
+                const parent = el.parentNode;
+                if (!parent) return;
+                while (el.firstChild) parent.insertBefore(el.firstChild, el);
+                parent.removeChild(el);
+                parent.normalize();
+              });
+            }
+            searchHitMarkRef.current = null;
+          }
+        },
+        showSearchHit: async (hit) => {
+          const removePrev = () => {
+            const prev = searchHitMarkRef.current;
+            const content = sectionContentRef.current;
+            if (!prev || !content) {
+              searchHitMarkRef.current = null;
+              return;
+            }
+            const safeId =
+              typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                ? CSS.escape(prev.annotationId)
+                : prev.annotationId.replace(/["\\]/g, '\\$&');
+            content.querySelectorAll(`mark[data-cr-id="${safeId}"]`).forEach((el) => {
+              const parent = el.parentNode;
+              if (!parent) return;
+              while (el.firstChild) parent.insertBefore(el.firstChild, el);
+              parent.removeChild(el);
+              parent.normalize();
+            });
+            searchHitMarkRef.current = null;
+          };
+
+          removePrev();
+          const idx = hit.sectionIndex ?? visibleIndexRef.current;
+          const markId = '__search-hit__';
+          const tryApply = () => {
+            if (idx !== visibleIndexRef.current) return false;
+            const root = sectionContentRef.current;
+            if (!root || !root.isConnected) return false;
+            const doc = sectionCacheRef.current.get(idx)?.doc ?? docRef.current;
+            let offset: { start: number; end: number } | null = null;
+            if (hit.cfi && doc) offset = cfiToOffset(hit.cfi, doc);
+            if (!offset && typeof hit.offsetStart === 'number' && typeof hit.offsetEnd === 'number') {
+              offset = { start: hit.offsetStart, end: hit.offsetEnd };
+            }
+            if (!offset) return false;
+            const docRoot = doc ? getDocTextRoot(doc) : null;
+            const docTotal = docRoot ? countRenderableText(docRoot) : 0;
+            const contentTotal = countRenderableText(root);
+            let localOffset = offset;
+            if (docTotal > 0 && contentTotal > 0) {
+              localOffset = {
+                start: Math.max(0, Math.min(contentTotal, Math.round((offset.start / docTotal) * contentTotal))),
+                end: Math.max(0, Math.min(contentTotal, Math.round((offset.end / docTotal) * contentTotal))),
+              };
+            }
+            // Avoid duplicating if retry finds it already there.
+            const safeId =
+              typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                ? CSS.escape(markId)
+                : markId;
+            if (root.querySelector(`mark[data-cr-id="${safeId}"]`)) return true;
+            const palette = HIGHLIGHT_PALETTE.sky;
+            wrapRangeWithMark(root, localOffset.start, localOffset.end, palette.rgba, markId, hit.cfi || undefined);
+            searchHitMarkRef.current = { value: hit.cfi || '', annotationId: markId };
+            const mark = root.querySelector(`mark[data-cr-id="${safeId}"]`) as HTMLElement | null;
+            if (mark) {
+              mark.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+            }
+            return true;
+          };
+
+          if (tryApply()) return;
+          for (let i = 0; i < 24; i++) {
+            await new Promise((r) => window.setTimeout(r, 50));
+            if (tryApply()) return;
+          }
         },
         clearSelection: () => {
           window.getSelection()?.removeAllRanges();
