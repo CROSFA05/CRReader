@@ -1228,6 +1228,104 @@ export function ReaderSearchPopover({
   );
 }
 
+interface ReaderDictionaryPopoverProps {
+  open: boolean;
+  query: string;
+  loading: boolean;
+  entries: Array<{ word: string; word_norm: string; pos: string; definition: string }>;
+  panelRef: RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+  onQueryChange: (value: string) => void;
+}
+
+export function ReaderDictionaryPopover({
+  open,
+  query,
+  loading,
+  entries,
+  panelRef,
+  onClose,
+  onQueryChange,
+}: ReaderDictionaryPopoverProps) {
+  if (!open) return null;
+  const trimmed = query.trim();
+  return (
+    <div
+      ref={panelRef}
+      onPointerDown={(e) => e.stopPropagation()}
+      className={`${MENU_SURFACE_CLASS} reader-menu mobile-sheet fixed right-2 bottom-2 left-2 z-40 flex max-h-[74vh] flex-col overflow-hidden rounded-2xl text-xs md:absolute md:top-3 md:right-14 md:bottom-auto md:left-auto md:max-h-none md:w-[21rem] md:rounded-2xl`}
+    >
+      <div className="shrink-0 px-3 pt-2 md:hidden">
+        <SheetHandle />
+      </div>
+      <div className="reader-menu-header shrink-0 border-b border-[var(--border)]/60 px-4 pb-3 pt-1 md:pt-4">
+        <span className="reader-menu-icon">
+          <SimpleIcon name="dictionary" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="reader-menu-eyebrow">Diccionario local</div>
+          <div className="reader-menu-title">Buscar palabra</div>
+        </div>
+        <MenuCloseButton onClick={onClose} label="Cerrar diccionario" />
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col p-3.5">
+        <div className="relative">
+          <SimpleIcon
+            name="dictionary"
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Escribe una palabra..."
+            className="reader-input h-11 w-full py-2 pr-3 pl-9 text-[13px] outline-none md:h-10"
+            autoFocus
+          />
+        </div>
+
+        <div className="reader-mobile-sheet-scroll mt-3 max-h-[min(17rem,45vh)] space-y-2 overflow-y-auto pr-0.5">
+          {loading && (
+            <div className="reader-empty-state">
+              <span
+                aria-hidden="true"
+                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent"
+              />
+              <span>Buscando definición...</span>
+            </div>
+          )}
+          {!loading && !trimmed && (
+            <div className="reader-empty-state">
+              <SimpleIcon name="dictionary" className="h-6 w-6 opacity-50" />
+              <span>Busca una palabra en el diccionario local.</span>
+            </div>
+          )}
+          {!loading && trimmed && entries.length === 0 && (
+            <div className="reader-empty-state">
+              <SimpleIcon name="dictionary" className="h-6 w-6 opacity-50" />
+              <span>No se encontró definición local.</span>
+            </div>
+          )}
+          {!loading && entries.length > 0 && entries.slice(0, 12).map((entry, index) => (
+            <div key={`${entry.word_norm}-${entry.pos}-${index}`} className="reader-dict-entry rounded-xl border border-[var(--border)]/45 bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)] p-2.5 text-[12px] leading-relaxed text-[var(--text-muted)]">
+              <div className="mb-0.5 flex items-center gap-2">
+                <span className="inline-flex rounded bg-[color-mix(in_srgb,var(--text-primary)_8%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
+                  {entry.pos || 'def'}
+                </span>
+                {entry.word && entry.word.toLowerCase() !== trimmed.toLowerCase() ? (
+                  <span className="truncate text-[11px] text-[var(--text-muted)]">{entry.word}</span>
+                ) : null}
+              </div>
+              <div className="text-[var(--text-primary)]">{entry.definition}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface ReaderDrawerProps {
   open: boolean;
   drawerTab: ReaderDrawerTab;

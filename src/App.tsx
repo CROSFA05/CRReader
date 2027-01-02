@@ -20,6 +20,7 @@ import {
   ReaderDesignPopover,
   ReaderDrawer,
   ReaderSearchPopover,
+  ReaderDictionaryPopover,
 } from './components/ReaderOverlays';
 import { MenuCloseButton, SimpleIcon } from './components/Icons';
 import { ToastViewport } from './components/Toast';
@@ -304,9 +305,13 @@ export function App() {
 
   const [showDesignPopover, setShowDesignPopover] = useState(false);
   const [showSearchPopover, setShowSearchPopover] = useState(false);
+  const [showDictionaryPopover, setShowDictionaryPopover] = useState(false);
   const [showTocPanel, setShowTocPanel] = useState(false);
   const [showNotesPanel, setShowNotesPanel] = useState(false);
   const [readerSearch, setReaderSearch] = useState('');
+  const [dictionarySearchQuery, setDictionarySearchQuery] = useState('');
+  const [dictionarySearchEntries, setDictionarySearchEntries] = useState<DictionaryEntry[]>([]);
+  const [dictionarySearchLoading, setDictionarySearchLoading] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [quoteDraft, setQuoteDraft] = useState('');
   const [noteTargetCfi, setNoteTargetCfi] = useState('');
@@ -362,6 +367,8 @@ export function App() {
   const designPanelRef = useRef<HTMLDivElement | null>(null);
   const searchBtnRef = useRef<HTMLButtonElement | null>(null);
   const searchPanelRef = useRef<HTMLDivElement | null>(null);
+  const dictionaryBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dictionaryPanelRef = useRef<HTMLDivElement | null>(null);
   const dictionaryPopupRef = useRef<HTMLDivElement | null>(null);
   const drawerBtnRef = useRef<HTMLButtonElement | null>(null);
   const drawerAsideRef = useRef<HTMLElement | null>(null);
@@ -388,10 +395,18 @@ export function App() {
     } catch {}
   }, []);
 
+  const clearDictionarySearch = useCallback(() => {
+    setShowDictionaryPopover(false);
+    setDictionarySearchQuery('');
+    setDictionarySearchEntries([]);
+    setDictionarySearchLoading(false);
+  }, []);
+
   const closeReaderMenus = useCallback(() => {
     const hadOpenMenu =
       showDesignPopover ||
       showSearchPopover ||
+      showDictionaryPopover ||
       showTocPanel ||
       showNotesPanel ||
       contextMenu.open ||
@@ -402,6 +417,7 @@ export function App() {
     if (hadOpenMenu) markReaderMenuClosed();
     setShowDesignPopover(false);
     clearReaderSearch();
+    clearDictionarySearch();
     setShowTocPanel(false);
     setShowNotesPanel(false);
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
@@ -411,6 +427,7 @@ export function App() {
     setNoteEditor((m) => ({ ...m, open: false }));
   }, [
     annotationMenu.open,
+    clearDictionarySearch,
     clearReaderSearch,
     contextMenu.open,
     dictionaryPopup.open,
@@ -418,6 +435,7 @@ export function App() {
     noteEditor.open,
     notePreviewId,
     showDesignPopover,
+    showDictionaryPopover,
     showNotesPanel,
     showSearchPopover,
     showTocPanel,
@@ -427,13 +445,27 @@ export function App() {
     setShowDesignPopover(false);
     setShowTocPanel(false);
     setShowNotesPanel(false);
+    clearDictionarySearch();
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
     if (showSearchPopover) {
       clearReaderSearch();
     } else {
       setShowSearchPopover(true);
     }
-  }, [clearReaderSearch, showSearchPopover]);
+  }, [clearDictionarySearch, clearReaderSearch, showSearchPopover]);
+
+  const toggleDictionarySearch = useCallback(() => {
+    setShowDesignPopover(false);
+    setShowTocPanel(false);
+    setShowNotesPanel(false);
+    clearReaderSearch();
+    setContextMenu((m) => (m.open ? { ...m, open: false } : m));
+    if (showDictionaryPopover) {
+      clearDictionarySearch();
+    } else {
+      setShowDictionaryPopover(true);
+    }
+  }, [clearDictionarySearch, clearReaderSearch, showDictionaryPopover]);
 
   const handleReaderReady = useCallback(({ toc }: { toc: TocEntry[]; sectionsCount: number }) => {
     setReaderToc(toc);
@@ -491,7 +523,7 @@ export function App() {
     (centerRatio: number) => {
       const now = Date.now();
       if (now < suppressReaderTapUntilRef.current) return;
-      if (showDesignPopover || showSearchPopover || showTocPanel || showNotesPanel || contextMenu.open || dictionaryPopup.open || annotationMenu.open || noteEditor.open) {
+      if (showDesignPopover || showSearchPopover || showDictionaryPopover || showTocPanel || showNotesPanel || contextMenu.open || dictionaryPopup.open || annotationMenu.open || noteEditor.open) {
         closeReaderMenus();
         return;
       }
@@ -527,10 +559,10 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!mobileReaderUiVisible || showDesignPopover || showSearchPopover || showTocPanel || showNotesPanel) return;
+    if (!mobileReaderUiVisible || showDesignPopover || showSearchPopover || showDictionaryPopover || showTocPanel || showNotesPanel) return;
     const timer = window.setTimeout(() => setMobileReaderUiVisible(false), 5000);
     return () => window.clearTimeout(timer);
-  }, [mobileReaderUiVisible, showDesignPopover, showSearchPopover, showTocPanel, showNotesPanel]);
+  }, [mobileReaderUiVisible, showDesignPopover, showSearchPopover, showDictionaryPopover, showTocPanel, showNotesPanel]);
 
   const handleSelectionClear = useCallback(() => {
     setContextMenu((m) => (m.open ? { ...m, open: false } : m));
@@ -623,6 +655,7 @@ export function App() {
 
   useDismissOutside(showDesignPopover, () => { markReaderMenuClosed(); setShowDesignPopover(false); }, designPanelRef, designBtnRef, undefined, { consumeEvent: true });
   useDismissOutside(showSearchPopover, () => { markReaderMenuClosed(); clearReaderSearch(); }, searchPanelRef, searchBtnRef, undefined, { consumeEvent: true });
+  useDismissOutside(showDictionaryPopover, () => { markReaderMenuClosed(); clearDictionarySearch(); }, dictionaryPanelRef, dictionaryBtnRef, undefined, { consumeEvent: true });
   useDismissOutside(showTocPanel, () => { markReaderMenuClosed(); setShowTocPanel(false); }, drawerAsideRef, drawerBtnRef, undefined, { consumeEvent: true });
   useDismissOutside(showNotesPanel, () => { markReaderMenuClosed(); setShowNotesPanel(false); }, notesAsideRef, undefined, undefined, { consumeEvent: true });
   useDismissOutside(contextMenu.open, () => {
@@ -791,7 +824,7 @@ export function App() {
         setShowMoreMenu(false);
         return true;
       }
-      if (showDesignPopover || showSearchPopover || showTocPanel || showNotesPanel) {
+      if (showDesignPopover || showSearchPopover || showDictionaryPopover || showTocPanel || showNotesPanel) {
         closeReaderMenus();
         return true;
       }
@@ -1026,6 +1059,37 @@ export function App() {
     }
     return map;
   }, [namedChaptersToc]);
+
+  useEffect(() => {
+    if (!showDictionaryPopover) return;
+    const q = dictionarySearchQuery.trim();
+    if (!q) {
+      setDictionarySearchEntries([]);
+      setDictionarySearchLoading(false);
+      return;
+    }
+    const normalized = normalizeDictionaryWord(q);
+    const word = normalized?.word ?? q;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      setDictionarySearchLoading(true);
+      void lookupDictionaryDefinition(word)
+        .then((entries) => {
+          if (cancelled) return;
+          setDictionarySearchEntries(entries);
+          setDictionarySearchLoading(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setDictionarySearchEntries([]);
+          setDictionarySearchLoading(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [dictionarySearchQuery, showDictionaryPopover]);
 
   useEffect(() => {
     const q = readerSearch.trim();
@@ -1821,6 +1885,7 @@ export function App() {
           activeBook={activeBook}
           headerTitle={headerTitle}
           showSearchPopover={showSearchPopover}
+          showDictionaryPopover={showDictionaryPopover}
           showDesignPopover={showDesignPopover}
           showTocPanel={showTocPanel}
           showNotesPanel={showNotesPanel}
@@ -1840,6 +1905,7 @@ export function App() {
           showMoreMenu={showMoreMenu}
           isAndroid={isAndroid}
           searchBtnRef={searchBtnRef}
+          dictionaryBtnRef={dictionaryBtnRef}
           designBtnRef={designBtnRef}
           drawerBtnRef={drawerBtnRef}
           syncBtnRef={syncBtnRef}
@@ -1849,15 +1915,18 @@ export function App() {
           onCloseReader={closeReader}
           onToggleRail={() => setRailExpanded((v) => !v)}
           onToggleReaderSearch={toggleReaderSearch}
+          onToggleDictionarySearch={toggleDictionarySearch}
           onToggleDesignPopover={() => {
             setShowDesignPopover((v) => !v);
             clearReaderSearch();
+            clearDictionarySearch();
             setShowTocPanel(false); setShowNotesPanel(false);
             setContextMenu((m) => ({ ...m, open: false }));
           }}
           onToggleDrawer={() => {
             setShowDesignPopover(false);
             clearReaderSearch();
+            clearDictionarySearch();
             setContextMenu((m) => ({ ...m, open: false }));
             setAnnotationMenu((m) => ({ ...m, open: false }));
             setShowTocPanel((v) => !v);
@@ -1865,6 +1934,7 @@ export function App() {
           onToggleNotes={() => {
             setShowDesignPopover(false);
             clearReaderSearch();
+            clearDictionarySearch();
             setContextMenu((m) => ({ ...m, open: false }));
             setAnnotationMenu((m) => ({ ...m, open: false }));
             setShowNotesPanel((v) => !v);
@@ -2257,6 +2327,16 @@ export function App() {
                   }
                   try { await readerStageRef.current?.showSearchHit?.(h); } catch { /* noop */ }
                 }}
+              />
+
+              <ReaderDictionaryPopover
+                open={showDictionaryPopover && (!focusMode || mobileReaderUiVisible)}
+                query={dictionarySearchQuery}
+                loading={dictionarySearchLoading}
+                entries={dictionarySearchEntries}
+                panelRef={dictionaryPanelRef}
+                onClose={clearDictionarySearch}
+                onQueryChange={setDictionarySearchQuery}
               />
 
               {noteEditor.open ? (

@@ -60,6 +60,7 @@ interface AppHeaderProps {
   activeBook: BookRecord | null;
   headerTitle: string;
   showSearchPopover: boolean;
+  showDictionaryPopover: boolean;
   showDesignPopover: boolean;
   showTocPanel: boolean;
   showNotesPanel: boolean;
@@ -79,6 +80,7 @@ interface AppHeaderProps {
   showMoreMenu: boolean;
   isAndroid: boolean;
   searchBtnRef: RefObject<HTMLButtonElement | null>;
+  dictionaryBtnRef: RefObject<HTMLButtonElement | null>;
   designBtnRef: RefObject<HTMLButtonElement | null>;
   drawerBtnRef: RefObject<HTMLButtonElement | null>;
   syncBtnRef: RefObject<HTMLButtonElement | null>;
@@ -88,6 +90,7 @@ interface AppHeaderProps {
   onCloseReader: () => void;
   onToggleRail: () => void;
   onToggleReaderSearch: () => void;
+  onToggleDictionarySearch: () => void;
   onToggleDesignPopover: () => void;
   onToggleDrawer: () => void;
   onToggleNotes: () => void;
@@ -114,6 +117,7 @@ export function AppHeader({
   activeBook,
   headerTitle,
   showSearchPopover,
+  showDictionaryPopover,
   showDesignPopover,
   showTocPanel,
   showNotesPanel,
@@ -133,6 +137,7 @@ export function AppHeader({
   showMoreMenu,
   isAndroid,
   searchBtnRef,
+  dictionaryBtnRef,
   designBtnRef,
   drawerBtnRef,
   syncBtnRef,
@@ -142,6 +147,7 @@ export function AppHeader({
   onCloseReader,
   onToggleRail,
   onToggleReaderSearch,
+  onToggleDictionarySearch,
   onToggleDesignPopover,
   onToggleDrawer,
   onToggleNotes,
@@ -250,6 +256,17 @@ export function AppHeader({
               data-active={showSearchPopover}
             >
               <SimpleIcon name="search" />
+            </button>
+            <button
+              ref={dictionaryBtnRef}
+              type="button"
+              onClick={onToggleDictionarySearch}
+              className="app-header-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition md:h-9 md:w-9"
+              title="Diccionario"
+              aria-label="Buscar en el diccionario"
+              data-active={showDictionaryPopover}
+            >
+              <SimpleIcon name="dictionary" />
             </button>
             <button
               ref={designBtnRef}

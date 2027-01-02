@@ -79,11 +79,8 @@ export function useLibraryView({
   );
 
   const favoriteBooks = useMemo(
-    () =>
-      activeBooks
-        .filter((b) => Boolean(b.favorite))
-        .filter((b) => !hideCompletedBooks || !b.completed),
-    [activeBooks, hideCompletedBooks]
+    () => activeBooks.filter((b) => Boolean(b.favorite)),
+    [activeBooks]
   );
 
   const [recentlyAddedCutoff] = useState(() => Date.now() - 5 * 24 * 60 * 60 * 1000);
@@ -128,7 +125,7 @@ export function useLibraryView({
       if (favoritesOnly && !b.favorite) return false;
       if (tab === 'completed' || completedOnly) {
         if (!b.completed) return false;
-      } else if (hideCompletedBooks && b.completed) {
+      } else if (hideCompletedBooks && b.completed && !favoritesOnly) {
         return false;
       }
       if (!q) return true;

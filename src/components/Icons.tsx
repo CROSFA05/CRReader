@@ -30,7 +30,8 @@ export type IconName =
   | 'list'
   | 'more'
   | 'chevron'
-  | 'copy';
+  | 'copy'
+  | 'dictionary';
 
 export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {
   switch (name) {
@@ -238,6 +239,14 @@ export function SimpleIcon({ name, className = 'h-5 w-5' }: { name: IconName; cl
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
           <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'dictionary':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
+          <path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H20v15H7.5A2.5 2.5 0 0 0 5 20.5v-15Z" />
+          <path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H20" />
+          <path d="M8.5 7.5h6M8.5 10.5h4" strokeLinecap="round" />
         </svg>
       );
     case 'copy':

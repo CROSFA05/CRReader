@@ -1656,8 +1656,25 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         const rect = range.getBoundingClientRect();
         const point = lastContextMenuPoint;
         lastContextMenuPoint = null;
-        const clientX = point?.x ?? (rect.left + rect.width / 2);
-        const clientY = point?.y ?? rect.top;
+        const rects = Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0);
+        const pickRect = (): DOMRect => {
+          if (rects.length === 0) return rect;
+          if (point) {
+            let best = rects[0]!;
+            let bestDist = Infinity;
+            for (const rr of rects) {
+              const dx = point.x < rr.left ? rr.left - point.x : point.x > rr.right ? point.x - rr.right : 0;
+              const dy = point.y < rr.top ? rr.top - point.y : point.y > rr.bottom ? point.y - rr.bottom : 0;
+              const d = dx * dx + dy * dy;
+              if (d < bestDist) { bestDist = d; best = rr; }
+            }
+            return best;
+          }
+          return rects[rects.length - 1] ?? rect;
+        };
+        const anchorRect = pickRect();
+        const clientX = point?.x ?? (anchorRect.left + anchorRect.width / 2);
+        const clientY = point?.y ?? anchorRect.top;
         onContextMenuRequest({
           clientX,
           clientY,
@@ -1666,8 +1683,8 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
           sectionIndex: visibleIndex,
           offsetStart,
           offsetEnd,
-          selectionTop: rect.top,
-          selectionBottom: rect.bottom,
+          selectionTop: anchorRect.top,
+          selectionBottom: anchorRect.bottom,
         });
       };
 
@@ -1706,10 +1723,10 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
         }
         const range = sel!.rangeCount ? sel!.getRangeAt(0) : null;
         if (range && !content.contains(range.commonAncestorContainer)) return;
-        // While actively selecting/adjusting selection, hide menu until selection settles.
+        // While selecting/adjusting selection, hide menus until selection settles.
+        clearSelectionTimer();
+        onSelectionClear?.();
         if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') {
-          clearSelectionTimer();
-          onSelectionClear?.();
           return;
         }
         if (isAndroid) schedule(280);
@@ -1748,13 +1765,18 @@ export const ScrolledReader = forwardRef<ScrolledReaderHandle, ScrolledReaderPro
       const onTouchStart = () => { touchActive = true; clearSelectionTimer(); };
       const onTouchEnd = () => {
         touchActive = false;
+        activePointerType = null;
         const sel = window.getSelection();
         const quote = sel && !sel.isCollapsed ? sel.toString().trim() : '';
         const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
-        if (!quote || !range || !content.contains(range.commonAncestorContainer)) return;
-        window.setTimeout(openSelectionMenuNow, 0);
+        if (quote && range && content.contains(range.commonAncestorContainer)) {
+          window.setTimeout(openSelectionMenuNow, 0);
+          return;
+        }
+        // Android long-press may create the selection just after touchend.
+        if (isAndroid) schedule(320);
       };
-      const onTouchCancel = () => { touchActive = false; };
+      const onTouchCancel = () => { touchActive = false; activePointerType = null; };
 
       document.addEventListener('selectionchange', onSelectionChange);
       content.addEventListener('contextmenu', onContextMenu);

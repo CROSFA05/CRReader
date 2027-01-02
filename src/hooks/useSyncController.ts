@@ -22,6 +22,8 @@ import {
 import type { SyncFileAdapter } from '../sync/SyncFileAdapter';
 import {
   applyMergedState,
+  buildLocalSyncPayload,
+  stableStringify,
   syncFromFile,
   writeSyncFile,
   type SyncLocalState,
@@ -54,6 +56,16 @@ function createSyncAdapter(): SyncFileAdapter {
   return hasNativeSyncBridge() ? new NativeBridgeAdapter() : new BrowserFsAdapter();
 }
 
+function syncPayloadHash(state: SyncLocalState): string {
+  const p = buildLocalSyncPayload(state);
+  return stableStringify({
+    shelves: p.shelves ?? [],
+    customShelves: p.customShelves ?? [],
+    books: p.books ?? [],
+    annotations: p.annotations ?? [],
+  });
+}
+
 export function useSyncController({
   deviceId,
   books,
@@ -78,6 +90,10 @@ export function useSyncController({
   const syncBlockedRef = useRef(false);
   const syncErrorNotifiedAtRef = useRef(0);
   const syncStateRef = useRef({ deviceId, books, annotations, shelves });
+  const lastSyncedHashRef = useRef<string | null>(null);
+  const lastPullAtRef = useRef(0);
+  const initialSyncReadyRef = useRef(false);
+  const flushSyncToFileRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     syncStateRef.current = { deviceId, books, annotations, shelves };
@@ -145,6 +161,7 @@ export function useSyncController({
           setShelfRecords,
         });
       }
+      lastSyncedHashRef.current = syncPayloadHash(result.mergedState);
       syncBlockedRef.current = false;
       return true;
     },
@@ -211,6 +228,11 @@ export function useSyncController({
           }`,
           'error'
         );
+      } finally {
+        if (!cancelled) {
+          initialSyncReadyRef.current = true;
+          void flushSyncToFileRef.current();
+        }
       }
     })();
     return () => {
@@ -262,6 +284,7 @@ export function useSyncController({
       await syncAdapter.unlink();
       setSyncLinked(false);
       syncBlockedRef.current = false;
+      lastSyncedHashRef.current = null;
       pushToast('Archivo de sincronización desvinculado.', 'info');
     } catch (err) {
       pushToast(
@@ -304,14 +327,26 @@ export function useSyncController({
 
   const flushSyncToFile = useCallback(() => {
     if (!syncLinked || syncBlockedRef.current) return Promise.resolve();
+    const local = buildSyncLocalStateRef.current();
+    const nextHash = syncPayloadHash(local);
+    if (initialSyncReadyRef.current && lastSyncedHashRef.current === nextHash) {
+      return Promise.resolve();
+    }
     return queueSyncTask(async () => {
-      const written = await writeSyncFile(syncAdapter, buildSyncLocalStateRef.current());
+      const current = buildSyncLocalStateRef.current();
+      const currentHash = syncPayloadHash(current);
+      if (initialSyncReadyRef.current && lastSyncedHashRef.current === currentHash) return;
+      const written = await writeSyncFile(syncAdapter, current);
       if (applySyncResult(written)) setLastSyncAt(new Date().toISOString());
     });
   }, [applySyncResult, queueSyncTask, syncAdapter, syncLinked]);
+  flushSyncToFileRef.current = flushSyncToFile;
 
   const pullSyncFromFile = useCallback(() => {
     if (!syncLinked) return Promise.resolve();
+    const now = Date.now();
+    if (now - lastPullAtRef.current < 10000) return Promise.resolve();
+    lastPullAtRef.current = now;
     return queueSyncTask(async () => {
       const latest = syncStateRef.current;
       const result = await syncFromFile(syncAdapter, {
@@ -345,7 +380,7 @@ export function useSyncController({
     window.addEventListener('online', handleOnline);
     const pullTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void pullSyncFromFile();
-    }, 60000);
+    }, 120000);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handleAppHidden);
@@ -356,21 +391,23 @@ export function useSyncController({
   }, [flushSyncToFile, pullSyncFromFile, syncLinked]);
 
   useEffect(() => {
-    if (!syncLinked) return;
+    if (!syncLinked || !initialSyncReadyRef.current) return;
+    const nextHash = syncPayloadHash({ deviceId, books, annotations, shelves });
+    if (lastSyncedHashRef.current === nextHash) return;
     if (bgSyncTimerRef.current !== null) {
       window.clearTimeout(bgSyncTimerRef.current);
     }
     bgSyncTimerRef.current = window.setTimeout(() => {
       bgSyncTimerRef.current = null;
       void flushSyncToFile();
-    }, 900);
+    }, 1500);
     return () => {
       if (bgSyncTimerRef.current !== null) {
         window.clearTimeout(bgSyncTimerRef.current);
         bgSyncTimerRef.current = null;
       }
     };
-  }, [annotations, books, flushSyncToFile, shelves, syncLinked]);
+  }, [annotations, books, deviceId, flushSyncToFile, shelves, syncLinked]);
 
   const syncAfterClose = useCallback(
     (updatedBooks: BookRecord[]) => {

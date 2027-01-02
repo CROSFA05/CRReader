@@ -2119,12 +2119,34 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               const r = range?.getBoundingClientRect();
               const frameEl = doc.defaultView?.frameElement as HTMLElement | null;
               const fr = frameEl?.getBoundingClientRect();
-              const rangeX = r ? (fr?.left ?? 0) + r.left + r.width / 2 : (fr?.left ?? 0) + 80;
-              const rangeY = r ? (fr?.top ?? 0) + r.top : (fr?.top ?? 0) + 80;
+              const rects = range
+                ? Array.from(range.getClientRects()).filter((rr) => rr.width > 0 && rr.height > 0)
+                : [];
+              const pickRect = (): DOMRect | null => {
+                if (rects.length === 0) return r ?? null;
+                if (point) {
+                  const localX = point.x - (fr?.left ?? 0);
+                  const localY = point.y - (fr?.top ?? 0);
+                  let best = rects[0]!;
+                  let bestDist = Infinity;
+                  for (const rr of rects) {
+                    const dx = localX < rr.left ? rr.left - localX : localX > rr.right ? localX - rr.right : 0;
+                    const dy = localY < rr.top ? rr.top - localY : localY > rr.bottom ? localY - rr.bottom : 0;
+                    const d = dx * dx + dy * dy;
+                    if (d < bestDist) { bestDist = d; best = rr; }
+                  }
+                  return best;
+                }
+                // No explicit click point (touch selection): prefer the last rect (selection end).
+                return rects[rects.length - 1] ?? r ?? null;
+              };
+              const anchorRect = pickRect();
+              const rangeX = anchorRect ? (fr?.left ?? 0) + anchorRect.left + anchorRect.width / 2 : (fr?.left ?? 0) + 80;
+              const rangeY = anchorRect ? (fr?.top ?? 0) + anchorRect.top : (fr?.top ?? 0) + 80;
               const clientX = point?.x ?? rangeX;
               const clientY = point?.y ?? rangeY;
-              const selectionTop = r ? (fr?.top ?? 0) + r.top : clientY;
-              const selectionBottom = r ? (fr?.top ?? 0) + r.bottom : clientY;
+              const selectionTop = anchorRect ? (fr?.top ?? 0) + anchorRect.top : clientY;
+              const selectionBottom = anchorRect ? (fr?.top ?? 0) + anchorRect.bottom : clientY;
               const selOffsets = range ? getRangeTextOffset(getDocTextRoot(doc) ?? doc.body ?? doc.documentElement, range) : null;
               const sec = (foliateBookRef.current?.sections ?? [])[secIdx] as any;
               const secCfi = sec?.cfi ?? CFI.fake.fromIndex(secIdx);
@@ -2171,13 +2193,13 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
                 onSelectionClearRef.current?.();
                 return;
               }
-              // While actively selecting/adjusting selection, hide menu until selection settles.
+              // While selecting/adjusting selection, hide menus until selection settles.
+              clearSelectionTimer();
+              onSelectionClearRef.current?.();
               if (touchActive || activePointerType === 'touch' || activePointerType === 'pen') {
-                clearSelectionTimer();
-                onSelectionClearRef.current?.();
                 return;
               }
-              // Android long-press can fire touchcancel/contextmenu quirks; fall back after selection settles.
+              // Android fallback: long-press selection can settle without a clean touchend/contextmenu.
               if (isAndroid) scheduleSelectionMenu(280);
             };
             let pointerStart: { id: number; x: number; y: number; type: string } | null = null;
@@ -2272,6 +2294,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             };
             const onTouchEnd = (ev: TouchEvent) => {
               touchActive = false;
+              activePointerType = null;
               if (!touchStarted || hadMultiTouch || ev.changedTouches.length !== 1) {
                 touchStarted = false;
                 touchMoved = false;
@@ -2284,6 +2307,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
               if (sel && !sel.isCollapsed && sel.toString().trim()) {
                 // User released finger after selecting/adjusting selection: show menu now.
                 window.setTimeout(() => openSelectionMenuNow(), 0);
+                return;
+              }
+              // Android long-press may create the selection just after touchend.
+              if (isAndroid && !wasMoved) {
+                scheduleSelectionMenu(320);
                 return;
               }
               if (!wasMoved) return;
@@ -2309,7 +2337,7 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
             doc.addEventListener('touchstart', onTouchStart, { passive: true });
             doc.addEventListener('touchmove', onTouchMove, { passive: true });
             doc.addEventListener('touchend', onTouchEnd, { passive: true });
-            const onTouchCancel = () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; touchActive = false; };
+            const onTouchCancel = () => { touchStarted = false; touchMoved = false; hadMultiTouch = false; touchActive = false; activePointerType = null; };
             doc.addEventListener('touchcancel', onTouchCancel, { passive: true });
             doc.addEventListener('selectionchange', onSelectionChange);
             docCleanupsRef.current.push(() => {
@@ -2681,10 +2709,11 @@ export const FoliateReaderStage = forwardRef<FoliateReaderStageHandle, FoliateRe
           ) : settings.readerShowFooter ? (
             <footer
               style={{
-                backgroundColor: themeSurface || 'var(--bg-surface)',
-                borderColor: themeBorder || 'var(--border)',
+                backgroundColor: isAndroid ? 'color-mix(in srgb, var(--bg-surface) 40%, transparent)' : (themeSurface || 'var(--bg-surface)'),
+                borderColor: isAndroid ? 'color-mix(in srgb, var(--text-primary) 10%, transparent)' : (themeBorder || 'var(--border)'),
+                ...(isAndroid ? { borderTop: '1px solid color-mix(in srgb, var(--text-primary) 10%, transparent)' } : {}),
               }}
-              className="reader-footer relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs text-[var(--text-muted)]"
+              className={`reader-footer relative flex h-9 shrink-0 items-center justify-between border-t px-5 text-xs ${isAndroid ? 'text-[color-mix(in_srgb,var(--text-muted)_75%,transparent)]' : 'text-[var(--text-muted)]'}`}
             >
               <div className="truncate">
                 {settings.readerShowChapterLabel ? currentChapterLabel : ''}
